@@ -1,0 +1,200 @@
+import "server-only";
+import { z } from "zod";
+
+/**
+ * Server environment, validated with Zod.
+ *
+ * Rules:
+ * - Never read `process.env` directly elsewhere in the app; call `env()`.
+ * - Parsing is lazy (first call), so importing a module never needs secrets.
+ *   That keeps `next build` independent of runtime configuration.
+ * - Validation errors list variable NAMES only, never values.
+ * - `instrumentation.ts` calls `validateEnv()` at server start (fail fast).
+ */
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+
+    // Core
+    APP_URL: z.url(),
+    MONGODB_URI: z
+      .string()
+      .min(1)
+      .refine(
+        (value) => value.startsWith("mongodb://") || value.startsWith("mongodb+srv://"),
+        "must start with mongodb:// or mongodb+srv://",
+      ),
+    MONGODB_DB_NAME: z.string().min(1).optional(),
+    BETTER_AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
+    CRON_SECRET: z.string().min(24, "must be at least 24 characters").optional(),
+
+    // Email
+    EMAIL_TRANSPORT: z.enum(["outbox", "resend", "smtp"]).default("outbox"),
+    EMAIL_FROM: z.string().min(3).default("FORGE <no-reply@forge.localhost>"),
+    SUPPORT_EMAIL: z.email().optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().positive().optional(),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASSWORD: z.string().min(1).optional(),
+    SMTP_SECURE: z.stringbool().optional(),
+
+    // File storage
+    STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+    LOCAL_STORAGE_DIR: z.string().min(1).default(".data/uploads"),
+    S3_ENDPOINT: z.url().optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_ACCESS_KEY: z.string().min(1).optional(),
+    S3_SECRET_KEY: z.string().min(1).optional(),
+    S3_REGION: z.string().min(1).default("auto"),
+    S3_PUBLIC_URL: z.url().optional(),
+    S3_FORCE_PATH_STYLE: z.stringbool().optional(),
+
+    // Payments (all three or none; payments are disabled when absent)
+    RAZORPAY_KEY_ID: z.string().min(1).optional(),
+    RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+
+    // Demo environment
+    DEMO_SEED: z.coerce.number().int().default(20261211),
+    DEMO_SHOWCASE_PASSWORD: z.string().min(12, "must be at least 12 characters").optional(),
+
+    // Operations
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+    /**
+     * ONLY for running a production build on a developer machine (for example
+     * the Playwright suite against `next start`). Allows the dev email outbox,
+     * local file storage and http APP_URL in production. Never set it in a
+     * real deployment.
+     */
+    FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: z.stringbool().default(false),
+  })
+  .superRefine((value, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [path], message });
+
+    // Razorpay: all-or-none, and a recognisable key id.
+    const razorpay = [value.RAZORPAY_KEY_ID, value.RAZORPAY_KEY_SECRET, value.RAZORPAY_WEBHOOK_SECRET];
+    const razorpaySet = razorpay.filter(Boolean).length;
+    if (razorpaySet > 0 && razorpaySet < 3) {
+      issue(
+        "RAZORPAY_KEY_ID",
+        "set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET together, or none of them",
+      );
+    }
+    if (value.RAZORPAY_KEY_ID && !/^rzp_(test|live)_/.test(value.RAZORPAY_KEY_ID)) {
+      issue("RAZORPAY_KEY_ID", "must start with rzp_test_ or rzp_live_");
+    }
+
+    // Email transport requirements.
+    if (value.EMAIL_TRANSPORT === "resend" && !value.RESEND_API_KEY) {
+      issue("RESEND_API_KEY", "required when EMAIL_TRANSPORT=resend");
+    }
+    if (value.EMAIL_TRANSPORT === "smtp") {
+      if (!value.SMTP_HOST) issue("SMTP_HOST", "required when EMAIL_TRANSPORT=smtp");
+      if (!value.SMTP_PORT) issue("SMTP_PORT", "required when EMAIL_TRANSPORT=smtp");
+    }
+
+    // Storage requirements.
+    if (value.STORAGE_DRIVER === "s3") {
+      if (!value.S3_BUCKET) issue("S3_BUCKET", "required when STORAGE_DRIVER=s3");
+      if (!value.S3_ACCESS_KEY) issue("S3_ACCESS_KEY", "required when STORAGE_DRIVER=s3");
+      if (!value.S3_SECRET_KEY) issue("S3_SECRET_KEY", "required when STORAGE_DRIVER=s3");
+    }
+
+    // Production hardening.
+    if (value.NODE_ENV === "production" && !value.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) {
+      if (value.EMAIL_TRANSPORT === "outbox") {
+        issue("EMAIL_TRANSPORT", "must be resend or smtp in production");
+      }
+      if (value.STORAGE_DRIVER !== "s3") {
+        issue("STORAGE_DRIVER", "must be s3 in production");
+      }
+      if (!value.APP_URL.startsWith("https://")) {
+        issue("APP_URL", "must use https in production");
+      }
+      if (!value.CRON_SECRET) {
+        issue("CRON_SECRET", "required in production");
+      }
+    }
+  });
+
+export type ServerEnv = z.infer<typeof schema>;
+
+export class EnvValidationError extends Error {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(`Invalid environment configuration:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+    this.name = "EnvValidationError";
+    this.problems = problems;
+  }
+}
+
+/** Parse an env-like record. Empty strings are treated as unset. */
+export function parseEnv(source: Record<string, string | undefined>): ServerEnv {
+  const cleaned: Record<string, string | undefined> = {};
+  for (const [key, raw] of Object.entries(source)) {
+    cleaned[key] = typeof raw === "string" && raw.trim() === "" ? undefined : raw;
+  }
+  const result = schema.safeParse(cleaned);
+  if (!result.success) {
+    // Variable names and rule descriptions only; values are never included.
+    const problems = result.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
+    throw new EnvValidationError(problems);
+  }
+  return result.data;
+}
+
+let cached: ServerEnv | null = null;
+
+/** Validated server environment (parsed once, on first use). */
+export function env(): ServerEnv {
+  if (!cached) cached = parseEnv(process.env);
+  return cached;
+}
+
+/** For tests that change process.env between cases. */
+export function resetEnvCache(): void {
+  cached = null;
+}
+
+/** Called from instrumentation.ts at server start. Throws on invalid config. */
+export function validateEnv(): ServerEnv {
+  resetEnvCache();
+  return env();
+}
+
+export function isProduction(): boolean {
+  return env().NODE_ENV === "production";
+}
+
+export type RazorpayMode = "test" | "live";
+
+export interface RazorpayConfig {
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string;
+  mode: RazorpayMode;
+}
+
+/** Razorpay credentials, or null when payments are not configured. */
+export function razorpayConfig(): RazorpayConfig | null {
+  const e = env();
+  if (!e.RAZORPAY_KEY_ID || !e.RAZORPAY_KEY_SECRET || !e.RAZORPAY_WEBHOOK_SECRET) return null;
+  return {
+    keyId: e.RAZORPAY_KEY_ID,
+    keySecret: e.RAZORPAY_KEY_SECRET,
+    webhookSecret: e.RAZORPAY_WEBHOOK_SECRET,
+    mode: e.RAZORPAY_KEY_ID.startsWith("rzp_live_") ? "live" : "test",
+  };
+}
+
+export function isPaymentsConfigured(): boolean {
+  return razorpayConfig() !== null;
+}
+
+/** Absolute URL for an app path, based on APP_URL. */
+export function absoluteUrl(path = "/"): string {
+  return new URL(path, env().APP_URL).toString();
+}

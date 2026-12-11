@@ -1,0 +1,5 @@
+ignoredBuiltDependencies:
+  - esbuild
+  - mongodb-memory-server
+  - sharp
+  - unrs-resolver
