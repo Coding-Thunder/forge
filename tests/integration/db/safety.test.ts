@@ -2,7 +2,7 @@ import { MongoClient } from "mongodb";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetEnvCache } from "@/lib/env";
-import { connectDB, disconnectDB } from "@/server/db/connect";
+import { connectDB, disconnectDB, getAuthMongoClient } from "@/server/db/connect";
 import {
   assertSafeForDestructiveOperation,
   checkDestructiveOperationSafety,
@@ -195,6 +195,56 @@ describe("ensureProductionMarkerAtStartup", () => {
     stubProductionEnv({ allowDevServices: false });
     await expect(ensureProductionMarkerAtStartup()).rejects.toBeInstanceOf(ProductionSafetyError);
     await expect(readDatabaseEnvironmentMarker()).resolves.toBe("development");
+  });
+});
+
+describe("connectDB local-only rule", () => {
+  const remoteUri = "mongodb+srv://forge-user:not-a-real-password@cluster0.example.mongodb.net/forge";
+
+  it("refuses a remote database in development or test processes before connecting", async () => {
+    await disconnectDB();
+    vi.stubEnv("MONGODB_URI", remoteUri);
+    resetEnvCache();
+    try {
+      const error: unknown = await connectDB().catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(ProductionSafetyError);
+      expect(error instanceof Error ? error.message : "").not.toMatch(/example|not-a-real-password/);
+      expect(mongoose.connection.readyState).toBe(0);
+      expect(() => getAuthMongoClient()).toThrow(ProductionSafetyError);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+      await connectDB();
+    }
+  });
+
+  it("refuses a remote database during local production-build testing", async () => {
+    await disconnectDB();
+    stubProductionEnv({ allowDevServices: true });
+    vi.stubEnv("MONGODB_URI", remoteUri);
+    resetEnvCache();
+    try {
+      await expect(connectDB()).rejects.toBeInstanceOf(ProductionSafetyError);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+      await connectDB();
+    }
+  });
+
+  it("lets a real production server use a remote database (no connection is opened here)", async () => {
+    await disconnectDB();
+    stubProductionEnv({ allowDevServices: false });
+    vi.stubEnv("MONGODB_URI", remoteUri);
+    resetEnvCache();
+    try {
+      expect(() => getAuthMongoClient()).not.toThrow();
+    } finally {
+      await disconnectDB();
+      vi.unstubAllEnvs();
+      resetEnvCache();
+      await connectDB();
+    }
   });
 });
 

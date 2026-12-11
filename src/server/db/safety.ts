@@ -2,10 +2,16 @@ import "server-only";
 import mongoose from "mongoose";
 import { env } from "@/lib/env";
 import { connectDB } from "@/server/db/connect";
+import {
+  describeDatabaseTarget,
+  formatDatabaseTarget,
+  isLoopbackHost,
+  type DatabaseTarget,
+} from "@/server/db/target";
 import { ProductionSafetyError } from "@/server/errors";
 import { logger } from "@/server/logger";
 
-export { ProductionSafetyError };
+export { ProductionSafetyError, describeDatabaseTarget, formatDatabaseTarget, isLoopbackHost, type DatabaseTarget };
 
 /**
  * Production-data safety guards.
@@ -26,9 +32,9 @@ export { ProductionSafetyError };
  *    "production" (except the explicit local production-build test mode, which
  *    still requires checks 1 and 2 to pass).
  *
- * `connectDB()` adds a fourth check: development, test and local
- * production-build processes refuse to connect to a database marked
- * "production" at all.
+ * `connectDB()` adds two process-wide checks: development, test and local
+ * production-build processes connect only to loopback databases, and refuse a
+ * database marked "production" at all.
  *
  * Never print a full connection string: credentials live in it. Use
  * `formatDatabaseTarget()`, which keeps only scheme, hosts and database name.
@@ -37,79 +43,12 @@ export { ProductionSafetyError };
 
 export type DatabaseEnvironment = "development" | "production";
 
-export interface DatabaseTarget {
-  scheme: "mongodb" | "mongodb+srv";
-  hosts: string[];
-  database: string | null;
-  loopbackOnly: boolean;
-}
-
-const LOOPBACK_IPV4 = /^127(?:\.\d{1,3}){3}$/;
-
 /**
  * Per-file Vitest databases (tests/setup/test-env.ts) start with this prefix.
  * Under NODE_ENV=test, a local database with this prefix counts as a
  * development database without a marker.
  */
 export const EPHEMERAL_TEST_DATABASE_PREFIX = "forge_test_";
-
-/** True for localhost, ::1 and 127.0.0.0/8, with or without a port. */
-export function isLoopbackHost(hostWithPort: string): boolean {
-  let host = hostWithPort.trim().toLowerCase();
-  if (!host) return false;
-  if (host.startsWith("[")) {
-    const end = host.indexOf("]");
-    host = end === -1 ? host.slice(1) : host.slice(1, end);
-  } else {
-    const firstColon = host.indexOf(":");
-    // Exactly one colon means "host:port"; more than one is a bare IPv6 literal.
-    if (firstColon !== -1 && firstColon === host.lastIndexOf(":")) host = host.slice(0, firstColon);
-  }
-  return host === "localhost" || host === "::1" || LOOPBACK_IPV4.test(host);
-}
-
-/**
- * Describe a MongoDB connection string without its credentials.
- * Throws ProductionSafetyError for anything that is not a MongoDB URI.
- */
-export function describeDatabaseTarget(uri: string, databaseOverride?: string | null): DatabaseTarget {
-  const match = /^(mongodb(?:\+srv)?):\/\/(.*)$/i.exec(uri.trim());
-  if (!match) throw new ProductionSafetyError("The database connection string is not a mongodb:// or mongodb+srv:// URI.");
-  const scheme = match[1]!.toLowerCase() as DatabaseTarget["scheme"];
-  const rest = match[2]!;
-
-  const slash = rest.indexOf("/");
-  const question = rest.indexOf("?");
-  const authorityEnd = Math.min(slash === -1 ? rest.length : slash, question === -1 ? rest.length : question);
-  let authority = rest.slice(0, authorityEnd);
-  const at = authority.lastIndexOf("@");
-  if (at !== -1) authority = authority.slice(at + 1); // drop credentials
-  const hosts = authority
-    .split(",")
-    .map((host) => host.trim())
-    .filter(Boolean);
-
-  let database: string | null = null;
-  if (slash !== -1 && slash === authorityEnd) {
-    const afterSlash = rest.slice(slash + 1);
-    const end = afterSlash.indexOf("?");
-    const raw = end === -1 ? afterSlash : afterSlash.slice(0, end);
-    try {
-      database = decodeURIComponent(raw) || null;
-    } catch {
-      database = raw || null;
-    }
-  }
-  if (databaseOverride) database = databaseOverride;
-
-  const loopbackOnly = scheme === "mongodb" && hosts.length > 0 && hosts.every(isLoopbackHost);
-  return { scheme, hosts, database, loopbackOnly };
-}
-
-/** Credential-free summary, safe to log: "mongodb://127.0.0.1:27018/forge". */
-export function formatDatabaseTarget(target: DatabaseTarget): string {
-  return `${target.scheme}://${target.hosts.join(",")}/${target.database ?? "(default database)"}`;
-}
 
 /** Target described by the configured environment (before connecting). */
 export function configuredDatabaseTarget(): DatabaseTarget {

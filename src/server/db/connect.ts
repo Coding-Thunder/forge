@@ -2,6 +2,7 @@ import "server-only";
 import mongoose from "mongoose";
 import { MongoClient, type Db } from "mongodb";
 import { env } from "@/lib/env";
+import { describeDatabaseTarget } from "@/server/db/target";
 import { DatabaseUnavailableError, ProductionSafetyError } from "@/server/errors";
 
 /**
@@ -19,9 +20,11 @@ import { DatabaseUnavailableError, ProductionSafetyError } from "@/server/errors
  *
  * Production-data safety (docs/ARCHITECTURE.md §27): every process except a
  * real production server (development, test, scripts, local production-build
- * testing) refuses to use a database whose `forgeMeta` environment marker is
- * "production". The marker is read directly here (not through
- * `@/server/db/safety`, which imports this module).
+ * testing) connects only to a loopback database (checked on the configured URI
+ * before any connection is opened, for Mongoose and for Better Auth's client)
+ * and refuses a database whose `forgeMeta` environment marker is "production".
+ * The marker is read directly here (not through `@/server/db/safety`, which
+ * imports this module).
  */
 
 interface ConnectionCache {
@@ -45,6 +48,22 @@ mongoose.set("strictQuery", true);
 function isRealProductionProcess(): boolean {
   const { NODE_ENV, FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION } = env();
   return NODE_ENV === "production" && !FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION;
+}
+
+/**
+ * Development, test and local production-build processes may only use a local
+ * database. Runs before any connection is opened. No override: a remote
+ * database is used only by a real production server.
+ */
+function assertDatabaseAllowedForThisProcess(): void {
+  if (isRealProductionProcess()) return;
+  const { MONGODB_URI, MONGODB_DB_NAME } = env();
+  const target = describeDatabaseTarget(MONGODB_URI, MONGODB_DB_NAME ?? null);
+  if (!target.loopbackOnly) {
+    throw new ProductionSafetyError(
+      "Development, test and local production-build processes only connect to a local database (127.0.0.1, localhost or ::1). Use the local development database (pnpm db:dev).",
+    );
+  }
 }
 
 async function refuseProductionDatabaseOutsideProduction(): Promise<void> {
@@ -72,6 +91,7 @@ async function refuseProductionDatabaseOutsideProduction(): Promise<void> {
 export async function connectDB(): Promise<typeof mongoose> {
   if (cache.mongoose && mongoose.connection.readyState === 1) return cache.mongoose;
   if (!cache.promise) {
+    assertDatabaseAllowedForThisProcess();
     const { MONGODB_URI, MONGODB_DB_NAME, NODE_ENV } = env();
     cache.promise = (async () => {
       let connected: typeof mongoose;
@@ -101,6 +121,7 @@ export async function connectDB(): Promise<typeof mongoose> {
 /** Native client for Better Auth. Lazily connects on first operation. */
 export function getAuthMongoClient(): MongoClient {
   if (!cache.authClient) {
+    assertDatabaseAllowedForThisProcess();
     cache.authClient = new MongoClient(env().MONGODB_URI, {
       maxPoolSize: 5,
       serverSelectionTimeoutMS: 8_000,

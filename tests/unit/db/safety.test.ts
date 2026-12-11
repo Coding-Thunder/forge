@@ -56,4 +56,28 @@ describe("describeDatabaseTarget", () => {
   it("rejects strings that are not MongoDB URIs", () => {
     expect(() => describeDatabaseTarget("postgres://localhost/db")).toThrow();
   });
+
+  it("reads hosts the way the MongoDB driver does, even with an unescaped slash in the password", () => {
+    // The driver reads user "localhost", password "pa/ss" and host remote.example.com.
+    const target = describeDatabaseTarget("mongodb://localhost:pa/ss@remote.example.com:27017/forge");
+    expect(target.hosts).toEqual(["remote.example.com:27017"]);
+    expect(target.loopbackOnly).toBe(false);
+  });
+
+  it("refuses malformed credentials instead of guessing", () => {
+    expect(() => describeDatabaseTarget("mongodb://u:p@localhost@remote.example.com/forge")).toThrow(/malformed/);
+  });
+
+  it("refuses a connection string without a host", () => {
+    expect(() => describeDatabaseTarget("mongodb:///forge")).toThrow();
+  });
+
+  it("handles a user without a password and a missing database", () => {
+    expect(describeDatabaseTarget("mongodb://admin@127.0.0.1:27018/forge")).toMatchObject({
+      hosts: ["127.0.0.1:27018"],
+      database: "forge",
+      loopbackOnly: true,
+    });
+    expect(describeDatabaseTarget("mongodb://localhost:27018")).toMatchObject({ database: null, loopbackOnly: true });
+  });
 });
