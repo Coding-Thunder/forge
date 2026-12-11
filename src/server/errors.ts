@@ -147,6 +147,18 @@ export class PaymentVerificationError extends AppError {
   }
 }
 
+/**
+ * Raised by the production-data guards (`@/server/db/safety`, `connectDB`):
+ * an operation would have touched a production database, or a non-local or
+ * unmarked database, where only the local development database is allowed.
+ */
+export class ProductionSafetyError extends AppError {
+  constructor(message: string) {
+    super("FORBIDDEN", message, { status: 403 });
+    this.name = "ProductionSafetyError";
+  }
+}
+
 export class DatabaseUnavailableError extends AppError {
   constructor(cause?: unknown) {
     super("DATABASE_UNAVAILABLE", "The service is temporarily unavailable. Please try again shortly.", {

@@ -17,6 +17,7 @@ FORGE ("Build. Connect. Earn.") is a freelance marketplace: clients post jobs, f
 7. **No swallowed errors.** Catch only to handle (and then log with `logger`), or rethrow. In server code that may call `redirect()`/`notFound()`, call `unstable_rethrow(error)` first in every `catch`.
 8. **No TODO/FIXME left behind**, no `console.*` (use `logger`), no commented-out code.
 9. **Check your work** before reporting done (§26).
+10. **Development database only.** No production database access is authorized. Use only the local dev MongoDB on 127.0.0.1:27018 (`pnpm db:dev`) and the in-memory test server. Never open, copy, rename or use `.env.prod`. Every destructive operation goes through the production-data guards (§27).
 
 ---
 
@@ -112,7 +113,7 @@ Imports: always use the `@/` alias. Server code may import from `@/lib`, never t
 ## 5. Ownership map
 
 ### Already written (orchestrator, foundation; do not edit unless assigned)
-`src/lib/env.ts`, `src/server/errors.ts`, `src/server/logger.ts`, `src/server/cache.ts`, `src/server/db/connect.ts`, `src/server/db/transaction.ts`, `src/server/db/dto.ts`, `src/lib/pagination.ts`, `src/lib/domain/enums.ts` (A1 may append new enums; never rename values), `src/server/models/_shared.ts` (`demoFields`, `softDeleteFields`, `fileRefSchema`, `registerModel`), `src/server/models/user.ts` (A2 owns further edits), `next.config.ts`, `package.json`, `tsconfig*.json`, `scripts/dev-mongo.sh`, `scripts/shims/server-only.ts`, `docs/ARCHITECTURE.md`.
+`src/lib/env.ts`, `src/server/errors.ts`, `src/server/logger.ts`, `src/server/cache.ts`, `src/server/db/connect.ts`, `src/server/db/transaction.ts`, `src/server/db/dto.ts`, `src/lib/pagination.ts`, `src/lib/domain/enums.ts` (A1 may append new enums; never rename values), `src/server/models/_shared.ts` (`demoFields`, `softDeleteFields`, `fileRefSchema`, `registerModel`), `src/server/models/user.ts` (A2 owns further edits), `next.config.ts`, `package.json`, `tsconfig*.json`, `scripts/dev-mongo.sh`, `scripts/shims/server-only.ts`, `src/server/db/safety.ts` and `scripts/lib/target.ts` (production-data guards, §27), `tests/unit/db/safety.test.ts`, `docs/ARCHITECTURE.md`.
 
 ### Wave 1: foundation (three agents in parallel, then a verifier)
 
@@ -132,10 +133,10 @@ models `user.ts`, `audit-log.ts`, `notification.ts`, `support-session.ts`, `rate
 | Agent | Owns (create/edit) |
 |---|---|
 | F1 public site and SEO | `src/app/(public)/page.tsx`, `(public)/explore/**`, `(public)/categories/**`, `(public)/pricing/**`, `(public)/about/**`, `(public)/contact/**`, `(public)/terms/**`, `(public)/privacy/**`, `src/app/sitemap.ts`, `src/app/robots.ts`, `src/components/marketing/**`, `src/server/services/public/**`, `src/server/services/contact/**`, `src/server/actions/contact.ts`, `src/lib/validation/contact.ts`, `src/lib/seo.ts`, model `contact-message.ts`, `tests/**/public/**` |
-| F2 marketplace | `(public)/jobs/page.tsx`, `(public)/jobs/[slug]/page.tsx` (+ its loading/opengraph-image), `(public)/freelancers/**`, `src/app/dashboard/jobs/**`, `src/app/dashboard/saved-jobs/**`, `src/components/marketplace/**`, `src/server/services/marketplace/**`, `src/server/actions/saved-jobs.ts`, `src/lib/validation/marketplace.ts`, `tests/**/marketplace/**` |
-| F3 accounts, onboarding, profiles | `src/app/(auth)/**` pages (not the layout), `src/app/onboarding/**` (not the layout), `src/app/dashboard/profile/**`, `src/app/dashboard/portfolio/**`, `src/app/dashboard/settings/**`, `src/app/client/settings/**`, `src/components/auth/**`, `src/components/onboarding/**`, `src/components/profile/**`, `src/server/services/profile/**`, `src/server/services/onboarding/**`, `src/server/services/portfolio/**`, `src/server/actions/onboarding.ts`, `src/server/actions/profile.ts`, `src/server/actions/portfolio.ts`, `src/server/actions/account.ts`, `src/lib/validation/{onboarding,profile,portfolio,account}.ts` (auth schemas are A2's `src/lib/validation/auth.ts`), `tests/**/{onboarding,profile}/**` |
+| F2 marketplace | `(public)/jobs/page.tsx`, `(public)/jobs/[slug]/page.tsx` (+ its loading/opengraph-image), `(public)/freelancers/**`, `src/app/dashboard/jobs/**`, `src/app/dashboard/saved-jobs/**`, `src/components/marketplace/**`, `src/server/services/marketplace/**`, `src/server/services/profile/public.ts` (moved from F3), `src/server/actions/saved-jobs.ts`, `src/lib/validation/marketplace.ts`, `tests/**/marketplace/**` |
+| F3 accounts, onboarding, profiles | `src/app/(auth)/**` pages (not the layout), `src/app/onboarding/**` (not the layout), `src/app/dashboard/profile/**`, `src/app/dashboard/portfolio/**`, `src/app/dashboard/settings/**`, `src/app/client/settings/**`, `src/components/auth/**`, `src/components/onboarding/**`, `src/components/profile/**`, `src/server/services/profile/**` (except `public.ts`, which is F2's), `src/server/services/onboarding/**`, `src/server/services/portfolio/**`, `src/server/actions/onboarding.ts`, `src/server/actions/profile.ts`, `src/server/actions/portfolio.ts`, `src/server/actions/account.ts`, `src/lib/validation/{onboarding,profile,portfolio,account}.ts` (auth schemas are A2's `src/lib/validation/auth.ts`), `tests/**/{onboarding,profile}/**` |
 | F4 jobs, proposals, hiring | `(public)/jobs/[slug]/apply/**`, `src/app/dashboard/applications/**`, `src/app/dashboard/invitations/**`, `src/app/client/jobs/**`, `src/app/client/applications/**`, `src/components/jobs/**`, `src/components/proposals/**`, `src/server/services/jobs/**`, `src/server/services/proposals/**`, `src/server/services/invitations/**`, `src/server/actions/{jobs,proposals,invitations}.ts`, `src/lib/validation/{jobs,proposals,invitations}.ts`, `tests/**/{jobs,proposals}/**` |
-| F5 contracts and delivery | `src/app/dashboard/projects/**`, `src/app/client/contracts/**`, `src/components/contracts/**`, `src/components/reviews/**`, `src/components/disputes/**`, `src/server/services/contracts/**`, `src/server/services/milestones/**`, `src/server/services/reviews/**`, `src/server/services/disputes/**`, `src/server/services/reports/**`, `src/server/actions/{contracts,milestones,reviews,disputes,reports}.ts`, `src/lib/validation/{contracts,milestones,reviews,disputes,reports}.ts`, `tests/**/{contracts,reviews,disputes}/**` |
+| F5 contracts and delivery | `src/app/dashboard/projects/**`, `src/app/client/contracts/**`, `src/components/contracts/**`, `src/components/reviews/**`, `src/components/disputes/**`, `src/components/reports/**`, `src/server/services/contracts/**`, `src/server/services/milestones/**`, `src/server/services/reviews/**`, `src/server/services/disputes/**`, `src/server/services/reports/**`, `src/server/actions/{contracts,milestones,reviews,disputes,reports}.ts`, `src/lib/validation/{contracts,milestones,reviews,disputes,reports}.ts`, `tests/**/{contracts,reviews,disputes}/**` |
 | F6 messaging and notifications | `src/app/dashboard/messages/**`, `src/app/client/messages/**`, `src/app/dashboard/notifications/**`, `src/app/client/notifications/**`, `src/app/api/conversations/**`, `src/app/api/messages/**`, `src/components/messages/**`, `src/components/notifications/**` (full page UI; the bell lives in `components/layout`), `src/server/services/messaging/**`, `src/server/actions/messages.ts`, `src/lib/validation/messages.ts`, `tests/**/messaging/**` |
 | F7 payments and billing | `src/app/dashboard/subscription/**`, `src/app/dashboard/earnings/**`, `src/app/client/payments/**`, `src/app/invoices/**`, `src/app/api/webhooks/razorpay/**`, `src/app/api/cron/**`, `src/components/billing/**`, `src/server/services/billing/**` (except `entitlements.ts`), `src/server/services/payments/**`, `src/server/payments/**`, `src/server/actions/{billing,payments,withdrawals}.ts`, `src/lib/validation/{billing,payments}.ts`, `scripts/maintenance.ts`, `tests/**/{billing,payments}/**`, `docs/RAZORPAY.md` |
 | F8 admin console | `src/app/admin/**` (not the layout, not `admin/demo-data`), `src/components/admin/**`, `src/server/services/admin/**`, `src/server/services/analytics/**`, `src/server/services/taxonomy/admin.ts`, `src/server/services/announcements/admin.ts`, `src/server/actions/admin/**`, `src/lib/validation/admin.ts`, `tests/**/admin/**` |
@@ -153,7 +154,7 @@ Models are created in wave 1. In wave 2 an agent may add fields or indexes to th
 | Name | Required | Notes |
 |---|---|---|
 | `APP_URL` | yes | Public base URL; https in production |
-| `MONGODB_URI` | yes | Dev: `mongodb://127.0.0.1:27018/forge?replicaSet=rs0` (`pnpm db:dev`) |
+| `MONGODB_URI` | yes | Dev: `mongodb://127.0.0.1:27018/forge?replicaSet=rs0` (`pnpm db:dev`). The production value is set only in the hosting platform's secrets manager (§27) |
 | `MONGODB_DB_NAME` | no | Overrides the database in the URI |
 | `BETTER_AUTH_SECRET` | yes | ≥ 32 chars; also signs the support-view cookie |
 | `CRON_SECRET` | prod | Bearer token for `/api/cron/*` |
@@ -424,6 +425,7 @@ export function createPublicAction<S extends z.ZodType, T>(config: {
 - Interaction rule: real (non-demo) accounts cannot act on demo entities (apply to a demo job, save it, invite or message a demo user, hire, review, report). Services throw `DemoRestrictedError`; the UI replaces the CTA with an explanatory note ("Demo listing: browse only"). Demo showcase accounts may interact only with demo entities. Helper (**Interface**, A2, `src/server/security/demo-guard.ts`): `assertSameDataRealm(actor: Actor, entity: { isDemo: boolean }): void`.
 - Analytics: every aggregation takes `scope: "production" | "demo"` and filters on `isDemo`. Production revenue counts only `transactions` with `isDemo: false`, `status: "CAPTURED"`, and shows LIVE and TEST environments separately. Off-platform recorded amounts are never counted as revenue or payment volume.
 - Reset deletes only documents where `isDemo === true` (strict), plus real-user references to demo entities (saved jobs, notifications about demo entities), never real users or transactions. It requires an explicit confirmation and writes an audit log.
+- Seed, generate and reset run only against the local development database: each calls `assertSafeForDestructiveOperation()` first (§27), and on any other database the admin demo-data page explains that demo tools are disabled there.
 - The **DemoEnvironmentBanner** (components/layout) shows on every page while `features.demoMode` is on: "Demo environment: listings, profiles and activity marked Demo are sample data."
 
 ---
@@ -567,15 +569,80 @@ export function sendRenewalReminders(now?: Date): Promise<number>;
 
 // F3: src/server/services/profile/completion.ts
 export function recomputeProfileCompletion(userId: string, session?: ClientSession | null): Promise<number>;
-// F3: src/server/services/profile/public.ts
-export function getPublicFreelancerProfile(username: string, viewer: Viewer | null): Promise<PublicFreelancerProfileDTO | null>;
-
 // F10: src/server/seed/index.ts
 export function seedDemoData(options: SeedOptions): Promise<SeedReport>;
 export function resetDemoData(options: { confirm: true; actorId?: string }): Promise<ResetReport>;
 export function verifyDemoData(): Promise<IntegrityReport>;
 export function generateAdditionalDemoData(options: GenerateOptions): Promise<SeedReport>;
 ```
+
+```ts
+// F4: src/server/services/proposals/types.ts
+export interface ProposalHireDTO {
+  proposal: { id: string; status: ProposalStatus; coverLetter: string; bidAmount: number; bidType: BudgetType; deliveryDays: number };
+  job: { id: string; slug: string; title: string; budgetType: BudgetType; budgetMin: number; budgetMax: number; status: JobStatus };
+  freelancer: { id: string; fullName: string; username: string | null; avatarUrl: string | null; headline: string | null };
+  isDemo: boolean;
+}
+
+// F2: src/server/services/marketplace/types.ts (shared listing DTOs; F1, F4 and F9 render them with F2's cards)
+export interface JobCardDTO {
+  id: string; slug: string; title: string; excerpt: string;            // excerpt: first ~220 chars of the description
+  budgetType: BudgetType; budgetMin: number; budgetMax: number; currency: "INR";
+  experienceLevel: ExperienceLevel; duration: JobDuration; engagement: EngagementType; status: JobStatus;
+  category: { id: string; name: string; slug: string };
+  skills: { id: string; name: string; slug: string }[];
+  proposalCount: number; publishedAt: string | null; isDemo: boolean;
+  client: { id: string; displayName: string; country: string | null; ratingAvg: number; ratingCount: number; isPro: boolean };
+}
+export interface FreelancerCardDTO {
+  id: string; username: string; fullName: string; avatarUrl: string | null; headline: string;
+  hourlyRate: number; currency: "INR"; ratingAvg: number; ratingCount: number; jobsCompleted: number;
+  skills: { id: string; name: string; slug: string }[];                // at most 6
+  country: string | null; availability: AvailabilityStatus; isPro: boolean; isDemo: boolean;
+}
+// F2: src/server/services/marketplace/jobs.ts
+export function listLatestJobs(viewer: Viewer | null, limit: number): Promise<JobCardDTO[]>;    // public listing rules + demo visibility
+export function getRecommendedJobs(viewer: Viewer, limit: number): Promise<JobCardDTO[]>;      // skill/category match, excludes jobs already applied to
+// F2: src/server/services/marketplace/freelancers.ts
+export function listFeaturedFreelancers(limit: number): Promise<FreelancerCardDTO[]>;           // public profiles, rating-weighted, Pro boost, demo visibility
+// F2: src/server/services/profile/public.ts (moved from F3)
+export function getPublicFreelancerProfile(username: string, viewer: Viewer | null): Promise<PublicFreelancerProfileDTO | null>;
+
+// F3: src/server/services/profile/completion.ts
+export function getProfileChecklist(userId: string): Promise<{
+  percent: number; items: { key: string; label: string; done: boolean; href: Route }[];
+}>;
+
+// F7: src/server/services/billing/earnings.ts (one definition of money totals; F9 dashboards call these)
+export function getFreelancerEarningsSummary(userId: string): Promise<{
+  paidOnPlatform: number;                 // milestone payments CAPTURED through Razorpay (paise)
+  confirmedOffPlatform: number;           // CONFIRMED_OFF_PLATFORM milestones (recorded, not processed by FORGE)
+  awaitingConfirmation: number;           // RECORDED_OFF_PLATFORM, not yet confirmed by the freelancer
+  approvedUnpaid: number;                 // APPROVED milestones with payment UNPAID or PENDING
+  inReview: number;                       // SUBMITTED milestones
+  isDemo: boolean;
+}>;
+export function getClientSpendingSummary(userId: string): Promise<{
+  paidOnPlatform: number; recordedOffPlatform: number; approvedUnpaid: number; isDemo: boolean;
+}>;
+// F7: src/server/services/payments/refunds.ts
+export function refundTransaction(actor: Actor, transactionId: string, input: { reason: string }): Promise<void>;
+  // admin.payments.manage; full refund of a CAPTURED Razorpay payment through the Refunds API; records a REFUND
+  // transaction, marks the original REFUNDED, ends the paid subscription period it bought; audited
+```
+
+Shared cross-domain components (wave 2). Consumers import these by path and props exactly as written; owners implement them first.
+
+| Component (owner, path) | Kind | Props | Behaviour |
+|---|---|---|---|
+| `ReportButton` (F5, `src/components/reports/report-button.tsx`) | client | `{ targetType: ReportTargetType; targetId: string; variant?: "icon" \| "text"; className?: string }` | Dialog with reason + details; calls `createReportAction`; signed-out viewers get a link to `/login?next=`; disabled in support view |
+| `InviteToJobButton` (F4, `src/components/jobs/invite-to-job-button.tsx`) | async server | `{ freelancerId: string; freelancerName: string; isDemo: boolean }` | Renders only for signed-in CLIENT viewers outside support view; dialog lists the client's OPEN jobs; calls `sendInvitationAction`; respects the demo realm rule |
+| `MessageButton` (F6, `src/components/messages/message-button.tsx`) | client | `{ userId: string; context: { type: ConversationContextType; jobId?: string; proposalId?: string; contractId?: string }; label?: string; variant?: "default" \| "outline" \| "secondary" \| "ghost"; className?: string }` | Calls `startConversationAction`, then navigates to the returned href |
+| `CheckoutButton` (F7, `src/components/billing/checkout-button.tsx`) | client | `{ plan: SubscriptionPlan; label?: string; disabled?: boolean; className?: string }` | Creates the order with a server action, opens Razorpay Checkout, verifies on the server, then refreshes; explains when payments are not configured |
+| `MilestonePayButton` (F7, `src/components/billing/milestone-pay-button.tsx`) | client | `{ milestoneId: string; amount: number; disabled?: boolean; className?: string }` | Same flow for a milestone in RAZORPAY payment mode |
+| `JobCard`, `FreelancerCard` (F2, `src/components/marketplace/job-card.tsx`, `freelancer-card.tsx`) | server-safe | `{ job: JobCardDTO; action?: ReactNode }`, `{ freelancer: FreelancerCardDTO; action?: ReactNode }` | Listing cards with DemoBadge/ProBadge; no client-only hooks |
+| `ShowcaseLoginPanel` (F10, `src/components/demo/showcase-login-panel.tsx`) | async server | none | Renders only when `features.showcaseLogins` is on and showcase accounts exist; buttons call `signInAsShowcaseAction({ account: "FREELANCER" \| "CLIENT" })` from `src/server/actions/demo.ts` |
 
 Linking instead of importing UI: when a page needs another domain's screen, link to its route (§24) with query parameters, e.g. the job page links to `/jobs/[slug]/apply`, the proposal list links to `/client/contracts/new?proposal=<id>`, the pricing page links to `/dashboard/subscription?plan=MONTHLY` or `/client/payments?plan=ANNUAL`.
 
@@ -658,7 +725,8 @@ SEO: every public page has `metadata` (title template `%s · FORGE`, description
 - `pnpm test` runs Vitest. Tests run against a throwaway MongoDB **replica set** started by `mongodb-memory-server` using the installed `mongod` binary (`MONGOMS_SYSTEM_BINARY`, auto-detected); each test file gets its own database. `server-only` is aliased to a shim; `next/headers`, `next/navigation` and `next/cache` are mocked in `tests/setup`.
 - Test services directly with actors built by factories (`tests/factories`). Test actions by mocking `@/server/auth/viewer` where needed. Name files `*.test.ts` under `tests/unit/<domain>` or `tests/integration/<domain>`.
 - Required coverage per domain is listed in each agent's assignment; at minimum: the happy path, authorization (wrong role, non-owner), validation failures, state-machine conflicts, and demo restrictions.
-- Playwright E2E (wave 3) runs against `next start` with `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` and a dedicated database on the dev MongoDB.
+- Playwright E2E (wave 3) runs against `next start` with `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` and the dedicated database `forge_e2e` on the dev MongoDB (127.0.0.1:27018). Global setup marks it as a development database and resets it through the guards (§27).
+- Test setup refuses to run unless `MONGODB_URI` points at a loopback host, and `useTestDatabase` calls `assertSafeForDestructiveOperation()` before it clears or drops anything.
 
 ---
 
@@ -671,3 +739,24 @@ SEO: every public page has `metadata` (title template `%s · FORGE`, description
 5. Every button/link you added goes somewhere real (a route in §24 or an action you implemented).
 6. Do **not** run `next build` or `next dev` (other agents share this machine); the orchestrator runs integrated builds.
 7. Final report: files created, interfaces implemented, tests added (with pass counts), known gaps (be honest), requests for other owners.
+
+---
+
+## 27. Production data safety
+
+Owner decision, 2026-12-11. Binding on every agent, script and workflow.
+
+1. **No production access during the build.** `.env.prod` holds the production MongoDB URI. Never open, print, inspect, copy, source, move or rename it, and keep it gitignored. Never rename it to `.env.production`: Next.js loads that file automatically during `next build` and `next start`. Never use a production URI for development, tests, seeding, migrations or agents. Production credentials are configured later in the hosting platform's environment variables or secrets manager, never in a file in the repository.
+2. **Allowed databases.** The local dev replica set `mongodb://127.0.0.1:27018/forge?replicaSet=rs0` (`pnpm db:dev`), the E2E database `forge_e2e` on the same server, and the throwaway `mongodb-memory-server` instances used by Vitest. Never touch the MongoDB on port 27017.
+3. **Guards** (**Interface**, orchestrator, `src/server/db/safety.ts`):
+   - `assertSafeForDestructiveOperation(operation: string): Promise<void>`. Call it first in every development or maintenance operation that wipes or bulk-writes data: demo seed, generate and reset; collection or database drops; test and E2E database resets. Normal product code paths (a user deleting a draft, an admin removing a category) do not call it; they act on explicit ids and follow §7. It refuses (throws `ProductionSafetyError`, 403) unless all of these hold: the process is not in production mode (the local production-build test mode `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` counts as allowed); every host of the live connection is a loopback address; and the database carries the `development` marker (or, under `NODE_ENV=test` only, is an ephemeral `forge_test_*` Vitest database). There is no override flag.
+   - Environment marker: document `{ _id: "environment", environment, setAt, setBy }` in collection `forgeMeta`. `readDatabaseEnvironmentMarker(): Promise<"development" | "production" | null>`; `markDatabaseEnvironment(environment, setBy): Promise<void>`. "development" can only be set on a loopback database; "production" is permanent and can never be changed back.
+   - `checkDestructiveOperationSafety(): Promise<{ allowed: true; target: string } | { allowed: false; reason: string }>`: the same checks without throwing, for UI that must explain why demo tools are unavailable (the admin demo-data page). Reasons never name hosts.
+   - `markLocalDevelopmentDatabase(setBy, { confirmExistingData? })`: used by `db:init` and E2E setup. Refuses non-local and production-marked databases; an unmarked database that already holds non-demo accounts is marked only with `--confirm-development-database`, because it could be a copy of production.
+   - `ensureProductionMarkerAtStartup(): Promise<void>`, called from `src/instrumentation.ts` in production after `validateEnv()`: marks an unmarked database as production, and refuses to start against a database marked development.
+   - `connectDB()` itself refuses a database marked production in every process except a real production server (development, test, scripts and local production-build testing all refuse).
+   - `describeDatabaseTarget(uri, databaseOverride?)`, `formatDatabaseTarget(target)`, `configuredDatabaseTarget()`, `isLoopbackHost(host)`: credential-free descriptions. Log targets only through `formatDatabaseTarget`; never log or print a connection string.
+4. **Scripts** (`scripts/lib/target.ts`): every script calls `guardScriptTarget(name, { remoteAllowed })` before it connects; it prints the credential-free target.
+   - `demo:seed`, `demo:reset`, `demo:generate` and `demo:verify` use `remoteAllowed: false` and never run against a non-local database, whatever flags are passed. Their services also call `assertSafeForDestructiveOperation()` (except the read-only verify).
+   - `db:init`, `admin:bootstrap` and `maintenance:run` use `remoteAllowed: true` and require `--allow-remote` for a non-local database. That flag exists only for the operator's later production deployment; no agent or automated workflow may pass it. On a local database `db:init` marks it development and syncs indexes; on a remote database it only creates missing indexes (never drops any) and marks the database production.
+5. **Agents and workflows** state the development database explicitly in their instructions, never set `MONGODB_URI` to anything else, never read `.env.prod`, and never run a script with `--allow-remote`.

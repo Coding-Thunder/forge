@@ -2,7 +2,7 @@ import "server-only";
 import mongoose from "mongoose";
 import { MongoClient, type Db } from "mongodb";
 import { env } from "@/lib/env";
-import { DatabaseUnavailableError } from "@/server/errors";
+import { DatabaseUnavailableError, ProductionSafetyError } from "@/server/errors";
 
 /**
  * MongoDB connections.
@@ -16,6 +16,12 @@ import { DatabaseUnavailableError } from "@/server/errors";
  *
  * Both are cached on globalThis so hot reload in development does not leak
  * connection pools.
+ *
+ * Production-data safety (docs/ARCHITECTURE.md §27): every process except a
+ * real production server (development, test, scripts, local production-build
+ * testing) refuses to use a database whose `forgeMeta` environment marker is
+ * "production". The marker is read directly here (not through
+ * `@/server/db/safety`, which imports this module).
  */
 
 interface ConnectionCache {
@@ -35,23 +41,58 @@ const cache: ConnectionCache = (globalForMongo.__forgeMongo ??= {
 
 mongoose.set("strictQuery", true);
 
+/** True only for a real production server (not local production-build testing). */
+function isRealProductionProcess(): boolean {
+  const { NODE_ENV, FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION } = env();
+  return NODE_ENV === "production" && !FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION;
+}
+
+async function refuseProductionDatabaseOutsideProduction(): Promise<void> {
+  if (isRealProductionProcess()) return;
+  const db = mongoose.connection.db;
+  if (!db) return;
+  let environment: string | undefined;
+  try {
+    const marker = await db
+      .collection<{ _id: string; environment?: string }>("forgeMeta")
+      .findOne({ _id: "environment" });
+    environment = marker?.environment;
+  } catch (error) {
+    await mongoose.disconnect();
+    throw new DatabaseUnavailableError(error);
+  }
+  if (environment === "production") {
+    await mongoose.disconnect();
+    throw new ProductionSafetyError(
+      "This database is marked as production. Development, test and local production-build processes must not connect to it; use the local development database (pnpm db:dev).",
+    );
+  }
+}
+
 export async function connectDB(): Promise<typeof mongoose> {
   if (cache.mongoose && mongoose.connection.readyState === 1) return cache.mongoose;
   if (!cache.promise) {
     const { MONGODB_URI, MONGODB_DB_NAME, NODE_ENV } = env();
-    cache.promise = mongoose
-      .connect(MONGODB_URI, {
-        dbName: MONGODB_DB_NAME,
-        maxPoolSize: 10,
-        serverSelectionTimeoutMS: 8_000,
-        // Indexes are created by `pnpm db:init` in production; dev and test
-        // build them automatically.
-        autoIndex: NODE_ENV !== "production",
-      })
-      .catch((error: unknown) => {
-        cache.promise = null;
+    cache.promise = (async () => {
+      let connected: typeof mongoose;
+      try {
+        connected = await mongoose.connect(MONGODB_URI, {
+          dbName: MONGODB_DB_NAME,
+          maxPoolSize: 10,
+          serverSelectionTimeoutMS: 8_000,
+          // Indexes are created by `pnpm db:init` in production; dev and test
+          // build them automatically.
+          autoIndex: NODE_ENV !== "production",
+        });
+      } catch (error) {
         throw new DatabaseUnavailableError(error);
-      });
+      }
+      await refuseProductionDatabaseOutsideProduction();
+      return connected;
+    })().catch((error: unknown) => {
+      cache.promise = null;
+      throw error;
+    });
   }
   cache.mongoose = await cache.promise;
   return cache.mongoose;
