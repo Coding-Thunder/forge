@@ -19,7 +19,7 @@ describe("PLATFORM_SETTINGS_DEFAULTS", () => {
         registrationsOpen: true,
       },
       billing: { sellerName: "FORGE", sellerAddress: null, gstin: null, taxRatePercent: 0, pricesIncludeTax: true },
-      support: { email: null },
+      support: { email: null, phone: null },
     });
   });
 });
@@ -29,12 +29,12 @@ describe("platformSettingsPatchSchema", () => {
     const patch = platformSettingsPatchSchema.parse({
       pricing: { monthly: 10900 },
       billing: { gstin: " 27aapfu0939f1zv ", sellerAddress: "  " },
-      support: { email: " Help@Forge.Example " },
+      support: { email: " Help@Forge.Example ", phone: " +91 98765 43210 " },
     });
     expect(patch).toEqual({
       pricing: { monthly: 10900 },
       billing: { gstin: "27AAPFU0939F1ZV", sellerAddress: null },
-      support: { email: "help@forge.example" },
+      support: { email: "help@forge.example", phone: "+91 98765 43210" },
     });
   });
 
@@ -48,6 +48,7 @@ describe("platformSettingsPatchSchema", () => {
     [{ billing: { gstin: "NOTAGSTIN" } }, "billing.gstin"],
     [{ billing: { taxRatePercent: 18.555 } }, "billing.taxRatePercent"],
     [{ support: { email: "nope" } }, "support.email"],
+    [{ support: { phone: "call me" } }, "support.phone"],
     [{ unknownSection: {} }, ""],
   ])("rejects %j", (input, path) => {
     const result = platformSettingsPatchSchema.safeParse(input);

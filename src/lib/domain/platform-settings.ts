@@ -48,6 +48,8 @@ export interface PlatformBilling {
 
 export interface PlatformSupport {
   email: string | null;
+  /** Public support phone number (shown on /contact and the policy pages when set). */
+  phone: string | null;
 }
 
 export interface PlatformSettingsValues {
@@ -73,7 +75,7 @@ export const PLATFORM_SETTINGS_DEFAULTS: PlatformSettingsValues = {
     registrationsOpen: true,
   },
   billing: { sellerName: "FORGE", sellerAddress: null, gstin: null, taxRatePercent: 0, pricesIncludeTax: true },
-  support: { email: null },
+  support: { email: null, phone: null },
 };
 
 /** Razorpay's smallest order is ₹1. */
@@ -167,6 +169,13 @@ export const platformSettingsPatchSchema = z
           .nullable()
           .transform((value) => (value ? value : null))
           .refine((value) => value === null || z.email().safeParse(value).success, "Enter a valid email address."),
+        phone: z
+          .string()
+          .trim()
+          .max(20, "Use at most 20 characters.")
+          .nullable()
+          .transform((value) => (value ? value : null))
+          .refine((value) => value === null || /^\+?[0-9][0-9 ()-]{6,18}$/.test(value), "Enter a valid phone number, for example +91 98765 43210."),
       })
       .partial()
       .strict(),
