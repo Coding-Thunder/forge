@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { updateProposalSchema, type UpdateProposalInput } from "@/lib/validation/proposals";
+import { countProposalsThisMonth } from "@/server/billing/entitlements";
 import { withTransaction } from "@/server/db/transaction";
 import {
   ConflictError,
@@ -337,6 +338,20 @@ describe("client review", () => {
       ["SUBMITTED", client.id],
       ["REJECTED", client.id],
     ]);
+  });
+
+  it("does not use the freelancer's monthly allowance when the client takes a proposal off the shortlist", async () => {
+    const { client, job, freelancer } = await proposalSetup();
+    const { proposalId } = await submitProposal(freelancer.actor, proposalValues(job._id));
+    expect(await countProposalsThisMonth(freelancer.id)).toBe(1);
+
+    await shortlistProposal(client.actor, proposalId);
+    await unshortlistProposal(client.actor, proposalId);
+    await shortlistProposal(client.actor, proposalId);
+    await unshortlistProposal(client.actor, proposalId);
+
+    expect((await proposalById(proposalId)).statusHistory.filter((entry) => entry.status === "SUBMITTED")).toHaveLength(3);
+    expect(await countProposalsThisMonth(freelancer.id)).toBe(1);
   });
 
   it("lets only the job's client review its proposals", async () => {
