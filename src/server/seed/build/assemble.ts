@@ -19,9 +19,11 @@ import {
   allocateProposals,
   buildContract,
   buildJob,
+  contractStatusCounts,
   jobDescription,
   linkInvitationToProposal,
   planJobs,
+  type ContractPlanStatus,
   type JobPlan,
   type MarketContext,
 } from "./market";
@@ -340,28 +342,60 @@ function showcaseCategory(taxonomy: Taxonomy): TaxonomyCategory {
   return first;
 }
 
-/** Hand-picked scenarios for the showcase accounts: every state a visitor should be able to see. */
+/**
+ * Hand-picked scenarios for the showcase accounts: every state a visitor
+ * should be able to see. The freelancer has proposals in every status, an
+ * offer to answer, active contracts with milestones at different stages,
+ * completed and reviewed work with confirmed (simulated, off-platform)
+ * payments; the client has open jobs with proposals to review and a
+ * shortlist, active contracts with submitted milestones to approve and
+ * completed, reviewed contracts. Both get conversations with unread messages
+ * (activity.ts).
+ */
 function showcasePlans(freelancer: WorldFreelancer, client: WorldClient): JobPlan[] {
   const category = freelancer.category.slug;
   const proposal = (status: Exclude<ProposalStatus, "ACCEPTED">) => [{ freelancer, status }];
   const plan = (fields: Partial<JobPlan> & { status: JobStatus; ageDays: number }): JobPlan => ({ contracts: [], forcedProposals: [], ...fields });
   return [
-    plan({ client, categorySlug: category, status: "FILLED", ageDays: 30, contracts: [{ status: "ACTIVE", freelancer, submittedMilestone: true }] }),
-    plan({ client, status: "FILLED", ageDays: 150, contracts: [{ status: "COMPLETED", bothReviews: true }] }),
-    plan({ client, status: "OPEN", ageDays: 6, proposalTarget: 10 }),
-    plan({ client, status: "OPEN", ageDays: 15, proposalTarget: 9 }),
+    // The two showcase accounts work together: one milestone approved and paid, the next waits for the client's review.
+    plan({ client, categorySlug: category, status: "FILLED", ageDays: 30, contracts: [{ status: "ACTIVE", freelancer, openMilestone: "SUBMITTED", approvedMilestones: 1, paid: true }] }),
+    // The client's other work.
+    plan({ client, status: "FILLED", ageDays: 45, contracts: [{ status: "ACTIVE", openMilestone: "SUBMITTED" }] }),
+    plan({ client, status: "FILLED", ageDays: 150, contracts: [{ status: "COMPLETED", bothReviews: true, paid: true }] }),
+    plan({ client, status: "OPEN", ageDays: 6, proposalTarget: 10, shortlisted: 2 }),
+    plan({ client, status: "OPEN", ageDays: 15, proposalTarget: 9, shortlisted: 1 }),
     plan({ client, status: "CLOSED", ageDays: 120 }),
-    plan({ categorySlug: category, status: "FILLED", ageDays: 200, contracts: [{ status: "COMPLETED", freelancer, bothReviews: true }] }),
+    // The freelancer's other work.
+    plan({ categorySlug: category, status: "FILLED", ageDays: 200, contracts: [{ status: "COMPLETED", freelancer, bothReviews: true, paid: true }] }),
+    plan({ categorySlug: category, status: "FILLED", ageDays: 95, contracts: [{ status: "COMPLETED", freelancer, bothReviews: true, paid: true }] }),
+    plan({ categorySlug: category, status: "FILLED", ageDays: 40, contracts: [{ status: "ACTIVE", freelancer, openMilestone: "CHANGES_REQUESTED", approvedMilestones: 1, paid: true }] }),
+    plan({ categorySlug: category, status: "FILLED", ageDays: 12, contracts: [{ status: "ACTIVE", freelancer, openMilestone: "IN_PROGRESS", approvedMilestones: 0 }] }),
     plan({ categorySlug: category, status: "OPEN", ageDays: 10, contracts: [{ status: "PENDING_ACCEPTANCE", freelancer }] }),
     plan({ categorySlug: category, status: "OPEN", ageDays: 4, forcedProposals: proposal("SUBMITTED") }),
     plan({ categorySlug: category, status: "OPEN", ageDays: 9, forcedProposals: proposal("SHORTLISTED") }),
     plan({ categorySlug: category, status: "OPEN", ageDays: 25, forcedProposals: proposal("REJECTED") }),
+    plan({ categorySlug: category, status: "OPEN", ageDays: 7, forcedProposals: proposal("WITHDRAWN") }),
     plan({ categorySlug: category, status: "OPEN", ageDays: 2, forcedProposals: proposal("SUBMITTED") }),
   ];
 }
 
-function showcaseFits(q: SeedQuantities): boolean {
-  return q.jobs >= 15 && q.contracts >= 4 && q.reviews >= 4 && q.proposals >= 40 && q.freelancers >= 12 && q.clients >= 3;
+/**
+ * Whether the requested quantities leave room for the showcase scenarios:
+ * each pinned contract replaces one of the planned contracts in the same
+ * state, and the pinned jobs, proposals and reviews fit in the totals with
+ * room for the rest of the marketplace.
+ */
+function showcaseFits(q: SeedQuantities, pinned: readonly JobPlan[]): boolean {
+  const planned = contractStatusCounts(q.contracts, q.reviews);
+  const needed = new Map<ContractPlanStatus, number>();
+  for (const plan of pinned) for (const contract of plan.contracts) needed.set(contract.status, (needed.get(contract.status) ?? 0) + 1);
+  for (const [status, count] of needed) if (planned[status] < count) return false;
+  const reviews = pinned.reduce((sum, plan) => sum + plan.contracts.filter((contract) => contract.bothReviews).length * 2, 0);
+  const proposals = pinned.reduce(
+    (sum, plan) => sum + Math.max(plan.proposalTarget ?? 0, plan.forcedProposals.length + (plan.shortlisted ?? 0) + plan.contracts.length),
+    0,
+  );
+  return q.jobs >= pinned.length + 4 && q.reviews >= reviews && q.proposals >= proposals + 10 && q.freelancers >= 12 && q.clients >= 3;
 }
 
 export function buildSeedWorld(input: SeedWorldInput): World {
@@ -417,7 +451,8 @@ export function buildSeedWorld(input: SeedWorldInput): World {
 
   const everyone = regular.freelancers;
   const byCategory = groupByCategory(everyone);
-  const pinned = showcaseFreelancer && showcaseClient && showcaseFits(q) ? showcasePlans(showcaseFreelancer, showcaseClient) : [];
+  const scenarios = showcaseFreelancer && showcaseClient ? showcasePlans(showcaseFreelancer, showcaseClient) : [];
+  const pinned = showcaseFits(q, scenarios) ? scenarios : [];
   const plans = planJobs(rng.fork("plans"), { jobs: q.jobs, contracts: q.contracts, reviews: q.reviews, pinned });
   const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs };
   const openJobs = new Map<WorldClient, number>();
@@ -430,6 +465,12 @@ export function buildSeedWorld(input: SeedWorldInput): World {
 
   jobs.forEach((job, index) => {
     for (const forced of plans[index]?.forcedProposals ?? []) addForcedProposal(market, job, forced.freelancer, forced.status);
+  });
+  // Showcase: proposals the client has already shortlisted (their own random stream, so other jobs are unaffected).
+  const shortlisting: MarketContext = { ...market, rng: market.rng.fork("showcase-shortlist") };
+  jobs.forEach((job, index) => {
+    const wanted = plans[index]?.shortlisted ?? 0;
+    if (wanted > 0) addProposals(shortlisting, job, wanted, byCategory, everyone, () => "SHORTLISTED");
   });
   const fixedTargets = new Map<WorldJob, number>();
   jobs.forEach((job, index) => {

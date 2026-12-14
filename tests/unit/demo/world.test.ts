@@ -152,6 +152,32 @@ describe("buildSeedWorld", () => {
     expect(freelancerContracts.map((contract) => contract.status)).toEqual(expect.arrayContaining(["ACTIVE", "COMPLETED"]));
     expect(documents.jobs.filter((job) => job.client.equals(showcase.client)).length).toBeGreaterThanOrEqual(3);
   });
+
+  it("keeps the exact totals when the quantities are too small for the showcase scenarios, and plays them all from the E2E size up", () => {
+    const showcase: ShowcaseIds = { freelancer: new Types.ObjectId(), client: new Types.ObjectId() };
+    const small: SeedQuantities = { freelancers: 4, clients: 2, jobs: 4, proposals: 6, contracts: 2, reviews: 2, messages: 6, portfolioProjects: 3, notifications: 4 };
+    const tiny = buildDocuments(buildSeedWorld(input({ quantities: small, showcase })));
+    expect({ ...documentCounts(tiny.documents), users: tiny.documents.users.length + tiny.existing.showcase.length }).toMatchObject({
+      users: 6,
+      jobs: 4,
+      proposals: 6,
+      contracts: 2,
+      reviews: 2,
+      messages: 6,
+      portfolioProjects: 3,
+      notifications: 4,
+    });
+    expect(tiny.documents.contracts.filter((contract) => contract.freelancer.equals(showcase.freelancer))).toEqual([]);
+
+    // The quantities tests/e2e/smoke/showcase-sign-in.spec.ts seeds: the smallest that hold every scenario (four active contracts).
+    const e2e: SeedQuantities = { freelancers: 16, clients: 4, jobs: 24, proposals: 80, contracts: 20, reviews: 10, messages: 120, portfolioProjects: 16, notifications: 60 };
+    const { documents } = buildDocuments(buildSeedWorld(input({ quantities: e2e, showcase })));
+    const statuses = documents.contracts.filter((contract) => contract.freelancer.equals(showcase.freelancer)).map((contract) => contract.status);
+    expect(statuses.filter((status) => status === "ACTIVE")).toHaveLength(3);
+    expect(statuses.filter((status) => status === "COMPLETED")).toHaveLength(2);
+    expect(statuses.filter((status) => status === "PENDING_ACCEPTANCE")).toHaveLength(1);
+    expect(documentCounts(documents)).toMatchObject({ jobs: 24, proposals: 80, contracts: 20, reviews: 10, messages: 120 });
+  });
 });
 
 describe("validateSeedQuantities", () => {

@@ -8,12 +8,20 @@ import { repairShowcaseAccountsAction, signInAsShowcaseAction, signOutShowcaseAc
 import { markAllNotificationsReadAction } from "@/server/actions/notifications";
 import { getAuth } from "@/server/auth/auth";
 import { getViewer, requireViewer } from "@/server/auth/viewer";
+import { getMembership } from "@/server/billing/entitlements";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { ClientProfileModel } from "@/server/models/client-profile";
 import { ContractModel } from "@/server/models/contract";
+import { ConversationModel } from "@/server/models/conversation";
 import { FreelancerProfileModel } from "@/server/models/freelancer-profile";
 import { JobModel } from "@/server/models/job";
+import { MilestoneModel } from "@/server/models/milestone";
+import { PortfolioProjectModel } from "@/server/models/portfolio-project";
+import { ProposalModel } from "@/server/models/proposal";
+import { ReviewModel } from "@/server/models/review";
 import { UserModel } from "@/server/models/user";
+import { getFreelancerEarningsSummary } from "@/server/services/billing/earnings";
+import { getProfileChecklist } from "@/server/services/profile/completion";
 import { resetDemoData, seedDemoData, verifyDemoData } from "@/server/seed";
 import { createShowcaseAccounts, showcasePassword, showcasePasswordSource, type ShowcaseAccount } from "@/server/seed/showcase";
 import { getPlatformSettings, updatePlatformSettings } from "@/server/services/settings";
@@ -144,6 +152,66 @@ describe("showcase accounts", () => {
     expect(await ClientProfileModel.exists({ user: client._id, isDemo: true })).not.toBeNull();
     expect(await JobModel.countDocuments({ client: client._id, isDemo: true })).toBeGreaterThan(0);
     expect(await ContractModel.countDocuments({ freelancer: freelancer._id, isDemo: true })).toBeGreaterThan(0);
+
+    const integrity = await verifyDemoData();
+    expect(integrity.checks.filter((check) => !check.passed)).toEqual([]);
+  });
+
+  it("hold every state a visitor should see, on demo memberships", async () => {
+    await seedDemoData({ ...SMALL_SEED, anchorDate: TEST_ANCHOR });
+    const freelancer = await showcaseUser("FREELANCER");
+    const client = await showcaseUser("CLIENT");
+    const freelancerId = freelancer._id.toHexString();
+    const clientId = client._id.toHexString();
+
+    for (const user of [freelancer, client]) {
+      const membership = await getMembership({ id: user._id.toHexString(), role: user.role ?? null, isDemo: true });
+      expect(membership.status).toBe("DEMO");
+    }
+
+    // Freelancer: a complete profile (photos are never generated for demo accounts) and a portfolio.
+    const checklist = await getProfileChecklist(freelancerId);
+    expect(checklist.items.filter((item) => !item.done).map((item) => item.key)).toEqual(["avatar"]);
+    expect(await PortfolioProjectModel.countDocuments({ freelancer: freelancer._id })).toBeGreaterThanOrEqual(3);
+    // Proposals in every status, and an offer to answer.
+    const proposalStatuses = await ProposalModel.distinct("status", { freelancer: freelancer._id });
+    expect([...proposalStatuses].sort()).toEqual(["ACCEPTED", "REJECTED", "SHORTLISTED", "SUBMITTED", "WITHDRAWN"]);
+    expect(await ContractModel.countDocuments({ freelancer: freelancer._id, status: "PENDING_ACCEPTANCE" })).toBe(1);
+    // Active contracts with milestones at different stages.
+    const active = await ContractModel.find({ freelancer: freelancer._id, status: "ACTIVE" }).select({ _id: 1 }).lean();
+    expect(active.length).toBeGreaterThanOrEqual(3);
+    const stages = await MilestoneModel.distinct("status", { contract: { $in: active.map((contract) => contract._id) } });
+    expect(stages).toEqual(expect.arrayContaining(["APPROVED", "SUBMITTED", "CHANGES_REQUESTED", "IN_PROGRESS"]));
+    // Completed, reviewed work and simulated earnings.
+    const completed = await ContractModel.find({ freelancer: freelancer._id, status: "COMPLETED" }).select({ _id: 1 }).lean();
+    expect(completed.length).toBeGreaterThanOrEqual(2);
+    expect(await ReviewModel.countDocuments({ contract: { $in: completed.map((contract) => contract._id) }, reviewee: freelancer._id })).toBeGreaterThanOrEqual(2);
+    const earnings = await getFreelancerEarningsSummary(freelancerId);
+    expect(earnings).toMatchObject({ isDemo: true, paidOnPlatform: 0 });
+    expect(earnings.confirmedOffPlatform).toBeGreaterThan(0);
+    expect(earnings.inReview).toBeGreaterThan(0);
+
+    // Client: open jobs with proposals to review and a shortlist.
+    const openJobs = await JobModel.find({ client: client._id, status: "OPEN" }).select({ _id: 1, proposalCount: 1 }).lean();
+    expect(openJobs.length).toBeGreaterThanOrEqual(2);
+    for (const job of openJobs) expect(job.proposalCount).toBeGreaterThan(0);
+    expect(await ProposalModel.countDocuments({ job: { $in: openJobs.map((job) => job._id) }, status: "SHORTLISTED" })).toBeGreaterThanOrEqual(3);
+    // Active contracts with submitted milestones to approve, and completed, reviewed contracts.
+    const clientActive = await ContractModel.find({ client: client._id, status: "ACTIVE" }).select({ _id: 1 }).lean();
+    expect(await MilestoneModel.countDocuments({ contract: { $in: clientActive.map((contract) => contract._id) }, status: "SUBMITTED" })).toBeGreaterThanOrEqual(2);
+    const clientCompleted = await ContractModel.find({ client: client._id, status: "COMPLETED" }).select({ _id: 1 }).lean();
+    expect(await ReviewModel.countDocuments({ contract: { $in: clientCompleted.map((contract) => contract._id) } })).toBeGreaterThanOrEqual(2);
+
+    // Both have conversations, some of them ending with messages they have not read.
+    for (const [user, id] of [
+      [freelancer, freelancerId],
+      [client, clientId],
+    ] as const) {
+      const conversations = await ConversationModel.find({ participants: user._id }).lean();
+      expect(conversations.length, id).toBeGreaterThanOrEqual(3);
+      const unread = conversations.filter((conversation) => conversation.unread.some((entry) => entry.user.equals(user._id) && entry.count > 0));
+      expect(unread.length, id).toBeGreaterThanOrEqual(2);
+    }
 
     const integrity = await verifyDemoData();
     expect(integrity.checks.filter((check) => !check.passed)).toEqual([]);

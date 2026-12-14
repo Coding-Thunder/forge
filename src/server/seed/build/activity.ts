@@ -220,9 +220,13 @@ interface Thread {
   system: { at: Date; body: string }[];
   weight: number;
   cap: number;
+  /** Showcase: the thread ends with a message from the other person that this account has not read yet. */
+  unreadFor: WorldUser | null;
 }
 
 const PROPOSAL_THREAD_MAX = 12;
+/** Open conversations per showcase account that end with an unread message. */
+const SHOWCASE_UNREAD_THREADS = 2;
 const CONTRACT_THREAD_MAX = 16;
 const OFFER_THREAD_MAX = 8;
 
@@ -319,6 +323,7 @@ function contractThreads(world: World, latest: Date): Thread[] {
       system: contractSystemMessages(contract),
       weight: offerOnly ? 1 : outcome === "CANCELLED" ? 2 : 3,
       cap: offerOnly ? OFFER_THREAD_MAX : CONTRACT_THREAD_MAX,
+      unreadFor: null,
     };
   });
 }
@@ -359,6 +364,7 @@ export function buildConversations(rng: Random, ids: IdFactory, world: World, op
       system: [],
       weight: 1.2,
       cap: PROPOSAL_THREAD_MAX,
+      unreadFor: null,
     });
   }
 
@@ -395,6 +401,8 @@ export function buildConversations(rng: Random, ids: IdFactory, world: World, op
     }
   }
 
+  keepShowcaseUnread(threads, counts, base);
+
   const ordered = threads
     .map((thread, index) => ({ thread, index }))
     .sort((a, b) => a.thread.conversation.createdAt.getTime() - b.thread.conversation.createdAt.getTime() || a.index - b.index);
@@ -404,6 +412,51 @@ export function buildConversations(rng: Random, ids: IdFactory, world: World, op
     notifications.push(...writeThread(rng.fork(`thread:${position}`), ids, world, thread, counts.get(thread) ?? 0));
   });
   return { notifications };
+}
+
+/** Whether a thread's last message is from the client: messages alternate, starting with the client. */
+function endsWithClient(count: number): boolean {
+  return count % 2 === 1;
+}
+
+/**
+ * Showcase: the newest open conversations of each showcase account (with
+ * someone else, where possible) end with a message from the other person
+ * that the showcase account has not read. Moves single messages between
+ * threads to get the right sender last, so the total stays exact.
+ */
+function keepShowcaseUnread(threads: Thread[], counts: Map<Thread, number>, base: number): void {
+  const accounts = new Set<WorldUser>();
+  for (const thread of threads) {
+    for (const user of [thread.conversation.client, thread.conversation.freelancer]) if (user.showcase) accounts.add(user);
+  }
+  for (const account of accounts) {
+    const own = threads
+      .filter((thread) => thread.unreadFor === null && !thread.closeAfter && (thread.conversation.client === account || thread.conversation.freelancer === account))
+      .sort((a, b) => {
+        const otherShowcase = (thread: Thread) => Number((thread.conversation.client === account ? thread.conversation.freelancer : thread.conversation.client).showcase);
+        return otherShowcase(a) - otherShowcase(b) || b.start.getTime() - a.start.getTime();
+      });
+    for (const thread of own.slice(0, SHOWCASE_UNREAD_THREADS)) {
+      const count = counts.get(thread) ?? 0;
+      const wantClientLast = thread.conversation.freelancer === account;
+      if (count > 0 && endsWithClient(count) !== wantClientLast) {
+        const others = threads.filter((other) => other !== thread && other.unreadFor === null);
+        const donor = count < thread.cap ? others.filter((other) => (counts.get(other) ?? 0) > base).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))[0] : undefined;
+        const taker = count > 1 ? others.sort((a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0))[0] : undefined;
+        if (donor) {
+          counts.set(donor, (counts.get(donor) ?? 0) - 1);
+          counts.set(thread, count + 1);
+        } else if (taker) {
+          counts.set(taker, (counts.get(taker) ?? 0) + 1);
+          counts.set(thread, count - 1);
+        } else {
+          continue;
+        }
+      }
+      if ((counts.get(thread) ?? 0) > 0) thread.unreadFor = account;
+    }
+  }
 }
 
 function threadBodies(rng: Random, thread: Thread, count: number): string[] {
@@ -510,7 +563,8 @@ function writeThread(rng: Random, ids: IdFactory, world: World, thread: Thread, 
   if (lastUser?.sender) {
     const recipient: WorldUser = lastUser.sender === client ? freelancer : client;
     const ageDays = (world.anchor.getTime() - lastUser.createdAt.getTime()) / DAY_MS;
-    if (rng.chance(ageDays > 3 ? 0.85 : 0.45)) {
+    const opened = rng.chance(ageDays > 3 ? 0.85 : 0.45);
+    if (opened && thread.unreadFor !== recipient) {
       const readAt = minDate(addMs(lastUser.createdAt, rng.float(5, 24 * 60) * MINUTE_MS), latest);
       if (readAt.getTime() > lastUser.createdAt.getTime()) {
         reads.set(recipient, maxDate(reads.get(recipient) ?? readAt, readAt));

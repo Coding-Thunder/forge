@@ -55,11 +55,18 @@ import { yearsText } from "./text";
 
 export type ContractPlanStatus = "COMPLETED" | "ACTIVE" | "PENDING_ACCEPTANCE" | "CANCELLED" | "DECLINED";
 
+/** The state of an active contract's first milestone that is not approved yet. */
+export type OpenMilestoneState = "IN_PROGRESS" | "SUBMITTED" | "CHANGES_REQUESTED";
+
 export interface ContractPlan {
   status: ContractPlanStatus;
   freelancer?: WorldFreelancer;
-  /** Showcase: the milestone in progress waits for the client's review. */
-  submittedMilestone?: boolean;
+  /** Showcase (ACTIVE): the state of the first milestone not yet approved. */
+  openMilestone?: OpenMilestoneState;
+  /** Showcase (ACTIVE): milestones approved before it (at most all but one). */
+  approvedMilestones?: number;
+  /** Showcase: approved milestones carry confirmed off-platform payment records (simulated earnings). */
+  paid?: boolean;
   /** Showcase: both parties review the completed contract. */
   bothReviews?: boolean;
 }
@@ -71,6 +78,8 @@ export interface JobPlan {
   status?: JobStatus;
   ageDays?: number;
   proposalTarget?: number;
+  /** Showcase: proposals from other freelancers that the client has shortlisted (they count towards `proposalTarget`). */
+  shortlisted?: number;
   forcedProposals: { freelancer: WorldFreelancer; status: Exclude<ProposalStatus, "ACCEPTED"> }[];
 }
 
@@ -705,7 +714,10 @@ function newMilestone(contract: WorldContract, order: number, title: string, des
   };
 }
 
-function approveMilestone(rng: Random, milestone: WorldMilestone, window: MilestoneTimes, anchor: Date, paymentMix: readonly (readonly ["CONFIRMED" | "RECORDED" | "UNPAID", number])[]): WorldTransaction | null {
+/** How approved milestones were paid (off-platform records), by weight. */
+type PaymentMix = readonly (readonly ["CONFIRMED" | "RECORDED" | "UNPAID", number])[];
+
+function approveMilestone(rng: Random, milestone: WorldMilestone, window: MilestoneTimes, anchor: Date, paymentMix: PaymentMix): WorldTransaction | null {
   const contract = milestone.contract;
   const span = window.end.getTime() - window.start.getTime();
   milestone.startedAt = addMs(window.start, span * rng.float(0, 0.1));
@@ -922,11 +934,12 @@ export function buildContract(
   contract.acceptedAt = acceptedAt;
   const milestones = contract.milestones;
 
+  const paidMix = (mix: PaymentMix): PaymentMix => (plan.paid ? [["CONFIRMED", 1]] : mix);
   if (status === "COMPLETED" && endAt) {
     const windows = segments(acceptedAt, endAt, milestones.length);
     milestones.forEach((milestone, index) => {
       const window = windows[index] ?? { start: acceptedAt, end: endAt };
-      const record = approveMilestone(rng, milestone, window, anchor, [["CONFIRMED", 75], ["RECORDED", 15], ["UNPAID", 10]]);
+      const record = approveMilestone(rng, milestone, window, anchor, paidMix([["CONFIRMED", 75], ["RECORDED", 15], ["UNPAID", 10]]));
       if (record) transactions.push(record);
     });
     const lastApproval = maxDate(endAt, ...milestones.map((milestone) => milestone.approval?.at ?? acceptedAt));
@@ -937,18 +950,18 @@ export function buildContract(
   }
 
   const workEnd = status === "CANCELLED" && endAt ? endAt : latest;
-  const approvedCount = rng.int(0, Math.max(0, milestones.length - 1));
+  const mostApproved = Math.max(0, milestones.length - 1);
+  const randomApproved = rng.int(0, mostApproved);
+  const approvedCount = plan.approvedMilestones === undefined ? randomApproved : Math.min(plan.approvedMilestones, mostApproved);
   const windows = segments(acceptedAt, workEnd, Math.max(1, approvedCount + 1));
   milestones.forEach((milestone, index) => {
     const window = windows[Math.min(index, windows.length - 1)] ?? { start: acceptedAt, end: workEnd };
     if (index < approvedCount) {
-      const record = approveMilestone(rng, milestone, window, anchor, [["CONFIRMED", 50], ["RECORDED", 25], ["UNPAID", 25]]);
+      const record = approveMilestone(rng, milestone, window, anchor, paidMix([["CONFIRMED", 50], ["RECORDED", 25], ["UNPAID", 25]]));
       if (record) transactions.push(record);
     } else if (index === approvedCount) {
-      const state: MilestoneStatus = plan.submittedMilestone
-        ? "SUBMITTED"
-        : rng.weighted<MilestoneStatus>([["IN_PROGRESS", 45], ["SUBMITTED", 30], ["CHANGES_REQUESTED", 15], ["PENDING", 10]]);
-      workInProgress(rng, milestone, window, state);
+      const randomState = rng.weighted<MilestoneStatus>([["IN_PROGRESS", 45], ["SUBMITTED", 30], ["CHANGES_REQUESTED", 15], ["PENDING", 10]]);
+      workInProgress(rng, milestone, window, plan.openMilestone ?? randomState);
     }
   });
 
