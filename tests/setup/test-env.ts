@@ -83,6 +83,7 @@ const testEnv: Record<string, string | undefined> = {
   DEMO_SEED: undefined,
   DEMO_SHOWCASE_PASSWORD: undefined,
   FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: undefined,
+  CLIENT_IP_HEADER: undefined,
 };
 
 const processEnv: Record<string, string | undefined> = process.env;

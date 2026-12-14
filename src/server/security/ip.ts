@@ -2,16 +2,26 @@ import "server-only";
 import { isIP } from "node:net";
 import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
+import { env } from "@/lib/env";
 
 /**
  * Client address and request metadata helpers.
  *
- * `getClientIp` reads `x-forwarded-for` first, then `x-real-ip`. When
- * `x-forwarded-for` holds a chain ("client, proxy1, proxy2"), the RIGHT-most
- * valid address is used: it is the one appended by the reverse proxy closest
- * to the app, while the left-most entries can be set by the client. Run FORGE
- * behind a reverse proxy that sets or appends these headers; without one,
- * any header-derived address can be spoofed by the client.
+ * `getClientIp` (rate limits, audit records, support-view logs):
+ *
+ * - With `CLIENT_IP_HEADER` set (for example `do-connecting-ip` on
+ *   DigitalOcean App Platform), ONLY that header is read, and it must hold a
+ *   single valid address; `x-forwarded-for` and `x-real-ip` are ignored, so a
+ *   client cannot choose its address by sending them. Safe only behind a
+ *   platform that sets that header itself on every request.
+ * - Without it, `x-forwarded-for` first, then `x-real-ip`. When
+ *   `x-forwarded-for` holds a chain ("client, proxy1, proxy2"), the RIGHT-most
+ *   valid address is used: it is the one appended by the reverse proxy closest
+ *   to the app, while the left-most entries can be set by the client. Run
+ *   FORGE behind a reverse proxy that sets or appends these headers; without
+ *   one, any header-derived address can be spoofed by the client.
+ *
+ * No address (null) puts the request in the shared "unknown" rate-limit bucket.
  */
 
 type HeaderSource = Headers | { headers: Headers };
@@ -36,6 +46,11 @@ function normaliseIp(raw: string): string | null {
 /** Best-effort client IP address, or null when no trustworthy header is present. */
 export function getClientIp(source: HeaderSource): string | null {
   const h = toHeaders(source);
+  const platformHeader = env().CLIENT_IP_HEADER;
+  if (platformHeader) {
+    const value = h.get(platformHeader);
+    return value ? normaliseIp(value) : null;
+  }
   const forwarded = h.get("x-forwarded-for");
   if (forwarded) {
     const chain = forwarded.split(",");

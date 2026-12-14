@@ -231,6 +231,11 @@ function createAuth(client: MongoClient) {
       cookiePrefix: SESSION_COOKIE_PREFIX,
       useSecureCookies: settings.APP_URL.startsWith("https://"),
       database: { validateSchema: false },
+      // CLIENT_IP_HEADER (set by the hosting platform on every request): the
+      // only source of the client IP for Better Auth's rate limits, so a
+      // client-sent X-Forwarded-For is ignored. Unset: Better Auth's default
+      // (a single-address X-Forwarded-For).
+      ...(settings.CLIENT_IP_HEADER ? { ipAddress: { ipAddressHeaders: [settings.CLIENT_IP_HEADER] } } : {}),
     },
     rateLimit: {
       enabled: true,

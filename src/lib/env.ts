@@ -75,6 +75,20 @@ const schema = z
     // Operations
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
     /**
+     * Name of a request header that carries the visitor's IP address, set by
+     * the hosting platform itself on every request (DigitalOcean App Platform:
+     * `do-connecting-ip`). When set, rate limits and Better Auth read only this
+     * header and ignore X-Forwarded-For. Unset: the right-most valid
+     * X-Forwarded-For entry, then X-Real-IP. Only safe behind a platform that
+     * overwrites the header; otherwise a visitor could choose their own IP.
+     */
+    CLIENT_IP_HEADER: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/, "must be an HTTP header name, for example do-connecting-ip")
+      .transform((name) => name.toLowerCase())
+      .optional(),
+    /**
      * ONLY for running a production build on a developer machine (for example
      * the Playwright suite against `next start`). Allows the dev email outbox,
      * local file storage and http APP_URL in production. Never set it in a

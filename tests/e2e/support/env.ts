@@ -78,6 +78,8 @@ export const E2E_APP_ENV = {
   DEMO_SEED: "",
   DEMO_SHOWCASE_PASSWORD: "",
   LOG_LEVEL: "",
+  // Unset: the harness gives every test its own X-Forwarded-For address.
+  CLIENT_IP_HEADER: "",
 } as const satisfies Record<keyof ServerEnv, string>;
 
 export type E2eAppEnvKey = keyof typeof E2E_APP_ENV;
