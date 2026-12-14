@@ -11,11 +11,13 @@ export interface LinkTab {
 
 /**
  * URL-driven tabs (each tab is a link, so the server renders the selected
- * list and the browser history works). Scrolls inside itself on narrow screens.
+ * list and the browser history works). Scrolls inside itself on narrow screens;
+ * `relative` keeps the screen-reader-only count labels (absolutely positioned)
+ * inside that scroll area, so they cannot make the page wider than the screen.
  */
 export function LinkTabs({ tabs, active, label, className }: { tabs: LinkTab[]; active: string; label: string; className?: string }) {
   return (
-    <nav aria-label={label} className={cn("overflow-x-auto border-b", className)}>
+    <nav aria-label={label} className={cn("relative overflow-x-auto border-b", className)}>
       <ul className="flex min-w-max gap-1">
         {tabs.map((tab) => {
           const selected = tab.key === active;

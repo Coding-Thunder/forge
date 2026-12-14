@@ -68,7 +68,8 @@ export function CompareTable({ applicants, hrefFor, exitHref }: CompareTableProp
           </Link>
         </Button>
       </div>
-      <div className="overflow-x-auto rounded-lg border bg-card shadow-2xs">
+      {/* `relative`: the table's screen-reader-only labels stay inside this scroll area instead of widening the page. */}
+      <div className="relative overflow-x-auto rounded-lg border bg-card shadow-2xs">
         <table className="w-full min-w-[40rem] table-fixed border-collapse text-sm">
           <caption className="sr-only">Proposals compared side by side</caption>
           <colgroup>

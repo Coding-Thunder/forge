@@ -7,7 +7,9 @@ import { CONTRACT_TAB_LABELS } from "./copy";
 
 /**
  * Offers / Active / Completed / Cancelled and declined, as links (the server
- * renders the selected list; browser history works). Scrolls on narrow screens.
+ * renders the selected list; browser history works). Scrolls on narrow screens;
+ * `relative` keeps the screen-reader-only count labels inside the scroll area,
+ * so they cannot make the page wider than the screen.
  */
 export function ContractTabs({
   basePath,
@@ -21,7 +23,7 @@ export function ContractTabs({
   className?: string;
 }) {
   return (
-    <nav aria-label="Contract status" className={cn("overflow-x-auto border-b", className)}>
+    <nav aria-label="Contract status" className={cn("relative overflow-x-auto border-b", className)}>
       <ul className="flex min-w-max gap-1">
         {CONTRACT_TABS.map((tab) => {
           const selected = tab === active;
