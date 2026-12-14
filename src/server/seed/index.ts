@@ -56,7 +56,14 @@ export async function abandonPreparedBatch(batchId: string, error: unknown): Pro
 }
 
 export { getDemoDataOverview } from "./overview";
-export { showcaseAvailability, showcasePassword, type ShowcaseAccount, type ShowcaseAvailability } from "./showcase";
+export {
+  repairShowcaseCredentials,
+  showcaseAvailability,
+  showcasePassword,
+  type ShowcaseAccount,
+  type ShowcaseAvailability,
+  type ShowcaseRepairReport,
+} from "./showcase";
 export { DEFAULT_SEED_QUANTITIES } from "./types";
 export type {
   DemoBatchDTO,

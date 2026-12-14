@@ -302,10 +302,15 @@ function createAuth() {
 
 export type ForgeAuth = ReturnType<typeof createAuth>;
 
-let authInstance: ForgeAuth | null = null;
+let authInstance: { auth: ForgeAuth; client: ReturnType<typeof getAuthMongoClient> } | null = null;
 
-/** The Better Auth instance (created on first use). */
+/**
+ * The Better Auth instance (created on first use). It is created again when
+ * the database client was replaced (`disconnectDB()` and a new connection, as
+ * scripts and tests do), so it never keeps using a closed client.
+ */
 export function getAuth(): ForgeAuth {
-  authInstance ??= createAuth();
-  return authInstance;
+  const client = getAuthMongoClient();
+  if (authInstance?.client !== client) authInstance = { auth: createAuth(), client };
+  return authInstance.auth;
 }

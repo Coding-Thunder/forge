@@ -11,6 +11,7 @@ import {
 import { zodFieldErrors } from "@/lib/validation/common";
 import { recordAudit } from "@/server/audit";
 import { can } from "@/server/auth/rbac";
+import { deleteShowcaseSessions } from "@/server/auth/showcase-sessions";
 import type { Actor } from "@/server/auth/viewer";
 import { invalidateCache, memoizeWithTtl } from "@/server/cache";
 import { env } from "@/lib/env";
@@ -37,6 +38,8 @@ export type { PlatformSettingsDTO, SettingsChange } from "./types";
  * - `updatePlatformSettings()` is SUPER_ADMIN only (`admin.settings.manage`),
  *   validates the patch with the same schema as the admin form, uses `version`
  *   for optimistic concurrency, audits the change and clears the cache.
+ *   Turning `features.showcaseLogins` off also deletes every session of the
+ *   showcase accounts in the same transaction (§17).
  */
 
 const CACHE_KEY = "settings:platform";
@@ -256,6 +259,18 @@ export async function updatePlatformSettings(
         targetType: "platformSettings",
         targetId: PLATFORM_SETTINGS_KEY,
         metadata: { reviewed: legalReview.to === true, version: next.version },
+        session,
+      });
+    }
+    // Sample sign-in turned off: the showcase accounts are signed out everywhere now, not when their sessions expire (§17).
+    if (changes["features.showcaseLogins"]?.to === false) {
+      const sessions = await deleteShowcaseSessions(session);
+      await recordAudit({
+        actor,
+        action: "demo.showcase_signed_out",
+        targetType: "demo_data",
+        targetId: "showcase",
+        metadata: { sessions, reason: "showcase_logins_off", version: next.version },
         session,
       });
     }

@@ -137,5 +137,6 @@ export interface DemoDataOverview {
   running: DemoBatchDTO | null;
   /** A COMPLETE initial seed exists, so seeding again needs a reset first. */
   seeded: boolean;
-  showcase: { configured: boolean; accounts: { role: "FREELANCER" | "CLIENT"; email: string; exists: boolean }[] };
+  /** The two showcase accounts; `passwordSource` says whether DEMO_SHOWCASE_PASSWORD overrides the derived password. */
+  showcase: { passwordSource: "OVERRIDE" | "DERIVED"; accounts: { role: "FREELANCER" | "CLIENT"; email: string; exists: boolean }[] };
 }

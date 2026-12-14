@@ -112,6 +112,23 @@ describe("admin demo-data page", () => {
     expect(text).not.toContain("No demo data yet");
   });
 
+  it("explains the sample password and offers the sample account tools to a super admin only", async () => {
+    await seedDemoData({ ...SMALL_SEED, anchorDate: TEST_ANCHOR });
+    const asAdmin = await renderPage();
+    expect(asAdmin).toContain("Sample account password Derived on the server");
+    expect(asAdmin).toContain("Never shown or stored in plain text.");
+    expect(asAdmin).toContain("showcase.freelancer@demo.forge.invalid");
+    expect(asAdmin).not.toContain("Repair sample accounts");
+    expect(asAdmin).not.toContain("Sign out all sample accounts");
+
+    const owner = await createPasswordUser({ role: "SUPER_ADMIN" });
+    await signIn(owner.email);
+    const asOwner = await renderPage();
+    expect(asOwner).toContain("Repair sample accounts");
+    expect(asOwner).toContain("Sign out all sample accounts");
+    expect(asOwner).toContain("Turning it off signs both sample accounts out at once.");
+  });
+
   it("shows the progress of a running batch", async () => {
     const prepared = await prepareDemoSeed({ ...SMALL_SEED });
     await DemoMetadataModel.updateOne(

@@ -6,6 +6,7 @@ import { DemoBatchesTable, DemoCountsTable } from "@/components/demo/demo-tables
 import { GenerateDemoForm } from "@/components/demo/generate-demo-form";
 import { ResetDemoButton } from "@/components/demo/reset-demo-button";
 import { SeedDemoButton } from "@/components/demo/seed-demo-button";
+import { ShowcaseAccountActions } from "@/components/demo/showcase-account-actions";
 import { VerifyDemoPanel } from "@/components/demo/verify-demo-panel";
 import { PATHS, toRoute } from "@/components/layout/nav";
 import { DemoBadge } from "@/components/shared/demo-badge";
@@ -18,6 +19,7 @@ import { ToneBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DEMO_BATCH_KIND_LABELS } from "@/lib/domain/enums";
 import { formatNumber, pluralize } from "@/lib/format";
+import { can } from "@/server/auth/rbac";
 import { requirePermission } from "@/server/auth/viewer";
 import { checkDestructiveOperationSafety } from "@/server/db/safety";
 import { DEFAULT_SEED_QUANTITIES, getDemoDataOverview, type DemoDataOverview } from "@/server/seed";
@@ -44,6 +46,9 @@ export default async function AdminDemoDataPage() {
   const running = overview.running;
   const busy = running !== null && !running.stale;
   const { demoMode, showcaseLogins } = settings.features;
+  // Sample sign-in is a super admin setting, so are the tools for the sample accounts.
+  const managesShowcase = can(viewer.role, "admin.settings.manage");
+  const showcaseExists = overview.showcase.accounts.some((account) => account.exists);
 
   return (
     <>
@@ -131,19 +136,24 @@ export default async function AdminDemoDataPage() {
                     value: <OnOff on={demoMode} />,
                     hint: "While on, every page shows a short notice that FORGE shows a simulated marketplace.",
                   },
-                  { label: "Sample account sign-in", value: <OnOff on={showcaseLogins} /> },
+                  {
+                    label: "Sample account sign-in",
+                    value: <OnOff on={showcaseLogins} />,
+                    hint: "Turning it off signs both sample accounts out at once.",
+                  },
                   {
                     label: "Sample account password",
-                    value: overview.showcase.configured ? "Configured" : "Not configured",
-                    hint: overview.showcase.configured ? undefined : "Set DEMO_SHOWCASE_PASSWORD on the server before seeding to create the sample accounts.",
+                    value: overview.showcase.passwordSource === "OVERRIDE" ? "Set by DEMO_SHOWCASE_PASSWORD" : "Derived on the server",
+                    hint: "Never shown or stored in plain text. If sample sign-in stops working, for example after BETTER_AUTH_SECRET changes, repair the sample accounts.",
                   },
                   ...overview.showcase.accounts.map((account) => ({
                     label: account.role === "FREELANCER" ? "Sample freelancer" : "Sample client",
                     value: <span className="break-all">{account.email}</span>,
-                    hint: account.exists ? "Created" : "Not created",
+                    hint: account.exists ? "Created" : "Not created yet: every initial seed creates it",
                   })),
                 ]}
               />
+              {managesShowcase ? <ShowcaseAccountActions accountsExist={showcaseExists} /> : null}
               <p className="text-sm">
                 <Link href={toRoute(PATHS.admin.settings)} className="font-medium text-primary underline-offset-4 hover:underline">
                   Change demo mode and sample sign-in in platform settings

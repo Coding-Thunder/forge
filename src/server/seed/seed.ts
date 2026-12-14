@@ -9,7 +9,7 @@ import { buildSeedWorld, SHOWCASE_EMAILS, validateSeedQuantities } from "./build
 import { buildDocuments, documentCounts, type ExistingUserUpdates } from "./build/documents";
 import { removeDemoDocuments } from "./cleanup";
 import { auditDemoOperation, invalidateDemoDependentCaches, loadTakenIdentifiers, progressReporter, resolveAnchor } from "./context";
-import { createShowcaseAccounts, showcasePasswordConfigured } from "./showcase";
+import { createShowcaseAccounts } from "./showcase";
 import { loadTaxonomy } from "./taxonomy";
 import { DEFAULT_SEED_QUANTITIES, type SeedOptions, type SeedQuantities, type SeedReport } from "./types";
 import { writeDocuments } from "./write";
@@ -75,7 +75,8 @@ export async function runSeed(options: SeedOptions): Promise<SeedReport> {
     const anchor = resolveAnchor(batch.anchorAt ?? undefined);
     await progress({ stage: "Reading the taxonomy and settings", completed: 0, total: 0 });
     const [taxonomy, settings, identifiers] = await Promise.all([loadTaxonomy(), getPlatformSettings(), loadTakenIdentifiers()]);
-    const withShowcase = showcasePasswordConfigured() && quantities.freelancers > 0 && quantities.clients > 0;
+    // The two showcase accounts are part of every initial seed with people of both roles (they count towards the totals).
+    const withShowcase = quantities.freelancers > 0 && quantities.clients > 0;
     if (withShowcase) await progress({ stage: "Creating showcase accounts", completed: 0, total: 0 });
     const showcase = withShowcase ? await createShowcaseAccounts(batchId) : null;
     await progress({ stage: "Building the demo data", completed: 0, total: 0 });

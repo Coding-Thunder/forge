@@ -59,6 +59,12 @@ export type DemoResetInput = z.input<typeof demoResetSchema>;
 export const SHOWCASE_ACCOUNT_KINDS = ["FREELANCER", "CLIENT"] as const;
 export type ShowcaseAccountKind = (typeof SHOWCASE_ACCOUNT_KINDS)[number];
 
+/** Re-hashes the sample accounts' password on the server (admin page, SUPER_ADMIN). */
+export const showcaseRepairSchema = z.object({});
+
+/** Ends every session of the sample accounts (admin page, SUPER_ADMIN). */
+export const showcaseSignOutSchema = z.object({});
+
 export const showcaseSignInSchema = z.object({
   account: z.enum(SHOWCASE_ACCOUNT_KINDS, "Choose the freelancer or the client account."),
 });

@@ -9,6 +9,7 @@ import { DatabaseUnavailableError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { UserModel, type UserAttrs } from "@/server/models/user";
 import { getRequestHeaders } from "@/server/security/ip";
+import { getPlatformSettings } from "@/server/services/settings";
 import { getAuth } from "./auth";
 import { isAdminRole } from "./rbac";
 
@@ -28,6 +29,7 @@ export type ViewerUserDoc = Pick<
   | "role"
   | "status"
   | "isDemo"
+  | "isShowcase"
   | "onboarding"
   | "lastActiveAt"
   | "deletedAt"
@@ -42,6 +44,7 @@ const VIEWER_USER_FIELDS = {
   role: 1,
   status: 1,
   isDemo: 1,
+  isShowcase: 1,
   onboarding: 1,
   lastActiveAt: 1,
   deletedAt: 1,
@@ -84,6 +87,18 @@ async function readSession(requestHeaders: Headers): Promise<SessionResult> {
 }
 
 /**
+ * A showcase account counts as signed in only while sample sign-in is on
+ * (§17). Checked on every request, so a showcase session that still exists
+ * (or a cookie cache that still names it) stops working as soon as a super
+ * admin turns `features.showcaseLogins` off; that change also deletes the
+ * sessions.
+ */
+async function showcaseSessionAllowed(user: Pick<ViewerUserDoc, "isShowcase">): Promise<boolean> {
+  if (user.isShowcase !== true) return true;
+  return (await getPlatformSettings()).features.showcaseLogins;
+}
+
+/**
  * The signed-in account (the admin's own account during a support view), or
  * null when signed out or when the account may not be used.
  */
@@ -93,5 +108,6 @@ export const getSignedInUser = cache(async (): Promise<ViewerUserDoc | null> => 
   const session = await readSession(requestHeaders);
   if (!session) return null;
   const user = await loadViewerUser(session.user.id);
-  return user && isUsableAccount(user) ? user : null;
+  if (!user || !isUsableAccount(user)) return null;
+  return (await showcaseSessionAllowed(user)) ? user : null;
 });

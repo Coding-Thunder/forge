@@ -45,7 +45,12 @@ describe("seedDemoData", () => {
   it("creates the requested quantities, labelled with the batch, and passes every integrity check", async () => {
     const report = await seedDemoData({ ...SMALL_SEED, anchorDate: TEST_ANCHOR });
 
-    expect(report).toMatchObject({ kind: "SEED", seed: 20261211, anchorAt: TEST_ANCHOR.toISOString(), showcase: null });
+    expect(report).toMatchObject({
+      kind: "SEED",
+      seed: 20261211,
+      anchorAt: TEST_ANCHOR.toISOString(),
+      showcase: { freelancerEmail: "showcase.freelancer@demo.forge.invalid", clientEmail: "showcase.client@demo.forge.invalid" },
+    });
     expect(report.counts).toMatchObject({
       users: SMALL_SEED.freelancers + SMALL_SEED.clients,
       freelancerProfiles: SMALL_SEED.freelancers,
@@ -80,10 +85,13 @@ describe("seedDemoData", () => {
     expect(await AuditLogModel.countDocuments({ action: "demo.seed", targetId: report.batchId })).toBe(1);
   });
 
-  it("creates demo accounts that cannot sign in and look like finished members", async () => {
+  it("creates demo accounts that cannot sign in (except the two showcase accounts) and look like finished members", async () => {
     await seedDemoData({ ...SMALL_SEED, anchorDate: TEST_ANCHOR });
-    const users = await UserModel.find({ isDemo: true }).lean();
-    expect(users).toHaveLength(SMALL_SEED.freelancers + SMALL_SEED.clients);
+    expect(await UserModel.countDocuments({ isDemo: true })).toBe(SMALL_SEED.freelancers + SMALL_SEED.clients);
+    const showcase = await UserModel.find({ isDemo: true, isShowcase: true }).lean();
+    expect(showcase.map((user) => user.email).sort()).toEqual(["showcase.client@demo.forge.invalid", "showcase.freelancer@demo.forge.invalid"]);
+    const users = await UserModel.find({ isDemo: true, isShowcase: { $ne: true } }).lean();
+    expect(users).toHaveLength(SMALL_SEED.freelancers + SMALL_SEED.clients - 2);
     for (const user of users) {
       expect(user.email).toMatch(/^[a-z]+\.[a-z]+\.\d{4}@demo\.forge\.invalid$/);
       expect(user).toMatchObject({ avatar: null, emailVerified: true, status: "ACTIVE", isShowcase: false });

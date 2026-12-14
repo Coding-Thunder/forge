@@ -5,12 +5,21 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { isAPIError } from "better-auth/api";
-import { demoGenerateSchema, demoResetSchema, demoSeedSchema, demoVerifySchema, showcaseSignInSchema } from "@/lib/validation/demo";
+import {
+  demoGenerateSchema,
+  demoResetSchema,
+  demoSeedSchema,
+  demoVerifySchema,
+  showcaseRepairSchema,
+  showcaseSignInSchema,
+  showcaseSignOutSchema,
+} from "@/lib/validation/demo";
 import { pluralize } from "@/lib/format";
 import { recordAudit, recordAuditBestEffort } from "@/server/audit";
 import { getAuth, signInBlockMessage } from "@/server/auth/auth";
 import { postAuthRedirect } from "@/server/auth/redirects";
 import { isOnboardingComplete, loadViewerUser } from "@/server/auth/session-user";
+import { deleteShowcaseSessions } from "@/server/auth/showcase-sessions";
 import type { Actor } from "@/server/auth/viewer";
 import { getMembership } from "@/server/billing/entitlements";
 import { ForbiddenError, UnauthenticatedError } from "@/server/errors";
@@ -21,6 +30,7 @@ import {
   generateAdditionalDemoData,
   prepareDemoGenerate,
   prepareDemoSeed,
+  repairShowcaseCredentials,
   resetDemoData,
   seedDemoData,
   showcaseAvailability,
@@ -28,6 +38,8 @@ import {
   verifyDemoData,
   type IntegrityReport,
   type ResetReport,
+  type ShowcaseAccount,
+  type ShowcaseRepairReport,
 } from "@/server/seed";
 import { createAction, createPublicAction } from "./_lib/action";
 
@@ -40,8 +52,14 @@ import { createAction, createPublicAction } from "./_lib/action";
  * run in the request. Every operation is audited.
  *
  * Login page: `signInAsShowcaseAction` signs a visitor in to one of the two
- * labelled showcase accounts while `features.showcaseLogins` is on and
- * `DEMO_SHOWCASE_PASSWORD` is configured. The password never leaves the server.
+ * labelled showcase accounts while `features.showcaseLogins` is on. The
+ * password (derived on the server, or DEMO_SHOWCASE_PASSWORD) never leaves the
+ * server; when it no longer matches the stored credential the action repairs
+ * the credential and tries once more.
+ *
+ * Sample accounts on the admin page (SUPER_ADMIN, `admin.settings.manage`,
+ * like the "Showcase sign-ins" setting): repair their credentials, or sign
+ * them out everywhere. Both are audited.
  */
 
 const DEMO_DATA_PATH = "/admin/demo-data";
@@ -137,26 +155,80 @@ function errorCode(error: unknown): string | null {
   return typeof code === "string" ? code : null;
 }
 
+/** Better Auth's answer when the password does not match the stored credential. */
+const CREDENTIAL_MISMATCH = "INVALID_EMAIL_OR_PASSWORD";
+
+async function showcaseSignIn(account: ShowcaseAccount, email: string, requestHeaders: Headers): Promise<string> {
+  const result = await getAuth().api.signInEmail({
+    body: { email, password: showcasePassword(account), rememberMe: false },
+    headers: requestHeaders,
+  });
+  return result.user.id;
+}
+
+export const repairShowcaseAccountsAction = createAction({
+  name: "demo.showcase_repair",
+  schema: showcaseRepairSchema,
+  permission: "admin.settings.manage",
+  rateLimit: { limit: 10, windowSec: 600 },
+  successMessage: (report: ShowcaseRepairReport) =>
+    report.repaired.length > 0
+      ? `Sample sign-in repaired for ${pluralize(report.repaired.length, "account")}.`
+      : report.unchanged.length > 0
+        ? "Sample sign-in already works. Nothing needed repairing."
+        : "There are no sample accounts to repair. Seed demo data to create them.",
+  handler: async (_input, { actor }): Promise<ShowcaseRepairReport> => {
+    const report = await repairShowcaseCredentials();
+    await recordAudit({ actor, action: "demo.showcase_repaired", targetType: "demo_data", targetId: "showcase", metadata: { ...report, reason: "admin" } });
+    revalidatePath(DEMO_DATA_PATH);
+    return report;
+  },
+});
+
+export const signOutShowcaseAccountsAction = createAction({
+  name: "demo.showcase_sign_out",
+  schema: showcaseSignOutSchema,
+  permission: "admin.settings.manage",
+  rateLimit: { limit: 10, windowSec: 600 },
+  successMessage: (result: { sessions: number }) =>
+    result.sessions > 0 ? `Sample accounts signed out. ${pluralize(result.sessions, "session")} ended.` : "No sample account was signed in.",
+  handler: async (_input, { actor }): Promise<{ sessions: number }> => {
+    const sessions = await deleteShowcaseSessions();
+    await recordAudit({ actor, action: "demo.showcase_signed_out", targetType: "demo_data", targetId: "showcase", metadata: { sessions, reason: "admin" } });
+    return { sessions };
+  },
+});
+
 export const signInAsShowcaseAction = createPublicAction({
   name: "demo.showcase_sign_in",
   schema: showcaseSignInSchema,
   rateLimit: { limit: 10, windowSec: 300 },
   handler: async (input): Promise<{ redirectTo: Route }> => {
     const availability = await showcaseAvailability();
-    const password = showcasePassword();
     if (!availability.featureEnabled) throw new ForbiddenError("Sample account sign-in is turned off.");
-    if (!availability.passwordConfigured || !password) throw new ForbiddenError("Sample account sign-in is not set up on this server.");
     const account = availability.accounts.find((entry) => entry.account === input.account);
     if (!account?.exists) throw new ForbiddenError("This sample account is not available right now.");
     await assertRateLimit(`demo.showcase_sign_in:account:${input.account}`, { limit: 120, windowSec: 600 });
 
+    const requestHeaders = new Headers(await headers());
     let userId: string;
     try {
-      const result = await getAuth().api.signInEmail({
-        body: { email: account.email, password, rememberMe: false },
-        headers: new Headers(await headers()),
-      });
-      userId = result.user.id;
+      try {
+        userId = await showcaseSignIn(input.account, account.email, requestHeaders);
+      } catch (error) {
+        if (errorCode(error) !== CREDENTIAL_MISMATCH) throw error;
+        // The sample password changed (BETTER_AUTH_SECRET or DEMO_SHOWCASE_PASSWORD) since the account was created: repair it once.
+        const report = await repairShowcaseCredentials([input.account]);
+        if (report.repaired.length === 0) throw error;
+        await recordAuditBestEffort({
+          actor: null,
+          action: "demo.showcase_repaired",
+          targetType: "demo_data",
+          targetId: "showcase",
+          metadata: { ...report, reason: "sign_in" },
+        });
+        userId = await showcaseSignIn(input.account, account.email, requestHeaders);
+      }
     } catch (error) {
       const code = errorCode(error);
       if (!code) throw error;

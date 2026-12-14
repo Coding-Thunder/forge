@@ -5,8 +5,8 @@ import { ShowcaseLoginButtons } from "./showcase-login-buttons";
 /**
  * Sign-in to the two labelled sample (showcase) accounts, shown on /login
  * (F10, docs/ARCHITECTURE.md §17). Renders nothing unless
- * `features.showcaseLogins` is on, `DEMO_SHOWCASE_PASSWORD` is configured and
- * the accounts exist. The password stays on the server: the buttons only
+ * `features.showcaseLogins` is on and an account exists. The password stays
+ * on the server (derived there, or DEMO_SHOWCASE_PASSWORD): the buttons only
  * name the account.
  */
 export async function ShowcaseLoginPanel() {

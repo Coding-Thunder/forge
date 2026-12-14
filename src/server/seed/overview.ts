@@ -45,7 +45,7 @@ export async function getDemoDataOverview(): Promise<DemoDataOverview> {
     running: dtos.find((batch) => batch.status === "SEEDING") ?? null,
     seeded,
     showcase: {
-      configured: showcase.passwordConfigured,
+      passwordSource: showcase.passwordSource,
       accounts: showcase.accounts.map((entry) => ({ role: entry.account, email: entry.email, exists: entry.exists })),
     },
   };
