@@ -839,8 +839,8 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
                 <div className="space-y-3">
                   <Alert variant="info">
                     <InfoIcon aria-hidden />
-                    <AlertTitle>Payments run in test mode</AlertTitle>
-                    <AlertDescription>Razorpay test cards work here; no money moves.</AlertDescription>
+                    <AlertTitle>Membership checkout is not open yet</AlertTitle>
+                    <AlertDescription>You can finish your profile now and come back here once payments open.</AlertDescription>
                   </Alert>
                   <Alert variant="success">
                     <CircleCheckIcon aria-hidden />

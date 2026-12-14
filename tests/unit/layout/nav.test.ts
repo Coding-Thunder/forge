@@ -277,10 +277,23 @@ describe("dashboardHrefFor", () => {
     expect(String(dashboardHrefFor(subject("FREELANCER", true, "NONE")))).toBe("/membership");
     expect(String(dashboardHrefFor(subject("CLIENT", true, "EXPIRED")))).toBe("/membership");
     expect(String(dashboardHrefFor(subject("CLIENT", true, "DEMO")))).toBe("/client/dashboard");
-    expect(dashboardLabelFor(subject("FREELANCER", true, "NONE"))).toBe("Become a member");
-    expect(dashboardLabelFor(subject("FREELANCER", true, "EXPIRED"))).toBe("Renew membership");
-    expect(dashboardLabelFor(subject("CLIENT", false, "NONE"))).toBe("Continue setup");
-    expect(dashboardLabelFor(subject("CLIENT", true))).toBe("Go to dashboard");
+    const open = { checkoutOpen: true };
+    expect(dashboardLabelFor(subject("FREELANCER", true, "NONE"), open)).toBe("Become a member");
+    expect(dashboardLabelFor(subject("FREELANCER", true, "EXPIRED"), open)).toBe("Renew membership");
+    expect(dashboardLabelFor(subject("CLIENT", false, "NONE"), open)).toBe("Continue setup");
+    expect(dashboardLabelFor(subject("CLIENT", true), open)).toBe("Go to dashboard");
+  });
+
+  it("never offers to become a member or renew while membership checkout is closed", () => {
+    const closed = { checkoutOpen: false };
+    expect(dashboardLabelFor(subject("FREELANCER", true, "NONE"), closed)).toBe("About membership");
+    expect(dashboardLabelFor(subject("CLIENT", true, "EXPIRED"), closed)).toBe("About membership");
+    expect(dashboardLabelFor(subject("CLIENT", true, "FAILED"), closed)).toBe("About membership");
+    expect(dashboardLabelFor(subject("CLIENT", false, "NONE"), closed)).toBe("Continue setup");
+    expect(dashboardLabelFor(subject("FREELANCER", true), closed)).toBe("Go to dashboard");
+    expect(dashboardLabelFor(subject("ADMIN", true, "STAFF"), closed)).toBe("Go to dashboard");
+    // The link itself still leads to /membership, which shows prices, terms and the closed-checkout note.
+    expect(String(dashboardHrefFor(subject("FREELANCER", true, "NONE")))).toBe("/membership");
   });
 
   it("agrees with postAuthRedirect without a next path", () => {

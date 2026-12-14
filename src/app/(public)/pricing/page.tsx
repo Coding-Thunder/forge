@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheckIcon, FlaskConicalIcon, InfoIcon } from "lucide-react";
-import { DEMO_MARKETPLACE_NOTE, PROCESSOR_NOTE, RENEWAL_TERMS, TEST_MODE_NOTE } from "@/components/billing/copy";
+import { BadgeCheckIcon, InfoIcon } from "lucide-react";
+import { DEMO_MARKETPLACE_NOTE, PROCESSOR_NOTE, RENEWAL_TERMS } from "@/components/billing/copy";
 import { FaqList, type FaqItem } from "@/components/marketing/faq-list";
 import { PROSE_CLASS } from "@/components/marketing/legal-document";
 import { MembershipUnlocks, PricingPlans } from "@/components/marketing/pricing-plans";
@@ -94,8 +94,8 @@ function faqItems(pricing: PricingOverviewDTO): FaqItem[] {
       question: "Can I get a refund?",
       answer: (
         <p>
-          Refunds are explained in the <Link href="/refund-policy">refund policy</Link>. A refunded payment ends the period it paid
-          for straight away.
+          Refunds are explained in the <Link href="/refund-policy">refund policy</Link>. A full refund removes the period that
+          payment paid for; a partial refund leaves your membership as it is.
         </p>
       ),
     },
@@ -116,16 +116,6 @@ function faqItems(pricing: PricingOverviewDTO): FaqItem[] {
       id: "tax",
       question: "Is tax included?",
       answer: <p>{taxText(pricing)}</p>,
-    },
-    {
-      id: "test-mode",
-      question: "What is test mode?",
-      answer: (
-        <p>
-          Before live payments open, FORGE can run checkout in Razorpay test mode. No real money is charged in test mode, and test
-          memberships never count once live payments start. Every page that takes a payment says so clearly while test mode is on.
-        </p>
-      ),
     },
   ];
 }
@@ -179,13 +169,6 @@ export default async function PricingPage() {
                 <InfoIcon aria-hidden />
                 <AlertTitle>The marketplace includes sample data</AlertTitle>
                 <AlertDescription>{DEMO_MARKETPLACE_NOTE}</AlertDescription>
-              </Alert>
-            ) : null}
-            {overview.data.testMode ? (
-              <Alert variant="warning" role="note">
-                <FlaskConicalIcon aria-hidden />
-                <AlertTitle>Test mode</AlertTitle>
-                <AlertDescription>{TEST_MODE_NOTE}</AlertDescription>
               </Alert>
             ) : null}
             <ViewerCta cta={cta} />

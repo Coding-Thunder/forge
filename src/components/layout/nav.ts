@@ -409,10 +409,16 @@ export function dashboardHrefFor(viewer: DashboardSubject): Route {
   }
 }
 
-/** Label for the `dashboardHrefFor` link. */
-export function dashboardLabelFor(viewer: DashboardSubject): string {
+/**
+ * Label for the `dashboardHrefFor` link. While checkout is closed (§21,
+ * `isPaymentsConfigured()` false) a viewer without access is never asked to
+ * join or renew: the link reads "About membership" and the membership page
+ * explains that checkout is not open yet.
+ */
+export function dashboardLabelFor(viewer: DashboardSubject, { checkoutOpen }: { checkoutOpen: boolean }): string {
   if (!viewer.onboardingComplete || viewer.role === null) return "Continue setup";
   if ((viewer.role === "CLIENT" || viewer.role === "FREELANCER") && !viewer.membership.hasAccess) {
+    if (!checkoutOpen) return "About membership";
     return viewer.membership.status === "EXPIRED" ? "Renew membership" : "Become a member";
   }
   return "Go to dashboard";

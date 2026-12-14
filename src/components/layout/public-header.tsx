@@ -8,6 +8,7 @@ import { PATHS, PUBLIC_NAV, dashboardHrefFor, dashboardLabelFor, resolveNavLinks
 import { lockedNavPaths } from "@/components/layout/nav-locks";
 import { PublicNavLinks } from "@/components/layout/public-nav-links";
 import { UserMenu } from "@/components/layout/user-menu";
+import { isPaymentsConfigured } from "@/lib/env";
 
 /**
  * Marketing and marketplace header: logo, main links, and sign-in or account
@@ -15,6 +16,7 @@ import { UserMenu } from "@/components/layout/user-menu";
  * visitors and viewers without membership.
  */
 export function PublicHeader({ viewer }: { viewer: ClientViewer | null }) {
+  const checkoutOpen = isPaymentsConfigured();
   const links = resolveNavLinks(
     PUBLIC_NAV.header,
     lockedNavPaths(viewer, PUBLIC_NAV.header.map((link) => String(link.href))),
@@ -31,7 +33,7 @@ export function PublicHeader({ viewer }: { viewer: ClientViewer | null }) {
           {viewer ? (
             <>
               <Button asChild variant="outline" className="hidden sm:inline-flex">
-                <Link href={dashboardHrefFor(viewer)}>{dashboardLabelFor(viewer)}</Link>
+                <Link href={dashboardHrefFor(viewer)}>{dashboardLabelFor(viewer, { checkoutOpen })}</Link>
               </Button>
               <UserMenu
                 viewer={viewer}
@@ -52,7 +54,7 @@ export function PublicHeader({ viewer }: { viewer: ClientViewer | null }) {
               </Button>
             </>
           )}
-          <MobileNav viewer={viewer} links={links} className="md:hidden" />
+          <MobileNav viewer={viewer} links={links} checkoutOpen={checkoutOpen} className="md:hidden" />
         </div>
       </Container>
     </header>

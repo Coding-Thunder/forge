@@ -1,7 +1,6 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { ReceiptIcon } from "lucide-react";
-import { TestModeBadge } from "@/components/billing/test-mode-badge";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
@@ -39,10 +38,7 @@ export function MembershipHistoryTable({ items, emptyAction }: { items: Membersh
       header: "Status",
       cell: (row) => (
         <div className="flex flex-col items-start gap-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge kind="transaction" status={row.status} />
-            {row.environment === "TEST" ? <TestModeBadge /> : null}
-          </div>
+          <StatusBadge kind="transaction" status={row.status} />
           {row.status === "FAILED" && row.failureReason ? (
             <span className="type-caption text-muted-foreground">{row.failureReason}</span>
           ) : null}
@@ -71,8 +67,20 @@ export function MembershipHistoryTable({ items, emptyAction }: { items: Membersh
   );
 }
 
-/** Milestone payments made through FORGE, with refunds. */
-export function MilestonePaymentHistoryTable({ rows, emptyAction }: { rows: PaymentHistoryRowDTO[]; emptyAction?: React.ReactNode }) {
+/**
+ * Milestone payments made through FORGE, with refunds: the client's own
+ * payments (with their invoices), or the payments clients made to a
+ * freelancer (`party="freelancer"`, no invoices: those are the client's).
+ */
+export function MilestonePaymentHistoryTable({
+  rows,
+  emptyAction,
+  party = "client",
+}: {
+  rows: PaymentHistoryRowDTO[];
+  emptyAction?: React.ReactNode;
+  party?: "client" | "freelancer";
+}) {
   const columns: DataTableColumn<PaymentHistoryRowDTO>[] = [
     {
       id: "date",
@@ -82,31 +90,28 @@ export function MilestonePaymentHistoryTable({ rows, emptyAction }: { rows: Paym
     },
     { id: "description", header: "Payment", className: "max-w-[20rem]", cell: (row) => <span className="line-clamp-2">{row.description}</span> },
     { id: "amount", header: "Amount", align: "right", cell: (row) => <Money amount={row.amount} /> },
-    {
-      id: "status",
-      header: "Status",
-      cell: (row) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge kind="transaction" status={row.status} />
-          {row.environment === "TEST" ? <TestModeBadge /> : null}
-        </div>
-      ),
-    },
-    { id: "invoice", header: "Invoice", cell: (row) => invoiceLink(row.invoiceId, row.invoiceNumber) },
+    { id: "status", header: "Status", cell: (row) => <StatusBadge kind="transaction" status={row.status} /> },
   ];
+  if (party === "client") {
+    columns.push({ id: "invoice", header: "Invoice", cell: (row) => invoiceLink(row.invoiceId, row.invoiceNumber) });
+  }
   return (
     <DataTable
       columns={columns}
       rows={rows}
       getRowKey={(row) => row.id}
-      caption="Milestone payments made through FORGE"
+      caption={party === "client" ? "Milestone payments made through FORGE" : "Milestone payments to you through FORGE"}
       mobile="cards"
       empty={
         <EmptyState
           icon={ReceiptIcon}
           size="compact"
-          title="No milestone payments through FORGE"
-          description="Milestones you pay through FORGE appear here with their invoices."
+          title={party === "client" ? "No milestone payments through FORGE" : "No payments to you through FORGE"}
+          description={
+            party === "client"
+              ? "Milestones you pay through FORGE appear here with their invoices."
+              : "Milestones your clients pay through FORGE appear here, with any refunds."
+          }
           action={emptyAction}
         />
       }
@@ -124,12 +129,7 @@ export function InvoiceList({ invoices, emptyAction }: { invoices: InvoiceSummar
     {
       id: "status",
       header: "Status",
-      cell: (row) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge kind="invoice" status={row.status} />
-          {row.environment === "TEST" ? <TestModeBadge /> : null}
-        </div>
-      ),
+      cell: (row) => <StatusBadge kind="invoice" status={row.status} />,
     },
   ];
   return (

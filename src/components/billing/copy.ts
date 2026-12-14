@@ -64,8 +64,6 @@ export const RENEWAL_TERMS = [
 export const PROCESSOR_NOTE =
   "Payments are processed by Razorpay (cards, UPI, net banking and wallets). FORGE never sees or stores your card details.";
 
-export const TEST_MODE_NOTE = "Razorpay test mode: no real money is charged, and test memberships never count on the live site.";
-
 /** What every membership surface says while new checkouts cannot start (docs/ARCHITECTURE.md §21). */
 export const CHECKOUT_CLOSED_NOTE =
   "Membership checkout is not open yet. You can finish your profile now and come back here once payments open.";

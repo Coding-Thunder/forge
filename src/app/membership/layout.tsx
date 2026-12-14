@@ -6,6 +6,7 @@ import { PATHS, dashboardHrefFor, dashboardLabelFor, toRoute } from "@/component
 import { SignOutButton } from "@/components/layout/session-actions";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { Button } from "@/components/ui/button";
+import { isPaymentsConfigured } from "@/lib/env";
 import { requireViewer } from "@/server/auth/viewer";
 
 export const metadata: Metadata = {
@@ -34,7 +35,7 @@ export default async function MembershipLayout({ children }: LayoutProps<"/membe
             </span>
             {showHome ? (
               <Button asChild size="sm" variant="ghost">
-                <Link href={home}>{dashboardLabelFor(viewer)}</Link>
+                <Link href={home}>{dashboardLabelFor(viewer, { checkoutOpen: isPaymentsConfigured() })}</Link>
               </Button>
             ) : null}
             {viewer.supportView ? null : <SignOutButton />}

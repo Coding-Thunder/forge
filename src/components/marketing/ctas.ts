@@ -14,9 +14,9 @@ export const HIRE_TALENT: MarketingLink = { href: "/register?role=client", label
 /**
  * Where to start: visitors join as a freelancer or hire talent; signed-in
  * viewers get the one link the header gives them (their dashboard, setup or
- * the membership page, §18).
+ * the membership page, §18; never "Become a member" while checkout is closed).
  */
-export function startLinksFor(viewer: DashboardSubject | null): MarketingLink[] {
+export function startLinksFor(viewer: DashboardSubject | null, { checkoutOpen }: { checkoutOpen: boolean }): MarketingLink[] {
   if (!viewer) return [JOIN_AS_FREELANCER, HIRE_TALENT];
-  return [{ href: dashboardHrefFor(viewer), label: dashboardLabelFor(viewer) }];
+  return [{ href: dashboardHrefFor(viewer), label: dashboardLabelFor(viewer, { checkoutOpen }) }];
 }

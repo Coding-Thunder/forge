@@ -3,6 +3,7 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { PATHS, dashboardHrefFor, dashboardLabelFor, toRoute } from "@/components/layout/nav";
+import { isPaymentsConfigured } from "@/lib/env";
 import { StatusPage } from "@/components/layout/status-page";
 import { getViewer } from "@/server/auth/viewer";
 import { logger } from "@/server/logger";
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 async function viewerDashboard() {
   try {
     const viewer = await getViewer();
-    return viewer ? { href: dashboardHrefFor(viewer), label: dashboardLabelFor(viewer) } : null;
+    return viewer ? { href: dashboardHrefFor(viewer), label: dashboardLabelFor(viewer, { checkoutOpen: isPaymentsConfigured() }) } : null;
   } catch (error) {
     unstable_rethrow(error);
     logger.warn("not_found.viewer_unavailable", { error });

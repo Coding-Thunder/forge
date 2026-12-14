@@ -1,9 +1,8 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { BadgeCheckIcon, ClockIcon, InfoIcon, LockIcon, MailWarningIcon, ReceiptTextIcon, ShieldCheckIcon } from "lucide-react";
-import { CHECKOUT_CLOSED_NOTE, checkoutStatusHref, DEMO_MARKETPLACE_NOTE, limitsText, PROCESSOR_NOTE, RENEWAL_TERMS, TEST_MODE_NOTE } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE, checkoutStatusHref, DEMO_MARKETPLACE_NOTE, limitsText, PROCESSOR_NOTE, RENEWAL_TERMS } from "@/components/billing/copy";
 import { PlanOptions } from "@/components/billing/plan-options";
-import { TestModeBadge } from "@/components/billing/test-mode-badge";
 import { ResendVerificationButton } from "@/components/layout/resend-verification-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -135,16 +134,12 @@ export function MembershipCheckoutPanel({
   return (
     <section aria-labelledby="membership-checkout-heading" className={cn("flex flex-col gap-6", className)}>
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="membership-checkout-heading" className="type-title-3">
-            {title ?? (context === "onboarding" ? "Choose your membership" : "FORGE membership")}
-          </h2>
-          {overview.testMode ? <TestModeBadge /> : null}
-        </div>
+        <h2 id="membership-checkout-heading" className="type-title-3">
+          {title ?? (context === "onboarding" ? "Choose your membership" : "FORGE membership")}
+        </h2>
         <p className="text-muted-foreground">
           One membership with everything FORGE offers. Pick how long to pay for: a month at a time, or a year at once.
         </p>
-        {overview.testMode ? <p className="type-caption text-muted-foreground">{TEST_MODE_NOTE}</p> : null}
       </div>
 
       {demoMode ? (
@@ -158,7 +153,7 @@ export function MembershipCheckoutPanel({
       {!checkout.open ? (
         <Alert variant="warning">
           <LockIcon aria-hidden />
-          <AlertTitle>{checkout.state === "checkout-closed" ? "Checkout is not open yet" : "Payments are not configured yet"}</AlertTitle>
+          <AlertTitle>Checkout is not open yet</AlertTitle>
           <AlertDescription>
             {CHECKOUT_CLOSED_NOTE} The prices and terms below are the ones that apply.
           </AlertDescription>

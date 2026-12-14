@@ -1,4 +1,3 @@
-import { TestModeBadge } from "@/components/billing/test-mode-badge";
 import { Money } from "@/components/shared/money";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { TRANSACTION_KIND_LABELS } from "@/lib/domain/enums";
@@ -21,11 +20,12 @@ function AddressBlock({ heading, lines }: { heading: string; lines: (string | nu
 }
 
 /**
- * A printable invoice (docs/ARCHITECTURE.md §21). Test-mode invoices carry a
- * TEST MODE badge and a watermark that also prints.
+ * A printable invoice (docs/ARCHITECTURE.md §21). Staff reading payments see
+ * which Razorpay mode it came from (a test-mode invoice also carries a
+ * watermark that prints); members are never shown that label.
  */
-export function InvoiceView({ invoice }: { invoice: InvoiceDTO }) {
-  const testMode = invoice.environment === "TEST";
+export function InvoiceView({ invoice, showEnvironment = false }: { invoice: InvoiceDTO; showEnvironment?: boolean }) {
+  const testMode = showEnvironment && invoice.environment === "TEST";
   return (
     <article
       aria-labelledby="invoice-heading"
@@ -48,11 +48,11 @@ export function InvoiceView({ invoice }: { invoice: InvoiceDTO }) {
             </h1>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <StatusBadge kind="invoice" status={invoice.status} />
-              {testMode ? <TestModeBadge /> : null}
+              {showEnvironment ? <StatusBadge kind="paymentEnvironment" status={invoice.environment} /> : null}
               {invoice.isDemo ? <span className="type-caption text-muted-foreground">Simulated</span> : null}
             </div>
             {testMode ? (
-              <p className="type-caption text-muted-foreground">Razorpay test mode: no real money was charged for this invoice.</p>
+              <p className="type-caption text-muted-foreground">Issued for a payment made with Razorpay test keys: no money moved.</p>
             ) : null}
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 sm:text-right">

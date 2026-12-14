@@ -18,10 +18,13 @@ import { cn } from "@/lib/utils";
 export function MobileNav({
   viewer,
   links,
+  checkoutOpen,
   className,
 }: {
   viewer: ClientViewer | null;
   links: readonly ResolvedNavLink[];
+  /** New membership checkouts can start (§21); decides the dashboard link's wording. */
+  checkoutOpen: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -85,7 +88,7 @@ export function MobileNav({
               </div>
               <Button asChild className="w-full">
                 <Link href={dashboardHrefFor(viewer)} onClick={close}>
-                  {dashboardLabelFor(viewer)}
+                  {dashboardLabelFor(viewer, { checkoutOpen })}
                 </Link>
               </Button>
               {viewer.supportView ? null : (

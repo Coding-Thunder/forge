@@ -66,7 +66,7 @@ export async function MembershipBilling({ viewer, billingPath, plan }: Membershi
           next={billingPath}
           context="membership"
           plan={plan}
-          title={active ? "Renew your membership" : "Choose a plan"}
+          title={!overview.checkout.open ? "Membership plans" : active ? "Renew your membership" : "Choose a plan"}
         />
       </div>
 

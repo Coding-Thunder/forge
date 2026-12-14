@@ -7,6 +7,7 @@ import { PATHS, dashboardHrefFor, dashboardLabelFor, toRoute } from "@/component
 import { EndSupportViewButton } from "@/components/layout/session-actions";
 import { StatusPage } from "@/components/layout/status-page";
 import { ROLE_LABELS } from "@/lib/domain/enums";
+import { isPaymentsConfigured } from "@/lib/env";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
 import { logger } from "@/server/logger";
 
@@ -72,7 +73,7 @@ export default async function UnauthorizedPage() {
         actions={
           <>
             <Button asChild>
-              <Link href={dashboardHrefFor(viewer)}>{dashboardLabelFor(viewer)}</Link>
+              <Link href={dashboardHrefFor(viewer)}>{dashboardLabelFor(viewer, { checkoutOpen: isPaymentsConfigured() })}</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href={toRoute(PATHS.home)}>Go to the home page</Link>

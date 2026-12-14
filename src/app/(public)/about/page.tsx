@@ -12,6 +12,7 @@ import { TrustPoints } from "@/components/marketing/trust-points";
 import { Container } from "@/components/shared/container";
 import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
+import { isPaymentsConfigured } from "@/lib/env";
 import { buildMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { getPublicViewer, getSiteFacts, loadSafely } from "@/server/services/public";
@@ -129,7 +130,7 @@ export default async function AboutPage() {
       <ClosingCta
         title="Work on FORGE"
         description="Create an account, choose whether you hire or work, and set up your profile."
-        links={startLinksFor(viewer)}
+        links={startLinksFor(viewer, { checkoutOpen: isPaymentsConfigured() })}
       />
     </>
   );

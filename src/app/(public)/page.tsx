@@ -14,7 +14,7 @@ import { FreelancerCard } from "@/components/marketplace/freelancer-card";
 import { JobCard } from "@/components/marketplace/job-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
-import { env } from "@/lib/env";
+import { env, isPaymentsConfigured } from "@/lib/env";
 import { formatMoney } from "@/lib/money";
 import { buildMetadata, jsonLdScript, organizationJsonLd, SITE_NAME, SITE_TAGLINE, websiteJsonLd } from "@/lib/seo";
 import { listFeaturedFreelancers } from "@/server/services/marketplace/freelancers";
@@ -54,7 +54,7 @@ export default async function HomePage() {
     loadSafely("home.site_facts", getSiteFacts),
   ]);
   const siteUrl = env().APP_URL;
-  const links = startLinksFor(viewer);
+  const links = startLinksFor(viewer, { checkoutOpen: isPaymentsConfigured() });
   const company = facts.ok ? facts.data.company : null;
   const pricing = facts.ok ? facts.data.pricing : null;
 

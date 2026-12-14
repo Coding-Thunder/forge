@@ -59,7 +59,7 @@ export function ToastDemo() {
       <Button variant="outline" onClick={() => toast.error("This job is no longer accepting proposals.")}>
         Error toast
       </Button>
-      <Button variant="outline" onClick={() => toast.info("Payments run in test mode on this server.")}>
+      <Button variant="outline" onClick={() => toast.info("Membership checkout is not open yet.")}>
         Info toast
       </Button>
       <Button variant="outline" onClick={() => toast.warning("Your membership ends in 3 days.")}>

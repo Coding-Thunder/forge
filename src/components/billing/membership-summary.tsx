@@ -1,7 +1,7 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { BadgeCheckIcon, CalendarClockIcon, ClockIcon, GiftIcon } from "lucide-react";
-import { checkoutStatusHref } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE, checkoutStatusHref } from "@/components/billing/copy";
 import { MembershipControls } from "@/components/billing/membership-controls";
 import { KeyValueList, type KeyValueItem } from "@/components/shared/key-value-list";
 import { Section } from "@/components/shared/section";
@@ -28,11 +28,13 @@ function periodLabel(status: MembershipOverviewDTO["membership"]["status"], canc
 /**
  * The account's membership at a glance: status, billing period, how it was
  * funded, when the paid period ends, and cancel or resume. States plainly that
- * nothing renews or is charged automatically.
+ * nothing renews or is charged automatically. While checkout is closed (§21)
+ * it offers no way to pay or renew and says why instead.
  */
 export function MembershipSummary({ overview, billingPath, plansAnchor }: MembershipSummaryProps) {
   const { membership, renewal } = overview;
   const active = membership.status === "ACTIVE";
+  const checkoutOpen = overview.checkout.open;
   const items: KeyValueItem[] = [
     { label: "Status", value: <StatusBadge kind="membership" status={membership.status} /> },
     { label: "Billing period", value: membership.plan ? SUBSCRIPTION_PLAN_LABELS[membership.plan] : null },
@@ -83,16 +85,20 @@ export function MembershipSummary({ overview, billingPath, plansAnchor }: Member
         <Alert variant="warning">
           <CalendarClockIcon aria-hidden />
           <AlertTitle>Your membership ends on {formatDate(membership.periodEnd)}</AlertTitle>
-          <AlertDescription className="flex flex-col gap-2">
-            <span>Renew to keep access. The new period starts when the current one ends.</span>
-            <Button asChild size="sm" className="w-fit">
-              <Link href={`${billingPath}#${plansAnchor}` as Route}>Renew membership</Link>
-            </Button>
-          </AlertDescription>
+          {checkoutOpen ? (
+            <AlertDescription className="flex flex-col gap-2">
+              <span>Renew to keep access. The new period starts when the current one ends.</span>
+              <Button asChild size="sm" className="w-fit">
+                <Link href={`${billingPath}#${plansAnchor}` as Route}>Renew membership</Link>
+              </Button>
+            </AlertDescription>
+          ) : (
+            <AlertDescription>Membership checkout is not open yet, so renewal opens once payments do.</AlertDescription>
+          )}
         </Alert>
       ) : null}
 
-      {active && !membership.renewalDueSoon && renewal.allowed && !membership.cancelAtPeriodEnd ? (
+      {active && checkoutOpen && !membership.renewalDueSoon && renewal.allowed && !membership.cancelAtPeriodEnd ? (
         <p className="type-caption text-muted-foreground">
           <BadgeCheckIcon className="mr-1 inline size-3.5 align-[-2px] text-success" aria-hidden />
           You can renew now. The new period starts when the current one ends.
@@ -119,7 +125,11 @@ export function MembershipSummary({ overview, billingPath, plansAnchor }: Member
         </Alert>
       ) : null}
 
-      {!active && membership.status !== "PENDING" ? (
+      {!active && membership.status !== "PENDING" && !checkoutOpen ? (
+        <p className="type-caption text-muted-foreground">{CHECKOUT_CLOSED_NOTE} The prices and terms are below.</p>
+      ) : null}
+
+      {!active && membership.status !== "PENDING" && checkoutOpen ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm">
             <Link href={`${billingPath}#${plansAnchor}` as Route}>

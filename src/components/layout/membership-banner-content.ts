@@ -1,5 +1,6 @@
 import type { Route } from "next";
 import type { ClientMembership } from "@/components/layout/client-viewer";
+import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
 import { PATHS, toRoute } from "@/components/layout/nav";
 import { SUBSCRIPTION_PLAN_LABELS, type Role } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
@@ -38,8 +39,6 @@ export interface MembershipBannerContext {
   now?: Date;
 }
 
-const CHECKOUT_CLOSED = "Membership checkout is not open yet. You can finish your profile now and come back here once payments open.";
-
 /** The end date of an ended membership, only when it is in the past (refunds and revocations end access early). */
 function pastEndDate(membership: ClientMembership, now: Date): string | null {
   if (!membership.periodEnd) return null;
@@ -73,10 +72,10 @@ export function membershipBannerContent(
     case "NONE":
       return {
         tone: "warning",
-        title: "Become a member to use the marketplace",
+        title: checkoutOpen ? "Become a member to use the marketplace" : "The marketplace is for members",
         body: checkoutOpen
           ? `Members ${what}. Your profile, settings and notifications work without a membership.`
-          : CHECKOUT_CLOSED,
+          : CHECKOUT_CLOSED_NOTE,
         action: { label: checkoutOpen ? "Choose a plan" : "About membership", href: join },
       };
     case "PENDING":
@@ -92,7 +91,7 @@ export function membershipBannerContent(
         title: "Your payment did not go through",
         body: checkoutOpen
           ? "Your membership is not active. You can try again; if your bank shows a charge for the failed payment, contact support."
-          : `Your membership is not active. ${CHECKOUT_CLOSED}`,
+          : `Your membership is not active. ${CHECKOUT_CLOSED_NOTE}`,
         action: { label: checkoutOpen ? "Try again" : "About membership", href: join },
       };
     case "EXPIRED": {
@@ -103,7 +102,7 @@ export function membershipBannerContent(
         title: "Your membership has ended",
         body: checkoutOpen
           ? `Your membership ended${ended}. Renew to ${what} again; your profile and settings stay open.`
-          : `Your membership ended${ended}. ${CHECKOUT_CLOSED}`,
+          : `Your membership ended${ended}. ${CHECKOUT_CLOSED_NOTE}`,
         action: { label: checkoutOpen ? "Renew membership" : "About membership", href: join },
       };
     }
@@ -207,7 +206,7 @@ export function membershipSidebarSummary(
       const ended = pastEnd ? `Ended ${pastEnd}. ` : "";
       return {
         title: "Membership ended",
-        detail: checkoutOpen ? `${ended}Renew to ${what} again.` : `${ended}Checkout is not open yet.`,
+        detail: checkoutOpen ? `${ended}Renew to ${what} again.` : `${ended}${CHECKOUT_CLOSED_NOTE}`,
         action: checkoutOpen ? "Renew membership" : "About membership",
         active: false,
         target: "join",
@@ -224,9 +223,7 @@ export function membershipSidebarSummary(
     case "NONE":
       return {
         title: "No membership yet",
-        detail: checkoutOpen
-          ? `Members can ${what}. Monthly and annual plans, no automatic charges.`
-          : `Members can ${what}. Checkout is not open yet.`,
+        detail: checkoutOpen ? `Members can ${what}. Monthly and annual plans, no automatic charges.` : CHECKOUT_CLOSED_NOTE,
         action: checkoutOpen ? "Become a member" : "About membership",
         active: false,
         target: "join",
