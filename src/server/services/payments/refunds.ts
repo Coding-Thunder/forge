@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/money";
 import { recordAudit } from "@/server/audit";
 import { can } from "@/server/auth/rbac";
 import type { Actor } from "@/server/auth/viewer";
+import { countedMembershipEnvironments } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
 import { isObjectIdString, toId } from "@/server/db/dto";
 import type { LeanDocument } from "@/server/db/pagination";
@@ -27,10 +28,12 @@ import { markMilestonePaymentRefunded } from "@/server/services/contracts/servic
  * through the Refunds API. `recordProviderRefund` is the webhook path
  * (refund.processed, including refunds started in the Razorpay dashboard).
  * Both record the refund once (unique `razorpayRefundId`) as a REFUND
- * transaction. Once the refunds of a payment add up to its amount (one full
- * refund, or several partial ones from the Razorpay dashboard), the payment
- * becomes REFUNDED (conditional CAPTURED → REFUNDED), its invoice is voided and
- * the membership it bought ends immediately (EXPIRED, endedReason REFUNDED).
+ * transaction. A partial refund changes nothing else: the payment stays
+ * CAPTURED and the membership keeps running. Once the refunds of a payment add
+ * up to its amount (one full refund, or several partial ones from the Razorpay
+ * dashboard), the payment becomes REFUNDED (conditional CAPTURED → REFUNDED),
+ * its invoice is voided, a milestone it paid is unpaid again, and the
+ * membership period it bought is removed (see `removeRefundedPeriod`).
  */
 
 type LeanTransaction = LeanDocument<TransactionAttrs>;
@@ -44,21 +47,101 @@ interface RefundRecord {
   actor: Actor | null;
 }
 
-/** Ends the membership a refunded payment funded, immediately. */
-async function endRefundedMembership(original: LeanTransaction, now: Date, session: ClientSession | null): Promise<boolean> {
+/**
+ * What a full refund did to the membership: "ENDED" (access ended at once),
+ * "SHORTENED" (the paid period was removed and the membership now ends
+ * earlier, at `periodEnd`) or "UNCHANGED" (nothing of the period was left to
+ * remove, or no membership was running).
+ */
+export interface RefundMembershipEffect {
+  effect: "ENDED" | "SHORTENED" | "UNCHANGED";
+  previousPeriodEnd: Date | null;
+  periodEnd: Date | null;
+}
+
+const UNCHANGED: RefundMembershipEffect = { effect: "UNCHANGED", previousPeriodEnd: null, periodEnd: null };
+
+/**
+ * Removes exactly the membership period a fully refunded payment bought (its
+ * `membership.periodStart`–`periodEnd`, recorded at fulfilment):
+ * - the part of that period still to come is taken out and the membership
+ *   end moves back by that much: an unstarted prepaid renewal disappears
+ *   whole; for the period running now, the rest of it goes;
+ * - time added after it (a later prepaid renewal, or complimentary days a
+ *   Super Admin granted) is kept and simply starts earlier;
+ * - when nothing is left, access ends at once (EXPIRED, endedReason REFUNDED);
+ * - a period that has already ended changes nothing, nor does a payment made
+ *   in a Razorpay mode that does not count in this process.
+ * Payments captured before periods were recorded end the membership at once,
+ * as they always did.
+ */
+async function removeRefundedPeriod(original: LeanTransaction, now: Date, session: ClientSession | null): Promise<RefundMembershipEffect> {
   const subscription = await SubscriptionModel.findOne(
     original.refs.subscription ? { _id: original.refs.subscription } : { user: original.user, isDemo: false },
   )
     .session(session)
     .lean();
-  if (!subscription || subscription.status !== "ACTIVE") return false;
-  const end = subscription.currentPeriodEnd && subscription.currentPeriodEnd < now ? subscription.currentPeriodEnd : now;
+  const currentEnd = subscription?.currentPeriodEnd ?? null;
+  if (!subscription || subscription.status !== "ACTIVE" || !currentEnd || currentEnd <= now) return UNCHANGED;
+
+  const end = async (): Promise<RefundMembershipEffect> => {
+    const updated = await SubscriptionModel.updateOne(
+      { _id: subscription._id, status: "ACTIVE" },
+      { $set: { status: "EXPIRED", endedReason: "REFUNDED", currentPeriodEnd: now, cancelAtPeriodEnd: false } },
+      { session: session ?? undefined },
+    );
+    return updated.modifiedCount > 0 ? { effect: "ENDED", previousPeriodEnd: currentEnd, periodEnd: now } : UNCHANGED;
+  };
+
+  const paidStart = original.membership?.periodStart ?? null;
+  const paidEnd = original.membership?.periodEnd ?? null;
+  if (!paidStart || !paidEnd) return end();
+  if (!countedMembershipEnvironments().includes(original.environment)) return UNCHANGED;
+
+  // The part of the paid period that is still to come (and still part of this membership).
+  const removeFrom = Math.max(paidStart.getTime(), now.getTime());
+  const removeTo = Math.min(paidEnd.getTime(), currentEnd.getTime());
+  const removedMs = removeTo - removeFrom;
+  if (removedMs <= 0) return UNCHANGED;
+  const newEnd = new Date(currentEnd.getTime() - removedMs);
+  if (newEnd.getTime() <= now.getTime()) return end();
+
+  const set: Record<string, unknown> = { currentPeriodEnd: newEnd };
+  // The refunded period was running: what follows it starts now.
+  if (paidStart.getTime() <= now.getTime()) set.currentPeriodStart = now;
+  set.periodsPaid = await TransactionModel.countDocuments({
+    user: original.user,
+    kind: "SUBSCRIPTION_PAYMENT",
+    environment: original.environment,
+    status: "CAPTURED",
+    isDemo: false,
+  }).session(session);
+  // The membership now shows the plan and price of the latest payment that still counts.
+  if (subscription.source === "PAYMENT" && subscription.lastTransaction?.equals(original._id)) {
+    const previous = await TransactionModel.findOne({
+      user: original.user,
+      kind: "SUBSCRIPTION_PAYMENT",
+      environment: original.environment,
+      status: "CAPTURED",
+      isDemo: false,
+      _id: { $ne: original._id },
+    })
+      .sort({ capturedAt: -1 })
+      .session(session)
+      .lean();
+    if (previous?.membership) {
+      set.plan = previous.membership.plan;
+      set.priceApplied = previous.amount;
+      set.introApplied = Boolean(previous.membership.introApplied);
+      set.lastTransaction = previous._id;
+    }
+  }
   const updated = await SubscriptionModel.updateOne(
-    { _id: subscription._id, status: "ACTIVE" },
-    { $set: { status: "EXPIRED", endedReason: "REFUNDED", currentPeriodEnd: end, cancelAtPeriodEnd: false } },
+    { _id: subscription._id, status: "ACTIVE", currentPeriodEnd: currentEnd },
+    { $set: set },
     { session: session ?? undefined },
   );
-  return updated.modifiedCount > 0;
+  return updated.modifiedCount > 0 ? { effect: "SHORTENED", previousPeriodEnd: currentEnd, periodEnd: newEnd } : UNCHANGED;
 }
 
 /** What the earlier refunds of a payment add up to (paise). */
@@ -119,8 +202,9 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
       { session },
     );
 
-    const endedMembership =
-      fullRefund && record.original.kind === "SUBSCRIPTION_PAYMENT" ? await endRefundedMembership(record.original, now, session) : false;
+    const membership =
+      fullRefund && record.original.kind === "SUBSCRIPTION_PAYMENT" ? await removeRefundedPeriod(record.original, now, session) : UNCHANGED;
+    const endedMembership = membership.effect === "ENDED";
     // A milestone whose payment was refunded in full is unpaid again (F5 owns the milestone state).
     const reopenedMilestone =
       fullRefund && record.original.kind === "MILESTONE_PAYMENT" && record.original.refs.milestone
@@ -140,6 +224,9 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
         kind: record.original.kind,
         reason: record.reason,
         endedMembership,
+        membershipEffect: fullRefund && record.original.kind === "SUBSCRIPTION_PAYMENT" ? membership.effect : null,
+        previousPeriodEnd: membership.previousPeriodEnd?.toISOString() ?? null,
+        periodEnd: membership.periodEnd?.toISOString() ?? null,
         reopenedMilestone,
         source: record.actor ? "admin" : "razorpay",
       },
@@ -149,13 +236,18 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
     const user = await UserModel.findById(record.original.user).select({ role: 1 }).session(session).lean();
     const amountText = formatMoney(record.amount);
     if (record.original.kind === "SUBSCRIPTION_PAYMENT") {
+      const refunded = `We refunded ${amountText} for your FORGE membership on ${formatDate(now)}.`;
+      const effect =
+        membership.effect === "ENDED"
+          ? " The period it paid for was removed, so your membership has ended."
+          : membership.effect === "SHORTENED" && membership.periodEnd
+            ? ` The period it paid for was removed, so your membership now ends on ${formatDate(membership.periodEnd)}.`
+            : "";
       await notify({
         userId: toId(record.original.user),
-        type: "SUBSCRIPTION_EXPIRED",
+        type: membership.effect === "ENDED" ? "SUBSCRIPTION_EXPIRED" : "ACCOUNT_UPDATED",
         title: "Your membership payment was refunded",
-        body: endedMembership
-          ? `We refunded ${amountText} for your FORGE membership on ${formatDate(now)}, and the membership ended. Banks usually show refunds within 5 to 7 working days.`
-          : `We refunded ${amountText} for your FORGE membership on ${formatDate(now)}. Banks usually show refunds within 5 to 7 working days.`,
+        body: `${refunded}${effect} Banks usually show refunds within 5 to 7 working days.`,
         link: billingPathFor(user?.role ?? null),
         email: { subject: "Your FORGE membership payment was refunded", category: "BILLING" },
         session,
@@ -191,7 +283,8 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
 /**
  * admin.payments.manage: fully refunds a CAPTURED Razorpay payment (membership
  * or milestone) through the Refunds API, records a REFUND transaction, marks
- * the original REFUNDED and ends the membership it bought. Audited.
+ * the original REFUNDED and removes the membership period it bought (or
+ * reopens the milestone it paid). Audited.
  */
 export async function refundTransaction(actor: Actor, transactionId: string, input: { reason: string }): Promise<void> {
   if (!can(actor.role, "admin.payments.manage")) throw new ForbiddenError();

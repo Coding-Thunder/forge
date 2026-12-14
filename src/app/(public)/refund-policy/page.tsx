@@ -25,7 +25,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             We refund duplicate charges, payments that did not start a membership and charges made in error. Other requests are
             considered one by one.
           </li>
-          <li>A refund ends the membership period it paid for straight away.</li>
+          <li>A full refund removes the membership period that payment paid for. A partial refund leaves your membership as it is.</li>
         </ul>
       ),
     },
@@ -66,11 +66,42 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             Other requests, for example when a problem on our side kept you from using FORGE, are considered one by one and we explain
             our decision by email.
           </p>
-          <p>
-            A refunded payment ends the membership period it paid for straight away. Payments made in Razorpay test mode are not real
-            charges, so there is nothing to refund.
-          </p>
         </>
+      ),
+    },
+    {
+      id: "effect",
+      title: "What a refund does to your membership",
+      body: (
+        <>
+          <p>A full refund removes the period that payment paid for, and nothing else:</p>
+          <ul>
+            <li>
+              If it paid for a period that has not started yet (a renewal you bought early), that period is removed and your membership
+              ends when it would have ended without it.
+            </li>
+            <li>
+              If it paid for the period running now, the rest of that period is removed. When nothing follows it, your membership ends
+              straight away; a renewal you already paid for, or complimentary time FORGE gave you, then starts at once instead.
+            </li>
+            <li>If it paid for a period that has already ended, your membership does not change.</li>
+            <li>Complimentary time FORGE gave you is never removed by a refund.</li>
+          </ul>
+          <p>A partial refund returns part of a payment and leaves your membership as it is.</p>
+        </>
+      ),
+    },
+    {
+      id: "twice",
+      title: "If you pay twice",
+      body: (
+        <p>
+          Only one checkout is open at a time. Starting a new one closes the earlier one, unless the earlier one is for the same plan
+          and price, was started less than 30 minutes ago and has no payment in progress, in which case you continue with it. If a
+          payment still goes through for a checkout that was closed or had expired, or after the introductory price or the renewal
+          window it was started under stopped applying, we record it, add the period you paid for at the price you paid, and our team
+          reviews it. If you did not mean to pay twice, ask for a refund as described below.
+        </p>
       ),
     },
     {

@@ -112,8 +112,13 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             </li>
             <li>
               You can cancel at any time. Cancelling stops the reminders and you keep access until the end of the period you paid for.
-              Refunds follow the <Link href="/refund-policy">refund policy</Link>; a refunded payment ends the period it paid for
-              straight away.
+              Refunds follow the <Link href="/refund-policy">refund policy</Link>: a full refund removes the period that payment paid
+              for (complimentary time is kept), and a partial refund leaves the membership as it is.
+            </li>
+            <li>
+              One checkout is open at a time. A payment that still goes through for a checkout you replaced, or one that expired, is
+              recorded and adds the period you paid for at the price you paid; it is reviewed by our team, and you can ask for a refund
+              if you did not mean to pay twice.
             </li>
             <li>
               Payments are processed by Razorpay. A membership starts only after our server has verified the payment, and every
