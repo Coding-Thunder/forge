@@ -147,7 +147,7 @@ export function SettingsForm({
             control={control}
             name="features.showcaseLogins"
             label="Showcase sign-ins"
-            description="Lets the labelled demo showcase accounts sign in."
+            description="Lets visitors open the two labelled sample accounts from the sign-in page. Turning it off signs everyone using them out at once."
           />
           <SwitchField
             control={control}
