@@ -127,7 +127,7 @@ When the quantities leave room (the default seed does; so does a seed of 16 free
 
 ### Password
 
-Nobody chooses, stores or sees the sample password. The server derives it from `BETTER_AUTH_SECRET` (HMAC-SHA256 keyed with the secret over a fixed label per account, encoded as base64url; `showcasePassword()` in `src/server/seed/showcase.ts`), so the seed and the server compute the same password from the same environment. Only Better Auth's hash is stored. The password is never written in plain text, logged, printed, returned by an action or sent to the browser: the sign-in button names the account and the server signs in through Better Auth.
+By default nobody chooses, stores or sees the sample password: the server derives it from `BETTER_AUTH_SECRET` (HMAC-SHA256 keyed with the secret over a fixed label per account, encoded as base64url; `showcasePassword()` in `src/server/seed/showcase.ts`), so the seed and the server compute the same password from the same environment. Only Better Auth's hash is stored. The password is never written in plain text, logged, printed, returned by an action or sent to the browser: the sign-in button names the account and the server signs in through Better Auth.
 
 `DEMO_SHOWCASE_PASSWORD` (optional, at least 12 characters) overrides the derived password. Automated tests use it to sign in through the ordinary form; leave it unset otherwise.
 
