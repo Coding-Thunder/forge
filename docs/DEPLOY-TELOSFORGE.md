@@ -119,7 +119,7 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 
 1. Deploy (after you authorize the push and deployment).
 2. Open `https://telosforge.in/api/health`: HTTP 200 with `"status": "ok"` and `"database": "up"` (503 "degraded" means the database is unreachable: check `MONGODB_URI` and Atlas network access).
-3. Sign in as the Super Admin. In **Admin → Settings** fill in the legal business name, registered address, GSTIN (if registered), support email and support phone; the "Website verification readiness" checklist there shows what is missing. Remove the "Draft — pending legal review" notices only after your legal review.
+3. Sign in as the Super Admin. In **Admin → Settings** fill in the legal business name, registered address, GSTIN (if registered), support email and support phone; the "Website verification readiness" checklist there shows what is missing. Switch **"Show demo data" off**: it is on by default in every new database, and while it is on every page shows the simulated-marketplace banner and the pricing and membership pages say the marketplace includes sample listings, which the production database never has. Leave "Showcase sign-ins" off. Remove the "Draft — pending legal review" notices only after your legal review.
 4. **Admin → Payments** shows the payment configuration status: "not configured" until §8.
 5. Register a test freelancer account with a real mailbox: the verification email arrives from `no-reply@telosforge.in` and its link points at `https://telosforge.in`.
 6. Check `https://telosforge.in/robots.txt` and `https://telosforge.in/sitemap.xml` (public pages only).
@@ -144,7 +144,7 @@ Until step 6, membership checkout stays closed and no one can pay; the site says
 - [ ] Resend domain verified (SPF, DKIM, DMARC); support mailbox works
 - [ ] Storage bucket created; uploads work; public images load
 - [ ] Production database initialized (§6) and backups enabled
-- [ ] First Super Admin created; business and support details filled in
+- [ ] First Super Admin created; business and support details filled in; "Show demo data" switched off
 - [ ] Cron calling `/api/cron/maintenance` hourly with the bearer secret
 - [ ] Policy pages reviewed by your legal adviser; draft notices removed
 - [ ] Razorpay website verification submitted → approved → live keys and webhook configured → checkout enabled → one real purchase and refund verified
