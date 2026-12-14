@@ -825,7 +825,7 @@ Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELA
 | `/admin/announcements` | AD | F8 | Announcements |
 | `/admin/audit-logs` | AD | F8 | Audit log |
 | `/admin/settings` | AD (edit SA) | F8 | Pricing, plans, features, billing details |
-| `/admin/demo-data` | AD | F10 | Seed, generate, verify, reset |
+| `/admin/demo-data` | AD | F10 | Seed, generate, verify, reset; repair and sign out the sample accounts (SUPER_ADMIN only, §17) |
 | `/unauthorized` | P | B | 403 page |
 | `/dev/outbox` | dev only | A2 | Email outbox (404 in production) |
 
