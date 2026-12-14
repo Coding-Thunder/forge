@@ -50,10 +50,12 @@ export const E2E_SUPER_ADMIN = {
 } as const;
 
 /**
- * The showcase (sample account) password the demo-safety spec gives
- * `scripts/demo.ts seed` (DEMO_SHOWCASE_PASSWORD, at least 12 characters) so
- * the seed creates the two labelled showcase accounts in forge_e2e. A fixture
- * like the others: it never protects anything real.
+ * The DEMO_SHOWCASE_PASSWORD override the demo-safety spec gives
+ * `scripts/demo.ts seed` (at least 12 characters), so it can sign in to a
+ * showcase account through the ordinary sign-in form. Without it the seed
+ * derives the sample password from BETTER_AUTH_SECRET, like the server
+ * (showcase-sign-in.spec.ts). A fixture like the others: it never protects
+ * anything real.
  */
 export const E2E_DEMO_SHOWCASE_PASSWORD = "forge-e2e-showcase-fixture-0001";
 
