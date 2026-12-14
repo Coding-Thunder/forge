@@ -11,7 +11,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@
 import { logger } from "@/server/logger";
 import { ContractModel } from "@/server/models/contract";
 import { UserModel } from "@/server/models/user";
-import { retireUserListings } from "@/server/services/jobs/service";
+import { publicListingsChanged, retireUserListings } from "@/server/services/jobs/service";
 import { assertCanEditOwnAccount } from "./shared";
 import { assertUsernameFree, withUsernameConflictAsValidation } from "./username";
 
@@ -130,6 +130,7 @@ export async function deactivateAccount(actor: Actor, input: { confirmUsername: 
     });
   });
 
+  publicListingsChanged();
   await revokeUserSessions(actor.id);
   logger.info("account.deactivated", { userId: actor.id });
   return { deactivated: true };

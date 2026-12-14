@@ -22,6 +22,7 @@ import { CategoryModel } from "@/server/models/category";
 import { JobModel, type JobAttrs } from "@/server/models/job";
 import { notify } from "@/server/notifications";
 import { assertSameDataRealm } from "@/server/security/demo-guard";
+import { publicListingsChanged } from "@/server/services/jobs/service";
 import {
   assertAdminPermission,
   containsPattern,
@@ -206,5 +207,6 @@ export async function moderateJob(
     }
   });
 
+  publicListingsChanged();
   return { jobId, slug: job.slug, moderationStatus: transition.to };
 }

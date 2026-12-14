@@ -20,6 +20,7 @@ import { ProposalModel } from "@/server/models/proposal";
 import { notify } from "@/server/notifications";
 import { assertSameDataRealm } from "@/server/security/demo-guard";
 import { getCategoryById, getSkillsByIds } from "@/server/services/taxonomy";
+import { invalidatePublicStatsCache } from "@/server/services/public/job-stats";
 import { attachFileContext, getOwnedFileRefs, type FileRefDTO } from "@/server/storage";
 import {
   ACTIVE_PROPOSAL_STATUSES,
@@ -238,6 +239,7 @@ export async function createJob(actor: Actor, input: JobFormValues, options: { p
   });
 
   logger.info("jobs.created", { jobId: job._id.toHexString(), status: job.status });
+  if (options.publish) publicListingsChanged();
   return { jobId: job._id.toHexString(), slug: job.slug, status: job.status };
 }
 
@@ -314,10 +316,22 @@ export async function updateJob(actor: Actor, input: UpdateJobValues): Promise<J
     return result;
   });
 
+  if (updated.status !== "DRAFT") publicListingsChanged();
   return { jobId: updated._id.toHexString(), slug: updated.slug, status: updated.status };
 }
 
 // Status changes ---------------------------------------------------------------------------
+
+/**
+ * The public category counts and trending skills (`public:*` caches) read OPEN
+ * jobs: drop them once a change to a job has committed, so the marketing pages
+ * never wait out the TTL after a job is published, paused, closed, filled,
+ * removed or deleted. Callers of `recordHire` and `retireUserListings` call it
+ * after their own transaction commits.
+ */
+export function publicListingsChanged(): void {
+  invalidatePublicStatsCache();
+}
 
 async function transition(
   job: LeanJob,
@@ -352,6 +366,7 @@ export async function publishJob(actor: Actor, jobId: string): Promise<JobMutati
     await ClientProfileModel.updateOne({ user: job.client }, { $inc: { jobsPosted: 1 } }, { session: session ?? undefined });
     return result;
   });
+  publicListingsChanged();
   return { jobId: updated._id.toHexString(), slug: updated.slug, status: updated.status };
 }
 
@@ -361,6 +376,7 @@ export async function pauseJob(actor: Actor, jobId: string): Promise<JobMutation
   const job = await loadOwnedJob(actor, jobId);
   if (job.status !== "OPEN") throw new ConflictError("Only open jobs can be paused.");
   const updated = await withTransaction((session) => transition(job, ["OPEN"], { status: "PAUSED" }, session));
+  publicListingsChanged();
   return { jobId: updated._id.toHexString(), slug: updated.slug, status: updated.status };
 }
 
@@ -380,6 +396,7 @@ export async function reopenJob(actor: Actor, jobId: string): Promise<JobMutatio
   const updated = await withTransaction((session) =>
     transition(job, ["PAUSED", "CLOSED"], { status: "OPEN", closedAt: null }, session),
   );
+  publicListingsChanged();
   return { jobId: updated._id.toHexString(), slug: updated.slug, status: updated.status };
 }
 
@@ -406,6 +423,7 @@ export async function closeJob(actor: Actor, jobId: string): Promise<JobMutation
     }
     return result;
   });
+  publicListingsChanged();
   return { jobId: updated._id.toHexString(), slug: updated.slug, status: updated.status };
 }
 
@@ -432,6 +450,7 @@ export async function deleteDraft(actor: Actor, jobId: string): Promise<void> {
       session,
     });
   });
+  publicListingsChanged();
 }
 
 // Cross-domain (§22) -----------------------------------------------------------------------

@@ -26,7 +26,7 @@ import { ProposalModel } from "@/server/models/proposal";
 import { UserModel } from "@/server/models/user";
 import { notify } from "@/server/notifications";
 import { assertSameDataRealm } from "@/server/security/demo-guard";
-import { recordHire } from "@/server/services/jobs/service";
+import { publicListingsChanged, recordHire } from "@/server/services/jobs/service";
 import { acceptProposalForContract, revertAcceptedProposal } from "@/server/services/proposals/service";
 import { getPlatformSettings } from "@/server/services/settings";
 import { cancelOpenMilestones, markContractCancelled, markContractCompleted } from "./lifecycle";
@@ -241,6 +241,8 @@ export async function acceptOffer(actor: Actor, contractId: string): Promise<Con
       session,
     });
   });
+  // The hire may have filled the job (recordHire): public counts read OPEN jobs.
+  publicListingsChanged();
   await postContractUpdate(contract, `${actor.fullName} accepted the contract. It is now active.`);
   return changeResult(contract);
 }

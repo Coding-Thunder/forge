@@ -46,7 +46,7 @@ import { TransactionModel } from "@/server/models/transaction";
 import { UserModel, type UserAttrs } from "@/server/models/user";
 import { notify } from "@/server/notifications";
 import { assertSameDataRealm } from "@/server/security/demo-guard";
-import { retireUserListings } from "@/server/services/jobs/service";
+import { publicListingsChanged, retireUserListings } from "@/server/services/jobs/service";
 import type { RetireListingsResult } from "@/server/services/jobs/types";
 import { listUserAuditEntries, type AdminAuditEntryDTO } from "./audit-logs";
 import { assertAdminPermission, containsPattern, loadUserRefs, parseDataRealm, realmFilter, type AdminViewer } from "./shared";
@@ -543,6 +543,7 @@ export async function changeUserStatus(
     return retired;
   });
 
+  if (listings && (listings.jobsPaused > 0 || listings.jobsClosed > 0)) publicListingsChanged();
   if (transition.revokeSessions) await revokeUserSessions(userId);
   return { status: transition.to, listings };
 }
