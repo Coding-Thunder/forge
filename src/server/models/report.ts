@@ -55,5 +55,10 @@ const reportSchema = new Schema<ReportAttrs>(
 reportSchema.index({ status: 1, createdAt: -1 });
 reportSchema.index({ targetType: 1, targetId: 1 });
 reportSchema.index({ reporter: 1, createdAt: -1 });
+// One OPEN report per reporter and target (F5): a second one is a ConflictError.
+reportSchema.index(
+  { reporter: 1, targetType: 1, targetId: 1 },
+  { unique: true, partialFilterExpression: { status: "OPEN" } },
+);
 
 export const ReportModel = registerModel<ReportAttrs>("Report", reportSchema);
