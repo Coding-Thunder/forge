@@ -1,12 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logger } from "@/server/logger";
+import { readTextWithLimit } from "@/server/security/request-body";
 import { handleRazorpayWebhook, WEBHOOK_MAX_BODY_BYTES } from "@/server/services/payments/webhooks";
 
 /**
  * POST /api/webhooks/razorpay (docs/ARCHITECTURE.md §21). Authenticated by
  * the X-Razorpay-Signature header over the exact raw body (no session, no
  * membership: Razorpay calls it). Missing or invalid signature → 400 and
- * nothing changes; a delivery already handled → 200 with no effect.
+ * nothing changes; a delivery already handled → 200 with no effect. The body
+ * is capped while it streams in (chunked bodies have no Content-Length), so
+ * an anonymous caller can't make the server buffer more than the limit.
  */
 
 export const runtime = "nodejs";
@@ -15,12 +18,8 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    const declaredLength = Number(request.headers.get("content-length") ?? "0");
-    if (Number.isFinite(declaredLength) && declaredLength > WEBHOOK_MAX_BODY_BYTES) {
-      return NextResponse.json({ error: "payload_too_large" }, { status: 413, headers: NO_STORE });
-    }
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, "utf8") > WEBHOOK_MAX_BODY_BYTES) {
+    const rawBody = await readTextWithLimit(request, WEBHOOK_MAX_BODY_BYTES);
+    if (rawBody === null) {
       return NextResponse.json({ error: "payload_too_large" }, { status: 413, headers: NO_STORE });
     }
     const outcome = await handleRazorpayWebhook({

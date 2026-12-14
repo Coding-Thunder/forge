@@ -65,8 +65,14 @@ export function isOnboardingComplete(user: Pick<ViewerUserDoc, "role" | "onboard
 
 type SessionResult = Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>;
 
-/** The Better Auth session for the current request (cookie cache bypassed, so revocation is immediate). */
+/**
+ * The Better Auth session for the current request (cookie cache bypassed, so
+ * revocation is immediate). `connectDB()` runs first: Better Auth's own
+ * MongoDB client checks only that the database is local, so the same database
+ * must pass the production-marker check before the session is read (§27).
+ */
 async function readSession(requestHeaders: Headers): Promise<SessionResult> {
+  await connectDB();
   try {
     return await getAuth().api.getSession({ headers: requestHeaders, query: { disableCookieCache: true } });
   } catch (error) {
