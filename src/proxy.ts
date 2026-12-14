@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { contentSecurityPolicy } from "@/server/security/csp";
 
 /**
- * Request proxy (docs/ARCHITECTURE.md §12). Two jobs, no database access:
+ * Request proxy (docs/ARCHITECTURE.md §12, §28). Three jobs, no database access:
  *
  * - Pass the requested path to server components (`x-forge-pathname`,
  *   `x-forge-search`) so guards can send signed-out visitors to
@@ -13,9 +14,13 @@ import { NextResponse, type NextRequest } from "next/server";
  *   (`requireViewer`, `requireRole`), and server actions check with
  *   `requireActor`. The proxy never reads the database, so it cannot apply
  *   the Payment Shield (§18).
+ * - Content-Security-Policy on every page response in a production build
+ *   (src/server/security/csp.ts): computed from the runtime environment, so
+ *   it allows the Razorpay endpoints and storage origin this server uses.
  *
- * API routes are excluded from the matcher: they authenticate themselves, and
- * the proxy would otherwise buffer (and truncate) large upload bodies.
+ * API routes and static files are excluded from the matcher: API routes
+ * authenticate themselves (and the proxy would otherwise buffer, and truncate,
+ * large upload bodies); static files need no page policy.
  */
 
 const PATHNAME_HEADER = "x-forge-pathname";
@@ -43,6 +48,12 @@ function hasSessionCookie(request: NextRequest): boolean {
   return SESSION_COOKIES.some((name) => Boolean(request.cookies.get(name)?.value));
 }
 
+function withSecurityPolicy(response: NextResponse): NextResponse {
+  const policy = contentSecurityPolicy();
+  if (policy) response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
   const isPageRequest = request.method === "GET" || request.method === "HEAD";
@@ -52,13 +63,13 @@ export function proxy(request: NextRequest): NextResponse {
     login.pathname = "/login";
     login.search = "";
     login.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(login);
+    return withSecurityPolicy(NextResponse.redirect(login));
   }
 
   const headers = new Headers(request.headers);
   headers.set(PATHNAME_HEADER, pathname);
   headers.set(SEARCH_HEADER, search);
-  return NextResponse.next({ request: { headers } });
+  return withSecurityPolicy(NextResponse.next({ request: { headers } }));
 }
 
 export const config = {

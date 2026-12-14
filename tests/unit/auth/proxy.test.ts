@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetEnvCache } from "@/lib/env";
 import { config, proxy } from "@/proxy";
 
 const ORIGIN = "http://localhost:3000";
@@ -64,9 +65,82 @@ describe("proxy", () => {
 
   it("does not run for API routes or static files", () => {
     const matcher = new RegExp(`^${config.matcher[0]}$`);
-    for (const path of ["/jobs", "/dashboard", "/client/jobs/new", "/", "/apis"]) expect(matcher.test(path), path).toBe(true);
-    for (const path of ["/api/uploads", "/api/auth/get-session", "/_next/static/chunk.js", "/favicon.ico", "/images/hero.webp"]) {
+    for (const path of ["/jobs", "/dashboard", "/client/jobs/new", "/", "/apis", "/login", "/pricing", "/invoices/abc"]) {
+      expect(matcher.test(path), path).toBe(true);
+    }
+    for (const path of [
+      "/api/uploads",
+      "/api/auth/get-session",
+      "/_next/static/chunks/main.js",
+      "/_next/static/css/app.css",
+      "/_next/static/media/font.woff2",
+      "/_next/image",
+      "/favicon.ico",
+      "/icon.svg",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/images/hero.webp",
+    ]) {
       expect(matcher.test(path), path).toBe(false);
     }
+  });
+});
+
+describe("proxy Content-Security-Policy", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetEnvCache();
+  });
+
+  /** Fixture values only: a production build with test-only settings. */
+  function stubProductionBuild(options: { local: boolean }): void {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("APP_URL", options.local ? "http://127.0.0.1:3200" : "https://forge.example.test");
+    vi.stubEnv("EMAIL_TRANSPORT", options.local ? "outbox" : "resend");
+    vi.stubEnv("RESEND_API_KEY", "re_test_fixture_not_a_key");
+    vi.stubEnv("STORAGE_DRIVER", options.local ? "local" : "s3");
+    vi.stubEnv("S3_BUCKET", "forge-test-fixture");
+    vi.stubEnv("S3_ACCESS_KEY", "fixture-access-key");
+    vi.stubEnv("S3_SECRET_KEY", "fixture-secret-key");
+    vi.stubEnv("S3_PUBLIC_URL", "https://files.forge.example.test/public");
+    vi.stubEnv("FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION", options.local ? "true" : "false");
+    if (options.local) {
+      vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_fixture000000");
+      vi.stubEnv("RAZORPAY_KEY_SECRET", "fixture-key-secret");
+      vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "fixture-webhook-secret");
+      vi.stubEnv("RAZORPAY_API_BASE_URL", "http://127.0.0.1:4010");
+      vi.stubEnv("RAZORPAY_CHECKOUT_URL", "http://127.0.0.1:4010/v1/checkout.js");
+    }
+    resetEnvCache();
+  }
+
+  function policyOf(response: Response): string | null {
+    return response.headers.get("content-security-policy");
+  }
+
+  it("sets the policy on pages and login redirects of a production server", () => {
+    stubProductionBuild({ local: false });
+    for (const response of [proxy(request("/pricing")), proxy(request("/dashboard")), proxy(request("/dashboard", { cookie: "__Secure-forge.session_token=a.b" }))]) {
+      const policy = policyOf(response);
+      expect(policy).toContain("default-src 'self'");
+      expect(policy).toContain("script-src 'self' 'unsafe-inline' https://checkout.razorpay.com");
+      expect(policy).toContain("img-src 'self' data: blob: https://files.forge.example.test https://*.razorpay.com");
+      expect(policy).toContain("frame-ancestors 'none'");
+    }
+  });
+
+  it("sets the policy with the configured simulator in a local production build", () => {
+    stubProductionBuild({ local: true });
+    const policy = policyOf(proxy(request("/membership/checkout")));
+    expect(policy).toContain("script-src 'self' 'unsafe-inline' http://127.0.0.1:4010");
+    expect(policy).toContain("connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com http://127.0.0.1:4010");
+  });
+
+  it("sets no policy in development or tests", () => {
+    expect(policyOf(proxy(request("/pricing")))).toBeNull();
+    vi.stubEnv("NODE_ENV", "development");
+    resetEnvCache();
+    expect(policyOf(proxy(request("/pricing")))).toBeNull();
+    expect(policyOf(proxy(request("/dashboard")))).toBeNull();
   });
 });

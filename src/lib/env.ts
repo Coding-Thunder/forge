@@ -242,6 +242,19 @@ export function razorpayStateFor(e: ServerEnv): RazorpayState {
   return e.RAZORPAY_LIVE_CHECKOUT_ENABLED ? "ready" : "checkout-closed";
 }
 
+/**
+ * Razorpay endpoints this process talks to: the real API and checkout script
+ * unless the local test simulator is configured. Shared by `razorpayConfigFor`
+ * and the Content-Security-Policy (src/server/security/csp.ts), so the policy
+ * always allows exactly the endpoints the checkout uses.
+ */
+export function razorpayEndpointsFor(e: ServerEnv): Pick<RazorpayConfig, "apiBaseUrl" | "checkoutUrl"> {
+  return {
+    apiBaseUrl: (e.RAZORPAY_API_BASE_URL ?? RAZORPAY_DEFAULT_API_BASE_URL).replace(/\/+$/, ""),
+    checkoutUrl: e.RAZORPAY_CHECKOUT_URL ?? RAZORPAY_DEFAULT_CHECKOUT_URL,
+  };
+}
+
 /** Pure form of `razorpayConfig()` for a parsed environment. */
 export function razorpayConfigFor(e: ServerEnv): RazorpayConfig | null {
   const state = razorpayStateFor(e);
@@ -252,8 +265,7 @@ export function razorpayConfigFor(e: ServerEnv): RazorpayConfig | null {
     keySecret: e.RAZORPAY_KEY_SECRET,
     webhookSecret: e.RAZORPAY_WEBHOOK_SECRET,
     mode: e.RAZORPAY_KEY_ID.startsWith("rzp_live_") ? "live" : "test",
-    apiBaseUrl: (e.RAZORPAY_API_BASE_URL ?? RAZORPAY_DEFAULT_API_BASE_URL).replace(/\/+$/, ""),
-    checkoutUrl: e.RAZORPAY_CHECKOUT_URL ?? RAZORPAY_DEFAULT_CHECKOUT_URL,
+    ...razorpayEndpointsFor(e),
     checkoutOpen: state === "ready",
   };
 }
