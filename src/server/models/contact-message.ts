@@ -7,7 +7,8 @@ import { optionalRef } from "./_fields";
 
 /**
  * contactMessages: submissions of the public contact form (not demo data).
- * Owner: F1 (form), F8 (handling). `ip` is kept for abuse handling only.
+ * Owner: F1 (form), F8 (handling). `ip` is kept for abuse handling only;
+ * `user` links the sender's account when they were signed in.
  *
  * Referential policy: kept until an admin deletes it.
  */
@@ -19,6 +20,8 @@ export interface ContactMessageAttrs extends TimestampAttrs {
   message: string;
   status: ContactStatus;
   handledBy?: Types.ObjectId | null;
+  /** The signed-in account that sent the message, when there was one. */
+  user?: Types.ObjectId | null;
   ip?: string | null;
 }
 
@@ -34,6 +37,7 @@ const contactMessageSchema = new Schema<ContactMessageAttrs>(
     message: { type: String, required: true, trim: true, maxlength: L.messageMax },
     status: { type: String, enum: CONTACT_STATUSES, default: "NEW" },
     handledBy: optionalRef("User"),
+    user: optionalRef("User"),
     ip: { type: String, default: null, maxlength: L.ipMax },
   },
   { collection: "contactMessages", timestamps: true },
