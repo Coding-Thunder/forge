@@ -220,7 +220,7 @@ export default async function ExplorePage() {
           ) : jobs.data.length === 0 ? (
             <NoJobsYet viewer={viewer} />
           ) : (
-            <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {jobs.data.map((job) => (
                 <li key={job.id}>
                   <JobCard job={job} className="h-full" />

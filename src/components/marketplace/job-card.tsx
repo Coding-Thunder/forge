@@ -20,7 +20,9 @@ export interface JobCardProps {
 /**
  * A job in a listing (docs/ARCHITECTURE.md §22). Server-safe: no client-only
  * hooks. The whole card links to the job page; there is no per-item demo
- * label in ordinary listings (§17).
+ * label in ordinary listings (§17). In a grid, give the column a zero minimum
+ * (`grid-cols-1`, not an implicit column): the client name is truncated rather
+ * than wrapped, so an implicit column grows to fit it and widens narrow screens.
  */
 export function JobCard({ job, action, className }: JobCardProps) {
   const titleId = `job-card-${job.id}`;

@@ -47,7 +47,7 @@ export function JobResults({ results, savedIds, viewer, empty, path, params, lab
   const canSave = (job: JobCardDTO) => viewer.role === "FREELANCER" && job.status === "OPEN" && job.isDemo === viewer.isDemo;
   return (
     <div className="space-y-4">
-      <ul aria-label={label} className="grid gap-3">
+      <ul aria-label={label} className="grid grid-cols-1 gap-3">
         {results.items.map((job) => (
           <li key={job.id}>
             <JobCard

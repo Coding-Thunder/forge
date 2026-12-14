@@ -54,7 +54,7 @@ export default async function SavedJobsPage({ searchParams }: PageProps<"/dashbo
   if (saved.items.length > 0) {
     content = (
       <div className="space-y-4">
-        <ul aria-label="Saved jobs" className="grid gap-3">
+        <ul aria-label="Saved jobs" className="grid grid-cols-1 gap-3">
           {saved.items.map((item) => (
             <li key={item.id}>
               {item.job && item.viewable ? (

@@ -154,7 +154,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
 
         {related.length > 0 ? (
           <Section title="Related jobs" description="Open jobs in the same category or with similar skills.">
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {related.map((item) => (
                 <li key={item.id}>
                   <JobCard job={item} className="h-full" />
