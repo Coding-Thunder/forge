@@ -11,7 +11,7 @@ Related documents: `docs/ARCHITECTURE.md` §21 (payments), §27 (production data
 | Item | Notes |
 |---|---|
 | The domain `telosforge.in` | Access to its DNS settings at your registrar or DNS provider. |
-| A Node.js host | Node.js 22.12 or newer. Either a managed Next.js host (for example Vercel) or a server (VPS) running `next start` behind a reverse proxy with HTTPS. Details in §3. |
+| A Node.js host | Node.js 22.12 or newer: DigitalOcean App Platform (your chosen host), another managed host, or a server (VPS) running `pnpm start` behind a reverse proxy with HTTPS. Details in §3. |
 | A MongoDB replica set | MongoDB Atlas is the simplest (every Atlas cluster is a replica set, which FORGE needs for transactions). A dedicated tier (M10 or higher) is recommended for production; the free tier works for a trial. |
 | An email provider | Resend (recommended) or any SMTP service, with `telosforge.in` verified as a sending domain. |
 | S3-compatible storage | AWS S3 (for example region ap-south-1, Mumbai) or Cloudflare R2, for avatars, logos, portfolio images and private attachments. |
@@ -27,22 +27,35 @@ openssl rand -base64 48   # BETTER_AUTH_SECRET (at least 32 characters)
 openssl rand -hex 32      # CRON_SECRET (at least 24 characters)
 ```
 
+Generate the production values fresh, straight into the host's settings. The local `.env` file (created 2026-12-14, gitignored) holds `APP_URL=https://telosforge.in` and a generated `BETTER_AUTH_SECRET` for production-style runs on your machine; nothing in it reaches the host, and using separate secrets keeps a leaked laptop from unlocking production sessions.
+
 The `.env.prod` file in the project folder holds a production MongoDB URI. It is gitignored and has never been opened by the build. **[you]** Move its value into the host's secret store and delete the local file; rotate the database password if the file was ever shared.
 
 ## 3. Hosting
 
-Both options run the same build. The app is configured with `output: "standalone"`.
+Every option runs the same build. The app is configured with `output: "standalone"`: `pnpm build` runs `next build` and then copies `public/` and `.next/static/` into `.next/standalone` (scripts/prepare-standalone.mjs), and `pnpm start` runs `.next/standalone/server.js` through scripts/start.mjs. The start script accepts `next start`'s `-p`/`--port` and `-H`/`--hostname` flags, reads the port from `PORT` otherwise, binds `0.0.0.0` unless `-H` is given, and loads env files the way `next start` does (variables set by the host always win).
 
-**Option A: Vercel (managed)**
+**Option A: DigitalOcean App Platform (your host)** **[you]**
+1. Create an app from the GitHub repository `Coding-Thunder/forge`, branch `main`. With autodeploy on, every push to `main` deploys.
+2. Component: Web Service, Node.js buildpack (pnpm is picked up from `packageManager` in package.json). Build command `pnpm build`. Run command `pnpm start`. HTTP port `8080` (App Platform passes it as `PORT`; leave the run command without `-p`). Health check: HTTP path `/api/health`.
+3. Environment variables: add every variable from §4 under Settings → App-Level Environment Variables, scope **Run and build time**, and tick **Encrypt** for the secrets (`MONGODB_URI`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY` or `SMTP_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and the Razorpay keys later). `APP_URL` and `S3_PUBLIC_URL` must be there at build time too. Changing a variable redeploys the app. Values in your local `.env` or `.env.local` never reach App Platform.
+4. Set them all at once. The server checks the environment when it starts: it first reports missing `APP_URL`, `MONGODB_URI` or `BETTER_AUTH_SECRET`, and once those exist it reports the production rules (`EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `CRON_SECRET` is required, `APP_URL` must be https). The deploy log names the variables, never their values.
+5. Storage: DigitalOcean Spaces works as the S3 provider: `S3_ENDPOINT=https://<region>.digitaloceanspaces.com`, `S3_REGION=<region>` (for example `blr1`), `S3_BUCKET`, the access key pair from API → Spaces Keys, `S3_PUBLIC_URL=https://<bucket>.<region>.digitaloceanspaces.com` (or its CDN endpoint).
+6. Domains: Settings → Domains → add `telosforge.in` and `www.telosforge.in`, then create the DNS records App Platform shows (§5). Certificates are issued automatically.
+7. Maintenance cron (hourly): App Platform does not call the cron URL for you. Use an hourly scheduler that runs `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance`: an App Platform scheduled job if your plan offers one, a DigitalOcean Function with a scheduled trigger, or any external cron service.
+8. MongoDB Atlas network access: App Platform's outbound IP addresses change unless you add a dedicated egress IP. Add that IP to Atlas's access list, or allow `0.0.0.0/0` with a strong database password.
+9. Before the first deploy, initialise the production database once (§6). Then check §7.
+
+**Option B: Vercel (managed)**
 1. **[you]** Import the Git repository (after you authorize a push) as a Next.js project. Build command `pnpm build`, install command `pnpm install --frozen-lockfile`, Node.js 22.
 2. Add every variable from §4 under Project Settings → Environment Variables (Production).
 3. Add the domains `telosforge.in` (primary) and `www.telosforge.in` (set to redirect to `telosforge.in`). HTTPS certificates are issued automatically.
 4. Maintenance cron: add a cron job for `/api/cron/maintenance` (hourly). Vercel sends `Authorization: Bearer <CRON_SECRET>` automatically when `CRON_SECRET` is set.
 5. MongoDB Atlas network access: Vercel uses dynamic outbound IPs, so either allow `0.0.0.0/0` with a strong database password, or use Atlas's Vercel integration or private networking.
 
-**Option B: your own server**
+**Option C: your own server**
 1. Ubuntu 24.04 (or similar) with Node.js 22 and pnpm 10; a non-root user.
-2. `pnpm install --frozen-lockfile && pnpm build`, then run `node .next/standalone/server.js` (copy `public/` and `.next/static/` next to it as the Next.js standalone guide describes) under systemd or PM2, listening on 127.0.0.1:3000.
+2. `pnpm install --frozen-lockfile && pnpm build`, then run `pnpm start -p 3000 -H 127.0.0.1` under systemd or PM2, with the production variables from §4 in the service's environment (the build already copied `public/` and `.next/static/` into the standalone folder).
 3. Caddy or Nginx in front: HTTPS for `telosforge.in` (Let's Encrypt), a permanent redirect from `www.telosforge.in` and from http to `https://telosforge.in`, `X-Forwarded-For` and `X-Forwarded-Proto` forwarded, request body limit at least 12 MB (uploads are up to 10 MB).
 4. Cron: `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance` hourly (or `pnpm maintenance:run` from the server with the production environment).
 5. Allow the server's IP address in MongoDB Atlas network access.
