@@ -58,7 +58,8 @@ export function AppShellFrame({
       className={cn("relative min-h-0 flex-1", bounded && "h-[40rem] flex-none overflow-hidden rounded-lg border shadow-sm", className)}
     >
       <AppSidebar area={area} viewer={viewer} lockedPaths={lockedPaths} activePath={activePath} checkoutOpen={checkoutOpen} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+      {/* `relative` keeps visually hidden controls (sr-only, absolutely positioned) inside this scroller: otherwise focusing one scrolls the overflow-hidden body and shifts the whole frame. */}
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <TopBar area={area} viewer={viewer} lockedPaths={lockedPaths} sampleNotifications={sampleNotifications} />
         {banners}
         {bounded ? (
