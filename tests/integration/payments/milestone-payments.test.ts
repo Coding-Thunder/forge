@@ -8,10 +8,13 @@ import { NotificationModel } from "@/server/models/notification";
 import { TransactionModel } from "@/server/models/transaction";
 import {
   getClientSpendingSummary,
+  getFreelancerBalance,
   getFreelancerEarningsSummary,
   listFreelancerContractEarnings,
+  listFreelancerPaymentHistory,
   listMilestonePaymentHistory,
 } from "@/server/services/billing/earnings";
+import { getContractWorkspace } from "@/server/services/contracts/read";
 import { createMilestonePaymentOrder, verifyMilestonePayment } from "@/server/services/payments/milestones";
 import { refundTransaction } from "@/server/services/payments/refunds";
 import { createActor, createContract, createMilestone, createTransaction } from "../../factories";
@@ -42,7 +45,9 @@ beforeEach(() => {
   simulator.useTestKeys();
 });
 
-async function razorpayContract(overrides: { status?: "ACTIVE" | "COMPLETED" | "CANCELLED"; paymentMode?: "RAZORPAY" | "OFF_PLATFORM" } = {}) {
+async function razorpayContract(
+  overrides: { status?: "ACTIVE" | "COMPLETED" | "CANCELLED" | "DISPUTED"; paymentMode?: "RAZORPAY" | "OFF_PLATFORM" } = {},
+) {
   const client = await createActor({ role: "CLIENT" });
   const freelancer = await createActor({ role: "FREELANCER" });
   const contract = await createContract({
@@ -134,9 +139,16 @@ describe("createMilestonePaymentOrder and verifyMilestonePayment", () => {
     expect(await catchError(createMilestonePaymentOrder(offPlatform.client.actor, offMilestone._id.toHexString()))).toMatchObject({
       code: "CONFLICT",
     });
+    // A cancelled contract: only its approved, unpaid milestones can still be paid (see the next test).
     const cancelled = await razorpayContract({ status: "CANCELLED" });
-    const cancelledMilestone = await approvedMilestone(cancelled.contract._id);
-    expect(await catchError(createMilestonePaymentOrder(cancelled.client.actor, cancelledMilestone._id.toHexString()))).toMatchObject({
+    const notApproved = await approvedMilestone(cancelled.contract._id, { status: "CANCELLED" });
+    expect(await catchError(createMilestonePaymentOrder(cancelled.client.actor, notApproved._id.toHexString()))).toMatchObject({
+      code: "CONFLICT",
+      message: "This contract is cancelled. Only its approved milestones can still be paid.",
+    });
+    const disputed = await razorpayContract({ status: "DISPUTED" });
+    const disputedMilestone = await approvedMilestone(disputed.contract._id);
+    expect(await catchError(createMilestonePaymentOrder(disputed.client.actor, disputedMilestone._id.toHexString()))).toMatchObject({
       code: "CONFLICT",
       message: "Payments are paused while this contract is not active.",
     });
@@ -145,6 +157,36 @@ describe("createMilestonePaymentOrder and verifyMilestonePayment", () => {
     resetEnvCache();
     expect(await catchError(createMilestonePaymentOrder(client.actor, milestoneId))).toMatchObject({ code: "PAYMENTS_NOT_CONFIGURED" });
     expect(await TransactionModel.countDocuments({ kind: "MILESTONE_PAYMENT" })).toBe(0);
+  });
+
+  it("lets the client pay the approved, unpaid milestones of a cancelled contract, and nothing else on it", async () => {
+    const { client, freelancer, contract } = await razorpayContract({ status: "CANCELLED" });
+    const approved = await approvedMilestone(contract._id, { amount: 250_000 });
+    const order = await createMilestonePaymentOrder(client.actor, approved._id.toHexString());
+    expect(order.amount).toBe(250_000);
+    const paid = await simulator.pay(order.orderId);
+    const result = await verifyMilestonePayment(client.actor, {
+      orderId: order.orderId,
+      paymentId: paid.paymentId ?? "",
+      signature: paid.signature ?? "",
+    });
+    expect(result).toMatchObject({ status: "PAID" });
+    expect((await MilestoneModel.findById(approved._id).lean())?.payment.status).toBe("PAID_ON_PLATFORM");
+    expect((await getFreelancerEarningsSummary(freelancer.actor.id)).paidOnPlatform).toBe(250_000);
+
+    // Paid already, and milestones cancelled with the contract, cannot be paid.
+    expect(await catchError(createMilestonePaymentOrder(client.actor, approved._id.toHexString()))).toMatchObject({
+      code: "CONFLICT",
+      message: "This milestone has already been paid.",
+    });
+    for (const status of ["CANCELLED", "SUBMITTED", "IN_PROGRESS"] as const) {
+      const other = await approvedMilestone(contract._id, { status });
+      expect(await catchError(createMilestonePaymentOrder(client.actor, other._id.toHexString())), status).toMatchObject({
+        code: "CONFLICT",
+        message: "This contract is cancelled. Only its approved milestones can still be paid.",
+      });
+    }
+    expect(await TransactionModel.countDocuments({ kind: "MILESTONE_PAYMENT" })).toBe(1);
   });
 
   it("does not open a second checkout while a payment for the milestone is being confirmed", async () => {
@@ -186,6 +228,25 @@ describe("createMilestonePaymentOrder and verifyMilestonePayment", () => {
     expect(reopened?.payment).toMatchObject({ status: "UNPAID", transaction: null });
     expect((await getFreelancerEarningsSummary(freelancer.actor.id)).approvedUnpaid).toBe(400_000);
     expect(await NotificationModel.countDocuments({ user: freelancer.user._id, title: "A milestone payment to you was refunded" })).toBe(1);
+
+    // The contract page shows the refund to both parties.
+    for (const party of [client.actor, freelancer.actor]) {
+      const workspace = await getContractWorkspace(party, contract._id.toHexString());
+      const shown = workspace.milestones.find((item) => item.id === milestone._id.toHexString());
+      expect(shown?.payment.refunds).toEqual([{ amount: 400_000, at: expect.any(String), full: true }]);
+    }
+    // The freelancer's payment history shows the payment as refunded and the refund itself.
+    const freelancerHistory = await listFreelancerPaymentHistory(freelancer.actor.id);
+    expect(freelancerHistory.map((row) => [row.kind, row.status, row.amount])).toEqual(
+      expect.arrayContaining([
+        ["MILESTONE_PAYMENT", "REFUNDED", 400_000],
+        ["REFUND", "REFUNDED", 400_000],
+      ]),
+    );
+    expect(history.map((row) => [row.kind, row.status])).toEqual(expect.arrayContaining([["MILESTONE_PAYMENT", "REFUNDED"]]));
+    // Nothing of it can be withdrawn.
+    expect(await getFreelancerBalance(freelancer.actor.id)).toEqual({ available: 0, pending: 0, withdrawn: 0 });
+    expect((await getClientSpendingSummary(client.actor.id)).paidOnPlatform).toBe(0);
   });
 
   it("counts a milestone payment less its partial refunds", async () => {
@@ -203,5 +264,15 @@ describe("createMilestonePaymentOrder and verifyMilestonePayment", () => {
     expect((await getClientSpendingSummary(client.actor.id)).paidOnPlatform).toBe(250_000);
     const [row] = await listFreelancerContractEarnings(freelancer.actor.id);
     expect(row).toMatchObject({ contractId: contract._id.toHexString(), paidOnPlatform: 250_000 });
+    // The withdrawable balance is computed by one aggregation, net of the partial refund.
+    expect(await getFreelancerBalance(freelancer.actor.id)).toEqual({ available: 250_000, pending: 0, withdrawn: 0 });
+    const workspace = await getContractWorkspace(freelancer.actor, contract._id.toHexString());
+    expect(workspace.milestones[0]?.payment.refunds).toEqual([{ amount: 150_000, at: expect.any(String), full: false }]);
+    expect((await listFreelancerPaymentHistory(freelancer.actor.id)).map((row) => [row.kind, row.amount])).toEqual(
+      expect.arrayContaining([
+        ["MILESTONE_PAYMENT", 400_000],
+        ["REFUND", 150_000],
+      ]),
+    );
   });
 });

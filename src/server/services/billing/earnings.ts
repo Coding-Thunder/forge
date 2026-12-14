@@ -1,9 +1,10 @@
 import "server-only";
-import type { ClientSession, QueryFilter, Types } from "mongoose";
+import { Types, type ClientSession, type QueryFilter } from "mongoose";
 import type { PaymentEnvironment } from "@/lib/domain/enums";
 import { countedMembershipEnvironments } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
 import { isObjectIdString, toId, toIso, toIsoOrNull } from "@/server/db/dto";
+import type { LeanDocument } from "@/server/db/pagination";
 import { ContractModel } from "@/server/models/contract";
 import { MilestoneModel } from "@/server/models/milestone";
 import { TransactionModel, type TransactionAttrs } from "@/server/models/transaction";
@@ -69,12 +70,11 @@ function capturedFilter(field: "user" | "counterparty", userId: string, isDemo: 
 }
 
 /** Partial refunds recorded against captured payments, by payment id (Razorpay allows several per payment). */
-async function partialRefunds(paymentIds: Types.ObjectId[], session: ClientSession | null = null): Promise<Map<string, number>> {
+async function partialRefunds(paymentIds: Types.ObjectId[]): Promise<Map<string, number>> {
   const refunded = new Map<string, number>();
   if (paymentIds.length === 0) return refunded;
   const refunds = await TransactionModel.find({ kind: "REFUND", refundOf: { $in: paymentIds } })
     .select({ amount: 1, refundOf: 1 })
-    .session(session)
     .lean();
   for (const refund of refunds) {
     if (!refund.refundOf) continue;
@@ -89,10 +89,36 @@ function netOfRefunds(payment: { _id: Types.ObjectId; amount: number }, refunded
   return Math.max(0, payment.amount - (refunded.get(toId(payment._id)) ?? 0));
 }
 
+/**
+ * Captured milestone payments of the payer (`user`) or the payee
+ * (`counterparty`), net of their partial refunds, as one aggregation: each
+ * payment's REFUND transactions are joined through the `refundOf` index.
+ */
 async function sumCaptured(field: "user" | "counterparty", userId: string, isDemo: boolean, session: ClientSession | null = null) {
-  const docs = await TransactionModel.find(capturedFilter(field, userId, isDemo)).select({ amount: 1 }).session(session).lean();
-  const refunded = await partialRefunds(docs.map((doc) => doc._id), session);
-  return docs.reduce((total, doc) => total + netOfRefunds(doc, refunded), 0);
+  const environments = paidEnvironments(isDemo);
+  const [row] = await TransactionModel.aggregate<{ total: number }>([
+    {
+      $match: {
+        [field]: new Types.ObjectId(userId),
+        kind: { $in: [...PAID_KINDS] },
+        status: "CAPTURED",
+        isDemo,
+        ...(environments ? { environment: { $in: environments } } : {}),
+      },
+    },
+    {
+      $lookup: {
+        from: TransactionModel.collection.collectionName,
+        localField: "_id",
+        foreignField: "refundOf",
+        pipeline: [{ $match: { kind: "REFUND" } }, { $project: { _id: 0, amount: 1 } }],
+        as: "refunds",
+      },
+    },
+    { $project: { net: { $max: [0, { $subtract: ["$amount", { $sum: "$refunds.amount" }] }] } } },
+    { $group: { _id: null, total: { $sum: "$net" } } },
+  ]).session(session);
+  return row?.total ?? 0;
 }
 
 interface MilestoneBuckets {
@@ -312,21 +338,8 @@ export async function listApprovedUnpaidMilestones(userId: string, limit = 100):
   });
 }
 
-/**
- * Milestone payments made through FORGE by a client, with refunds, newest
- * first (kept apart from membership payments everywhere).
- */
-export async function listMilestonePaymentHistory(userId: string, limit = 50): Promise<PaymentHistoryRowDTO[]> {
-  if (!isObjectIdString(userId)) return [];
-  await connectDB();
-  const docs = await TransactionModel.find({
-    user: userId,
-    $or: [{ kind: "MILESTONE_PAYMENT" }, { kind: "REFUND", "refs.milestone": { $ne: null } }],
-    status: { $ne: "CREATED" },
-  })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .lean();
+/** History rows for milestone payment and refund transactions (with milestone titles and the payer's invoices). */
+async function paymentHistoryRows(docs: LeanDocument<TransactionAttrs>[]): Promise<PaymentHistoryRowDTO[]> {
   if (docs.length === 0) return [];
   const milestoneIds = docs.flatMap((doc) => (doc.refs.milestone ? [doc.refs.milestone] : []));
   const [milestones, invoices] = await Promise.all([
@@ -354,4 +367,46 @@ export async function listMilestonePaymentHistory(userId: string, limit = 50): P
       invoiceNumber: invoice?.number ?? null,
     };
   });
+}
+
+/**
+ * Milestone payments made through FORGE by a client, with refunds, newest
+ * first (kept apart from membership payments everywhere).
+ */
+export async function listMilestonePaymentHistory(userId: string, limit = 50): Promise<PaymentHistoryRowDTO[]> {
+  if (!isObjectIdString(userId)) return [];
+  await connectDB();
+  const docs = await TransactionModel.find({
+    user: userId,
+    $or: [{ kind: "MILESTONE_PAYMENT" }, { kind: "REFUND", "refs.milestone": { $ne: null } }],
+    status: { $ne: "CREATED" },
+  })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+  return paymentHistoryRows(docs);
+}
+
+/**
+ * Milestone payments clients made to a freelancer through FORGE (captured,
+ * or captured and later refunded), and the refunds of those payments, newest
+ * first. Checkouts that never completed are the client's business and are not
+ * listed. The invoices are the client's, so rows carry none.
+ */
+export async function listFreelancerPaymentHistory(userId: string, limit = 50): Promise<PaymentHistoryRowDTO[]> {
+  const subject = await subjectOf(userId);
+  if (!subject) return [];
+  const docs = await TransactionModel.find({
+    counterparty: userId,
+    isDemo: subject.isDemo,
+    $or: [
+      { kind: "MILESTONE_PAYMENT", status: { $in: ["CAPTURED", "REFUNDED"] } },
+      { kind: "REFUND", "refs.milestone": { $ne: null } },
+    ],
+  })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+  const rows = await paymentHistoryRows(docs);
+  return rows.map((row) => ({ ...row, invoiceId: null, invoiceNumber: null }));
 }

@@ -239,7 +239,7 @@ export async function listContracts(
   return { ...paginated(items, total, options.params), tab: options.tab, counts };
 }
 
-function toMilestoneDTO(milestone: LeanMilestone, names: Map<string, string>, checkoutPending: ReadonlySet<string>): MilestoneDTO {
+function toMilestoneDTO(milestone: LeanMilestone, names: Map<string, string>, facts: MilestonePaymentFacts): MilestoneDTO {
   return {
     id: milestone._id.toHexString(),
     order: milestone.order,
@@ -269,7 +269,8 @@ function toMilestoneDTO(milestone: LeanMilestone, names: Map<string, string>, ch
       recordedAt: toIsoOrNull(milestone.payment.recordedAt ?? null),
       confirmedAt: toIsoOrNull(milestone.payment.confirmedAt ?? null),
       reference: milestone.payment.reference ?? null,
-      checkoutPending: checkoutPending.has(milestone._id.toHexString()),
+      checkoutPending: facts.pending.has(milestone._id.toHexString()),
+      refunds: facts.refunds.get(milestone._id.toHexString()) ?? [],
     },
   };
 }
@@ -315,20 +316,53 @@ function toReviewView(review: LeanReview, names: Map<string, string>): ReviewVie
  * is still confirming (F7's transactions; read only), so the page shows
  * "being confirmed" instead of a second pay button.
  */
-async function pendingCheckouts(contract: LeanContract, milestones: readonly LeanMilestone[]): Promise<Set<string>> {
-  if (contract.paymentMode !== "RAZORPAY") return new Set();
+interface MilestonePaymentFacts {
+  /** Milestones with a Razorpay payment waiting for confirmation. */
+  pending: Set<string>;
+  /** Refunds of milestone payments made through FORGE, by milestone id (`full`: the whole payment in one refund). */
+  refunds: Map<string, MilestoneDTO["payment"]["refunds"]>;
+}
+
+/** Open checkouts and refunds of the contract's milestone payments through FORGE (RAZORPAY contracts only). */
+async function milestonePaymentFacts(contract: LeanContract, milestones: readonly LeanMilestone[]): Promise<MilestonePaymentFacts> {
+  const facts: MilestonePaymentFacts = { pending: new Set(), refunds: new Map() };
+  if (contract.paymentMode !== "RAZORPAY" || milestones.length === 0) return facts;
   const unpaid = milestones.filter(
     (milestone) => milestone.status === "APPROVED" && (milestone.payment.status === "UNPAID" || milestone.payment.status === "PENDING"),
   );
-  if (unpaid.length === 0) return new Set();
-  const pending = await TransactionModel.find({
-    kind: "MILESTONE_PAYMENT",
-    status: "PENDING",
-    "refs.milestone": { $in: unpaid.map((milestone) => milestone._id) },
-  })
-    .select({ "refs.milestone": 1 })
-    .lean();
-  return new Set(pending.flatMap((transaction) => (transaction.refs.milestone ? [transaction.refs.milestone.toHexString()] : [])));
+  const [pending, refunds] = await Promise.all([
+    unpaid.length === 0
+      ? Promise.resolve([])
+      : TransactionModel.find({
+          kind: "MILESTONE_PAYMENT",
+          status: "PENDING",
+          "refs.milestone": { $in: unpaid.map((milestone) => milestone._id) },
+        })
+          .select({ "refs.milestone": 1 })
+          .lean(),
+    TransactionModel.find({ kind: "REFUND", "refs.milestone": { $in: milestones.map((milestone) => milestone._id) } })
+      .sort({ createdAt: 1 })
+      .select({ "refs.milestone": 1, amount: 1, createdAt: 1, refundOf: 1 })
+      .lean(),
+  ]);
+  for (const transaction of pending) {
+    if (transaction.refs.milestone) facts.pending.add(transaction.refs.milestone.toHexString());
+  }
+  if (refunds.length > 0) {
+    const originals = await TransactionModel.find({ _id: { $in: refunds.flatMap((refund) => (refund.refundOf ? [refund.refundOf] : [])) } })
+      .select({ amount: 1 })
+      .lean();
+    const paid = new Map(originals.map((original) => [original._id.toHexString(), original.amount]));
+    for (const refund of refunds) {
+      if (!refund.refs.milestone) continue;
+      const key = refund.refs.milestone.toHexString();
+      const list = facts.refunds.get(key) ?? [];
+      const original = refund.refundOf ? paid.get(refund.refundOf.toHexString()) : undefined;
+      list.push({ amount: refund.amount, at: toIso(refund.createdAt), full: original !== undefined && refund.amount >= original });
+      facts.refunds.set(key, list);
+    }
+  }
+  return facts;
 }
 
 /** Everything a contract page shows, for one of the contract's parties. */
@@ -362,7 +396,7 @@ export async function getContractWorkspace(viewer: Pick<Viewer, "id">, contractI
   // Admin decisions read as the FORGE team, never a staff member's name.
   for (const id of staff) names.set(id, "FORGE team");
 
-  const checkoutPending = await pendingCheckouts(contract, milestones);
+  const paymentFacts = await milestonePaymentFacts(contract, milestones);
 
   const open = milestones.filter((milestone) => milestone.status !== "CANCELLED");
   const approved = open.filter((milestone) => milestone.status === "APPROVED");
@@ -429,7 +463,7 @@ export async function getContractWorkspace(viewer: Pick<Viewer, "id">, contractI
     },
     client,
     freelancer,
-    milestones: milestones.map((milestone) => toMilestoneDTO(milestone, names, checkoutPending)),
+    milestones: milestones.map((milestone) => toMilestoneDTO(milestone, names, paymentFacts)),
     totals: {
       planned: open.reduce((sum, milestone) => sum + milestone.amount, 0),
       approved: approved.reduce((sum, milestone) => sum + milestone.amount, 0),

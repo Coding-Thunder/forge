@@ -22,13 +22,16 @@ export type { CheckoutOrderDTO } from "@/server/services/billing/types";
  * Milestone payments through FORGE (docs/ARCHITECTURE.md §21, §22): only for
  * contracts in RAZORPAY payment mode (an admin setting, off by default;
  * OFF_PLATFORM contracts record payments instead). The client of the contract
- * pays an APPROVED, unpaid milestone; the amount is the milestone's, read on
- * the server. Fulfilment (`fulfilOrder`) calls the contracts domain's
- * `markMilestonePaidOnPlatform`. FORGE never claims escrow or payment
- * protection; demo contracts never receive payments.
+ * pays an APPROVED, unpaid milestone of an ACTIVE, COMPLETED or CANCELLED
+ * contract (cancelling a contract cancels its milestones that were not
+ * approved, so on a cancelled contract only the approved, unpaid ones are
+ * payable); the amount is the milestone's, read on the server. Fulfilment
+ * (`fulfilOrder`) calls the contracts domain's `markMilestonePaidOnPlatform`.
+ * FORGE never claims escrow or payment protection; demo contracts never
+ * receive payments.
  */
 
-const PAYABLE_CONTRACT_STATUSES = new Set(["ACTIVE", "COMPLETED"]);
+const PAYABLE_CONTRACT_STATUSES = new Set(["ACTIVE", "COMPLETED", "CANCELLED"]);
 const UNPAID_STATUSES = new Set(["UNPAID", "PENDING"]);
 
 /**
@@ -58,7 +61,13 @@ export async function createMilestonePaymentOrder(actor: Actor, milestoneId: str
   if (!PAYABLE_CONTRACT_STATUSES.has(contract.status)) {
     throw new ConflictError("Payments are paused while this contract is not active.");
   }
-  if (milestone.status !== "APPROVED") throw new ConflictError("Approve the milestone before paying for it.");
+  if (milestone.status !== "APPROVED") {
+    throw new ConflictError(
+      contract.status === "CANCELLED"
+        ? "This contract is cancelled. Only its approved milestones can still be paid."
+        : "Approve the milestone before paying for it.",
+    );
+  }
   if (!UNPAID_STATUSES.has(milestone.payment.status)) throw new ConflictError("This milestone has already been paid.");
 
   const config = requireOpenCheckout();

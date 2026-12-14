@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BanknoteIcon, MailWarningIcon } from "lucide-react";
 import { ContractEarningsTable, FreelancerEarningsCards } from "@/components/billing/earnings-summary";
+import { MilestonePaymentHistoryTable } from "@/components/billing/payment-history-table";
 import { WithdrawalForm } from "@/components/billing/withdrawal-form";
 import { WithdrawalHistory } from "@/components/billing/withdrawal-history";
 import { KeyValueList } from "@/components/shared/key-value-list";
@@ -9,7 +10,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireRole } from "@/server/auth/viewer";
-import { getFreelancerEarningsSummary, listFreelancerContractEarnings } from "@/server/services/billing/earnings";
+import {
+  getFreelancerEarningsSummary,
+  listFreelancerContractEarnings,
+  listFreelancerPaymentHistory,
+} from "@/server/services/billing/earnings";
 import { getFreelancerBalance, listWithdrawalsForFreelancer } from "@/server/services/billing/withdrawals";
 import { getPlatformSettings } from "@/server/services/settings";
 
@@ -17,14 +22,16 @@ export const metadata: Metadata = { title: "Earnings" };
 
 /**
  * Freelancer earnings (§21, §22): the five totals from
- * `getFreelancerEarningsSummary`, a per-contract breakdown, and withdrawals of
+ * `getFreelancerEarningsSummary`, a per-contract breakdown, milestone
+ * payments clients made through FORGE (with refunds), and withdrawals of
  * money collected through FORGE when they are switched on.
  */
 export default async function FreelancerEarningsPage() {
   const viewer = await requireRole("FREELANCER");
-  const [summary, contracts, balance, withdrawals, settings] = await Promise.all([
+  const [summary, contracts, payments, balance, withdrawals, settings] = await Promise.all([
     getFreelancerEarningsSummary(viewer.id),
     listFreelancerContractEarnings(viewer.id),
+    listFreelancerPaymentHistory(viewer.id),
     getFreelancerBalance(viewer.id),
     listWithdrawalsForFreelancer(viewer.id),
     getPlatformSettings(),
@@ -45,6 +52,15 @@ export default async function FreelancerEarningsPage() {
         <Section title="By contract" description="The same totals for each of your contracts, newest first.">
           <ContractEarningsTable rows={contracts} />
         </Section>
+
+        {payments.length > 0 ? (
+          <Section
+            title="Payments through FORGE"
+            description="Milestones your clients paid through FORGE, newest first. A refunded payment no longer counts towards your earnings."
+          >
+            <MilestonePaymentHistoryTable rows={payments} party="freelancer" />
+          </Section>
+        ) : null}
 
         <Section
           title="Withdrawals"

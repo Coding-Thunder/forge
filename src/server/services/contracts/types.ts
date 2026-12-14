@@ -93,6 +93,8 @@ export interface MilestoneDTO {
     reference: string | null;
     /** A Razorpay payment for this milestone is waiting for confirmation (RAZORPAY contracts). */
     checkoutPending: boolean;
+    /** Refunds of payments made for this milestone through FORGE, oldest first (paise; `full`: the whole payment at once). */
+    refunds: { amount: number; at: string; full: boolean }[];
   };
 }
 

@@ -29,8 +29,8 @@ import { SubmitWorkDialog } from "./submit-work-dialog";
 
 /** Contract statuses in which approved work can still be settled (mirrors the milestone service). */
 const OFF_PLATFORM_PAYABLE: readonly ContractStatus[] = ["ACTIVE", "COMPLETED", "CANCELLED"];
-/** Contract statuses in which Razorpay checkout accepts a milestone payment (F7). */
-const RAZORPAY_PAYABLE: readonly ContractStatus[] = ["ACTIVE", "COMPLETED"];
+/** Contract statuses in which Razorpay checkout accepts an approved milestone's payment (F7; mirrors createMilestonePaymentOrder). */
+const RAZORPAY_PAYABLE: readonly ContractStatus[] = ["ACTIVE", "COMPLETED", "CANCELLED"];
 
 function StartMilestoneButton({ milestoneId, title }: { milestoneId: string; title: string }) {
   const router = useRouter();
@@ -357,8 +357,9 @@ export function MilestoneActions({ milestone, party, contract, clientName, freel
           <MilestonePayButton key="pay" milestoneId={milestone.id} amount={milestone.amount} disabled={!paymentsConfigured} />,
         );
         if (!paymentsConfigured) note = "Payments through FORGE are not available right now. Try again later.";
-      } else if (contract.status === "CANCELLED") {
-        note = `Payments through FORGE are closed for cancelled contracts. Settle this milestone with ${freelancerName} directly.`;
+        else if (contract.status === "CANCELLED") {
+          note = "The contract is cancelled, but approved milestones can still be paid through FORGE.";
+        }
       }
     }
   }

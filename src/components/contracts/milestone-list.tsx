@@ -30,7 +30,7 @@ function statusHint(milestone: MilestoneDTO, workspace: Workspace): string | nul
     }
     if (payment === "UNPAID") {
       if (contract.paymentMode === "RAZORPAY") {
-        return freelancerView && contract.status !== "CANCELLED" ? `Waiting for ${client} to pay through FORGE.` : null;
+        return freelancerView ? `Waiting for ${client} to pay through FORGE.` : null;
       }
       return freelancerView
         ? `Waiting for ${client} to pay you directly and record the payment.`
@@ -90,12 +90,24 @@ function History({ milestone }: { milestone: MilestoneDTO }) {
 
 function PaymentDetails({ milestone, isDemo }: { milestone: MilestoneDTO; isDemo: boolean }) {
   const { payment } = milestone;
+  if (isDemo) return null;
   const parts: string[] = [];
   if (payment.recordedAt) parts.push(`Recorded ${formatDate(payment.recordedAt)}`);
   if (payment.reference) parts.push(`reference ${payment.reference}`);
   if (payment.confirmedAt) parts.push(`receipt confirmed ${formatDate(payment.confirmedAt)}`);
-  if (parts.length === 0 || isDemo) return null;
-  return <p className="type-caption text-muted-foreground">{parts.join(", ")}.</p>;
+  if (parts.length === 0 && payment.refunds.length === 0) return null;
+  return (
+    <div className="space-y-0.5">
+      {parts.length > 0 ? <p className="type-caption text-muted-foreground">{parts.join(", ")}.</p> : null}
+      {payment.refunds.map((refund, index) => (
+        <p key={`${refund.at}-${index}`} className="type-caption text-muted-foreground">
+          {refund.full
+            ? `The payment of ${formatMoney(refund.amount)} through FORGE was refunded on ${formatDate(refund.at)}.`
+            : `${formatMoney(refund.amount)} of the payment through FORGE was refunded on ${formatDate(refund.at)}.`}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 function MilestoneCard({

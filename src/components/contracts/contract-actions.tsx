@@ -221,8 +221,8 @@ export function CancelContractButton({ contractId, party, otherPartyName, paymen
     if (paymentMode === "RAZORPAY") {
       unpaidWarning =
         party === "CLIENT"
-          ? `Approved milestones worth ${amount} are not paid yet. Pay them before you cancel: payment through FORGE closes when the contract is cancelled.`
-          : `${otherPartyName} has not paid approved milestones worth ${amount} yet. Once the contract is cancelled they can no longer pay them through FORGE.`;
+          ? `Approved milestones worth ${amount} are not paid yet. Cancelling does not cancel them: you can still pay them through FORGE after the contract is cancelled. Nothing else on this contract can be paid.`
+          : `${otherPartyName} has not paid approved milestones worth ${amount} yet. Cancelling does not cancel them: ${otherPartyName} can still pay them through FORGE after the contract is cancelled. Nothing else on this contract can be paid.`;
     } else {
       unpaidWarning =
         party === "CLIENT"

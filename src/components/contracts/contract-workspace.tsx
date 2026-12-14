@@ -251,8 +251,9 @@ function StatusBanner({ workspace, readOnly }: { workspace: Workspace; readOnly:
             ) : null}
             {unpaid && contract.paymentMode === "RAZORPAY" ? (
               <p>
-                Approved milestones worth {formatMoney(totals.approvedUnpaid)} were not paid before the contract was cancelled. Payment
-                through FORGE is closed, so settle them directly with each other.
+                {isClient
+                  ? `Approved milestones worth ${formatMoney(totals.approvedUnpaid)} are not paid yet. You can still pay them through FORGE below; nothing else on this contract can be paid.`
+                  : `${other.fullName} can still pay approved milestones worth ${formatMoney(totals.approvedUnpaid)} through FORGE; nothing else on this contract can be paid.`}
               </p>
             ) : null}
           </AlertDescription>
