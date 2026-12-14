@@ -66,11 +66,11 @@ With these values:
 Optional lines for development:
 
 ```dotenv
-# Labelled showcase sign-ins for the demo data (at least 12 characters; see docs/DEMO-DATA.md)
-DEMO_SHOWCASE_PASSWORD=<a password you choose>
 # More log output
 LOG_LEVEL=debug
 ```
+
+The two sample (showcase) accounts of the demo data need no variable: the seed and the server derive their password from `BETTER_AUTH_SECRET` and never show it (see [DEMO-DATA.md](DEMO-DATA.md)). `DEMO_SHOWCASE_PASSWORD` only overrides it, for automated tests.
 
 Open the app at the same origin as `APP_URL` (`http://localhost:3000` above, not `http://127.0.0.1:3000`). Better Auth's base URL and trusted origin, and every link in an email, come from `APP_URL`. If you run the dev server on another port, change `APP_URL` to match.
 
@@ -98,7 +98,7 @@ Then run `pnpm razorpay:check` (it reports the configuration without any network
 | `APP_URL` | yes | none | The public base URL. Better Auth's base URL and trusted origin, cookies, email links, invoice links, canonical URLs, the sitemap and `robots.txt` all derive from it. | Must start with `https://`. |
 | `MONGODB_URI` | yes | none | MongoDB connection string; must start with `mongodb://` or `mongodb+srv://`. Development: `mongodb://127.0.0.1:27018/forge?replicaSet=rs0`. Every process except a real production server refuses a host that is not loopback (127.0.0.0/8, `localhost`, `::1`). | Secret (it contains credentials). A replica set, for example MongoDB Atlas. |
 | `MONGODB_DB_NAME` | no | the database named in the URI | Overrides the database name in `MONGODB_URI`. | Recommended, for example `forge`. |
-| `BETTER_AUTH_SECRET` | yes | none | At least 32 characters. Signs Better Auth sessions and tokens and the support-view cookie, and derives the key that encrypts withdrawal payout details. Changing it signs everyone out and makes existing encrypted payout details unreadable. | Secret. Generate once (`openssl rand -base64 48` or `openssl rand -hex 32`) and keep it. |
+| `BETTER_AUTH_SECRET` | yes | none | At least 32 characters. Signs Better Auth sessions and tokens and the support-view cookie, and derives the key that encrypts withdrawal payout details. Changing it signs everyone out, makes existing encrypted payout details unreadable and changes the derived password of the demo showcase accounts (repaired at their next sign-in, [DEMO-DATA.md](DEMO-DATA.md)). | Secret. Generate once (`openssl rand -base64 48` or `openssl rand -hex 32`) and keep it. |
 | `CRON_SECRET` | production only | none | At least 24 characters. Bearer token for `GET` or `POST /api/cron/maintenance`. Without it that route answers 503. | Secret. Required: the server refuses to start without it. |
 
 ### Email
@@ -149,7 +149,7 @@ Live keys are honoured only by a real production deployment. Development, tests 
 | Variable | Required | Default | Purpose | Production |
 | --- | --- | --- | --- | --- |
 | `DEMO_SEED` | no | `20261211` | Seed of the demo data generator (a whole number). | Not used: demo data is never seeded into the production database. |
-| `DEMO_SHOWCASE_PASSWORD` | no | none | At least 12 characters. When set at seed time, `pnpm demo:seed` creates the two labelled showcase accounts; the server needs it to sign visitors in to them. See [DEMO-DATA.md](DEMO-DATA.md). | Never set. |
+| `DEMO_SHOWCASE_PASSWORD` | no | none (derived) | Optional override, at least 12 characters. Unset, the seed and the server derive the showcase accounts' password from `BETTER_AUTH_SECRET` (HMAC-SHA256 over a fixed label per account), so nothing needs configuring and the password is never stored or shown. Set, it replaces the derived password (automated tests sign in through the ordinary form with it). If it or `BETTER_AUTH_SECRET` changes after a seed, the next sample sign-in repairs the accounts' login, and a Super Admin can repair them on `/admin/demo-data`. See [DEMO-DATA.md](DEMO-DATA.md). | Never set. |
 
 ### Operations
 

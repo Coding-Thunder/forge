@@ -1,6 +1,6 @@
 # Demo data
 
-FORGE can show a simulated marketplace: sample freelancers, clients, jobs and the activity between them, so the product looks lived-in from the first visit while staying honest about what is real. This document describes what the generator creates, how demo records are kept apart from real ones, the commands and the admin page, the production-data guards, the optional showcase accounts, and how to switch demo mode off or remove the data.
+FORGE can show a simulated marketplace: sample freelancers, clients, jobs and the activity between them, so the product looks lived-in from the first visit while staying honest about what is real. This document describes what the generator creates, how demo records are kept apart from real ones, the commands and the admin page, the production-data guards, the two showcase accounts visitors can sign in to, and how to switch demo mode off or remove the data.
 
 Code: `src/server/seed/**` (service and generator), `scripts/demo.ts` (command line), `src/app/admin/demo-data/**` and `src/components/demo/**` (admin page and showcase sign-in), `src/server/actions/demo.ts` (server actions). Rules: `docs/ARCHITECTURE.md` §17 (demo versus production data), §22 (interfaces) and §27 (production-data guards).
 
@@ -22,7 +22,7 @@ An initial seed creates these records by default (every number can be changed on
 
 The generator also creates what those records imply: job invitations, saved jobs, conversations, milestones and their off-platform payment records, and demo memberships for about 30% of demo accounts.
 
-Coherence rules the generator follows (and `pnpm demo:verify` checks):
+Coherence rules the generator follows:
 
 - Every reference resolves: proposals point at existing jobs and freelancers, contracts at accepted proposals, reviews at completed contracts, messages at conversations between the two people involved.
 - Statuses agree with each other: a filled job has its hires, a completed contract has every milestone approved, a declined offer returned its proposal to the shortlist, an active contract has the milestone states the contract service allows.
@@ -30,6 +30,22 @@ Coherence rules the generator follows (and `pnpm demo:verify` checks):
 - Every step happens after the one before it (proposal after job, contract after proposal, milestone approval after submission, review after completion), and nothing is dated after the anchor.
 - People and companies are fictional. Names are drawn from regional name lists and checked against a list of well-known people; avatars stay empty, so the interface shows initials and never a photo.
 - Demo memberships are prepaid monthly or annual periods with a `SUBSCRIPTION_PAYMENT` record (provider `MANUAL`, environment `NONE`, note "Demo record"). They never grant access (demo accounts get demo access from `user.isDemo`), never count as revenue, and never get an invoice.
+
+### Integrity checks
+
+`pnpm demo:verify` and **Run checks** on the admin page run these read-only checks (`src/server/seed/verify.ts`). A failed check lists up to five examples; `tests/integration/demo/verify.test.ts` breaks each rule on purpose and expects its check to fail.
+
+| Check | What it requires |
+| --- | --- |
+| Demo batches | Every demo record in every collection that can hold demo records carries the id of a complete (or running) batch, no real record carries one, and no batch stopped while seeding. Records the showcase accounts create later through the app (see below) have no batch id and are accepted when they were created after the showcase accounts' batch finished; a demo account without a batch is never accepted. |
+| References resolve | Every person and record a demo record names exists: users, jobs, proposals, invitations, contracts, milestones, reviews, conversations, memberships and payment records, the records notifications name, the people in status histories, approvals and read state, and the categories and skills of jobs, profiles and portfolio projects. |
+| Demo and real data stay separate | Demo records point only at demo records, and no real proposal, contract, job, invitation, review, conversation, message or saved job points at a demo account or job. |
+| Statuses are coherent | Contracts come from accepted proposals on the same job and people; filled jobs have a hire; completed contracts have approved milestones and none open; active contracts have the milestone states the contract service allows; declined offers returned their proposal; reviews only on completed contracts, one per side; statuses match their histories; conversations match their proposal or contract. |
+| Counters match the records | Proposal and hire counts on jobs, ratings, review counts and completed jobs on profiles, jobs posted and hires on client profiles, fixed-price totals against milestones, conversation previews, last-message times and unread counts, and each account's membership pointer. |
+| Timestamps are in order | Each step comes after the one before it (account, profile, portfolio, job, invitation, proposal, contract, milestones, approval, review, message, notification and its reading), and no event lies after the moment of the check. Planned dates (deadlines, due dates, period ends, invitation expiry) may lie in the future. |
+| Demo emails use the reserved domain | Every demo account uses `@demo.forge.invalid`, and no real account does. |
+| Only showcase accounts can sign in | No demo account other than the two showcase accounts has a password or other login, or lists a sign-in method. |
+| Memberships and payment records stay in their realm | Demo memberships and payment records involve only demo accounts, are never processed by Razorpay, never LIVE or TEST, never count as revenue, paid or complimentary memberships, and never have an invoice. |
 
 ### Determinism
 
@@ -70,14 +86,16 @@ A seed writes in batches of 1,000 documents (`insertMany` with `ordered: false`)
 
 ## Admin page
 
-`/admin/demo-data` (permission `admin.demo.manage`) shows the demo records by type, the recent batches, demo mode and the sample account settings (with a link to `/admin/settings`), and the tools:
+`/admin/demo-data` (permission `admin.demo.manage`) shows the demo records by type, the recent batches, demo mode and the sample account settings (whether sample sign-in is on, with a link to `/admin/settings`; where the sample password comes from, "Derived on the server" or "Set by DEMO_SHOWCASE_PASSWORD", never the password itself; and whether each account exists), and the tools:
 
 - **Seed demo data**: only while no complete seed exists. Runs in the background; the page shows its progress and refreshes itself until it finishes.
 - **Generate more**: jobs, freelancers and clients for an additional batch (up to 2,000, 1,000 and 500 from the page; larger batches with `pnpm demo:generate`).
 - **Run checks**: the integrity report.
 - **Reset demo data**: asks for confirmation; the admin types `RESET DEMO DATA`.
+- **Repair sample accounts** (Super Admin only, permission `admin.settings.manage`): sets the sample accounts' login to the password the server currently derives, for example after `BETTER_AUTH_SECRET` changed.
+- **Sign out all sample accounts** (Super Admin only, asks for confirmation): ends every session of both sample accounts at once, without changing the setting.
 
-Every operation is recorded in the audit log (`demo.seed_started`, `demo.seed`, `demo.generate_started`, `demo.generate`, `demo.verify`, `demo.reset`). The page is read-only during a support view.
+Every operation is recorded in the audit log (`demo.seed_started`, `demo.seed`, `demo.generate_started`, `demo.generate`, `demo.verify`, `demo.reset`, `demo.showcase_repaired`, `demo.showcase_signed_out`). The page is read-only during a support view.
 
 ## Production-data guards
 
@@ -96,15 +114,48 @@ Two labelled demo accounts can sign in, so a visitor can see FORGE from the insi
 - `showcase.freelancer@demo.forge.invalid` (Meera Iyer, freelancer)
 - `showcase.client@demo.forge.invalid` (Kabir Malhotra, client at a fictional logistics company)
 
-They are created by `pnpm demo:seed` only when `DEMO_SHOWCASE_PASSWORD` is set on the server at seed time (through Better Auth, so they have a real password login), and they get a lived-in history: an active contract with a submitted milestone, completed contracts with reviews from both sides, a pending offer, proposals in every state, open jobs with proposals to review, saved jobs, conversations and notifications.
+Every initial seed (`pnpm demo:seed` or **Seed demo data**) that creates at least one freelancer and one client creates both, through Better Auth, so they have a real password login. They are the only demo accounts with one (`users.isShowcase`).
 
-Visitors sign in from the panel on `/login` ("Explore with a sample account"). The panel and `signInAsShowcaseAction` work only while all of these hold:
+### What a visitor sees
+
+When the quantities leave room (the default seed does; so does a seed of 16 freelancers, 4 clients, 24 jobs, 80 proposals, 20 contracts and 10 reviews), the seed pins the showcase accounts' history so both dashboards hold every state. The pinned records count towards the requested totals.
+
+- Sample freelancer: a complete profile with three portfolio projects (everything except a photo: demo accounts never get one), proposals in every state (submitted, shortlisted, accepted, rejected, withdrawn), one offer waiting for an answer, three active projects (one milestone approved and paid outside FORGE with the next submitted for review, one with changes requested, one in progress), two completed projects reviewed by both sides, simulated earnings confirmed and in review, saved jobs, at least three conversations with two unread, and notifications.
+- Sample client: a company profile, two open jobs with proposals to review (three shortlisted), a closed job, two active projects with a milestone waiting for review (one of them with the sample freelancer), a completed project reviewed by both sides, at least three conversations with two unread, and notifications.
+
+`tests/integration/demo/showcase.test.ts` checks these states. A smaller seed still creates the accounts, with whatever history fits.
+
+### Password
+
+Nobody chooses, stores or sees the sample password. The server derives it from `BETTER_AUTH_SECRET` (HMAC-SHA256 keyed with the secret over a fixed label per account, encoded as base64url; `showcasePassword()` in `src/server/seed/showcase.ts`), so the seed and the server compute the same password from the same environment. Only Better Auth's hash is stored. The password is never written in plain text, logged, printed, returned by an action or sent to the browser: the sign-in button names the account and the server signs in through Better Auth.
+
+`DEMO_SHOWCASE_PASSWORD` (optional, at least 12 characters) overrides the derived password. Automated tests use it to sign in through the ordinary form; leave it unset otherwise.
+
+If the password the server computes no longer matches the stored hash (because `BETTER_AUTH_SECRET` changed, or `DEMO_SHOWCASE_PASSWORD` was set, changed or removed after the seed), sample sign-in repairs itself: when Better Auth answers that the password does not match, `signInAsShowcaseAction` sets that account's login to the current password and tries once more (audit `demo.showcase_repaired`, reason `sign_in`). A Super Admin can repair both accounts from the admin page (**Repair sample accounts**, reason `admin`).
+
+### Signing in
+
+Visitors sign in from the panel on `/login` ("Explore with a sample account"). The panel and `signInAsShowcaseAction` work only while both of these hold:
 
 - `features.showcaseLogins` is on in `/admin/settings` (off by default);
-- `DEMO_SHOWCASE_PASSWORD` is configured on the server;
 - the accounts exist.
 
-The password never reaches the browser: the button names the account and the server signs in through Better Auth. Sign-ins are rate limited per visitor and per account and recorded in the audit log. Better Auth's session hook also refuses any demo account that is not a showcase account, and showcase accounts while the setting is off. Turning the setting off stops new sign-ins; sessions already open end when they expire or at the next reset.
+Sign-ins are rate limited per visitor and per account and recorded in the audit log (`demo.showcase_sign_in`; refusals `demo.showcase_sign_in_failed`). Better Auth's session hook refuses any demo account that is not a showcase account, and showcase accounts while the setting is off.
+
+### Signing out
+
+Sample accounts are signed out at once, never left to session expiry or the 300-second session cookie cache:
+
+- Turning **Showcase sign-ins** off in `/admin/settings` deletes every session of both accounts in the same transaction as the settings change, and records `demo.showcase_signed_out` with the number of sessions ended (reason `showcase_logins_off`).
+- While the setting is off, the server treats a showcase account as signed out on every request, even if a session were left: pages send the visitor to `/login`, server actions refuse as unauthenticated and API routes answer 401.
+- **Sign out all sample accounts** on the admin page (Super Admin) ends every sample session without changing the setting (`demo.showcase_signed_out`, reason `admin`).
+- A reset deletes the accounts with their sessions and logins.
+
+`tests/e2e/smoke/showcase-sign-in.spec.ts` checks this end to end on desktop and mobile.
+
+### Activity after the seed
+
+What a visitor does in a sample account (a message, a proposal, a review) goes through the ordinary services, so it is stored as demo data (`isDemo: true`, because the account is a demo account) without a batch id. The integrity checks accept such records when they are newer than the batch that created the showcase accounts, and a reset deletes them with every other demo record.
 
 ## Disabling demo mode
 
@@ -114,7 +165,7 @@ Demo mode (`features.demoMode`, on by default) is a platform setting in `/admin/
 - the demo environment banner and the simulated-marketplace notes on pricing and membership pages are not shown;
 - the demo records stay in the database, labelled, until they are reset.
 
-Turn showcase sign-in off as well when demo mode is off, so nobody signs in to an account whose marketplace is hidden.
+Turn showcase sign-in off as well when demo mode is off, so nobody signs in to an account whose marketplace is hidden. Turning it off also signs the sample accounts out at once.
 
 ## Resetting
 
