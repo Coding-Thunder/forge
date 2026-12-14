@@ -34,7 +34,7 @@ export interface CheckoutOrderDTO {
   prefill: { name: string; email: string };
   /** Checkout script URL (Razorpay's, or the test simulator's). */
   checkoutUrl: string;
-  /** Razorpay test keys: shown with a TEST MODE badge. */
+  /** Razorpay test keys (for logs and tests; never shown to members). */
   testMode: boolean;
 }
 
@@ -121,6 +121,8 @@ export interface CheckoutStatusDTO {
   createdAt: string;
   invoiceId: string | null;
   testMode: boolean;
+  /** FAILED because the member started a newer checkout (no payment was made here). */
+  superseded: boolean;
 }
 
 /** What closing Checkout left behind: a payment still being confirmed, a finished one, or nothing. */

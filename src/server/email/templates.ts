@@ -213,11 +213,11 @@ function receipt(input: {
   amountMinor: number;
   paidAt: Date | string;
   invoiceUrl: string;
-  testMode: boolean;
 }): RenderedEmail {
   const url = safeUrl(input.invoiceUrl) ?? absoluteUrl("/");
   const amount = formatMoney(input.amountMinor);
-  const subject = `${input.testMode ? "[Test mode] " : ""}Receipt ${input.invoiceNumber}`;
+  // No test-mode wording for members (§21): the payment environment is an admin-only label.
+  const subject = `Receipt ${input.invoiceNumber}`;
   const intro = `${greeting(input.name)}\n\nThank you for your payment. Your invoice is available in your account.`;
   const rows: Array<[string, string]> = [
     ["Invoice", input.invoiceNumber],
@@ -225,16 +225,13 @@ function receipt(input: {
     ["Amount paid", amount],
     ["Date", formatDate(input.paidAt)],
   ];
-  const testNote = input.testMode
-    ? note("This payment was made in Razorpay test mode. No real money was charged.")
-    : "";
   const html = layout({
     preheader: `Receipt ${input.invoiceNumber} for ${amount}.`,
     heading: "Payment receipt",
-    bodyHtml: `${paragraphs(intro)}${testNote}${keyValueTable(rows)}${button("View invoice", url)}${paragraphs(supportLine())}`,
+    bodyHtml: `${paragraphs(intro)}${keyValueTable(rows)}${button("View invoice", url)}${paragraphs(supportLine())}`,
     footerNote: ACCOUNT_FOOTER,
   });
-  const text = `${intro}${input.testMode ? "\n\nThis payment was made in Razorpay test mode. No real money was charged." : ""}\n\n${rows
+  const text = `${intro}\n\n${rows
     .map(([label, value]) => `${label}: ${value}`)
     .join("\n")}\n\nView invoice:\n${url}\n\n${supportLine()}${textFooter(ACCOUNT_FOOTER)}`;
   return { subject, html, text };

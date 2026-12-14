@@ -313,6 +313,20 @@ export const TRANSACTION_STATUS_LABELS: Record<TransactionStatus, string> = {
   RECORDED: "Recorded (not processed by FORGE)",
 };
 
+/**
+ * Why a captured membership payment was flagged for an admin to review
+ * (docs/ARCHITECTURE.md §21). The payment is always recorded and the period it
+ * paid for is always granted; the flag only asks a person to look at it.
+ */
+export const PAYMENT_REVIEW_REASONS = ["SUPERSEDED_CHECKOUT", "EXPIRED_CHECKOUT", "INTRO_LIMIT_REACHED", "OUTSIDE_RENEWAL_WINDOW"] as const;
+export type PaymentReviewReason = (typeof PAYMENT_REVIEW_REASONS)[number];
+export const PAYMENT_REVIEW_REASON_LABELS: Record<PaymentReviewReason, string> = {
+  SUPERSEDED_CHECKOUT: "Paid after a newer checkout replaced it",
+  EXPIRED_CHECKOUT: "Paid after the checkout expired",
+  INTRO_LIMIT_REACHED: "Introductory price paid after the introductory payments were used",
+  OUTSIDE_RENEWAL_WINDOW: "Paid while the membership was already paid beyond the renewal window",
+};
+
 export const PAYMENT_PROVIDERS = ["RAZORPAY", "OFF_PLATFORM", "MANUAL"] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 

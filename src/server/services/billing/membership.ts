@@ -1,6 +1,6 @@
 import "server-only";
 import { Types, type ClientSession } from "mongoose";
-import { razorpayConfig } from "@/lib/env";
+import { razorpayConfig, type RazorpayConfig } from "@/lib/env";
 import type { SubscriptionPlan } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
 import { isDuplicateKeyError } from "@/server/actions/_lib/errors";
@@ -14,11 +14,12 @@ import {
 } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
 import { isObjectIdString, toId, toIso } from "@/server/db/dto";
+import type { LeanDocument } from "@/server/db/pagination";
 import { withTransaction } from "@/server/db/transaction";
 import { ConflictError, DemoRestrictedError, EmailNotVerifiedError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { SubscriptionModel } from "@/server/models/subscription";
-import { TransactionModel } from "@/server/models/transaction";
+import { TransactionModel, type TransactionAttrs } from "@/server/models/transaction";
 import { UserModel } from "@/server/models/user";
 import { notify } from "@/server/notifications";
 import { razorpayApi, RazorpayApiError } from "@/server/payments/razorpay";
@@ -27,6 +28,7 @@ import {
   reportOwnCheckoutFailure,
   verifyCheckoutPayment,
 } from "@/server/services/payments/fulfilment";
+import { recheckOwnCheckout, type ReconcileOutcome } from "@/server/services/payments/reconciliation";
 import { getPlatformSettings } from "@/server/services/settings";
 import { invoicesByTransaction } from "./invoices";
 import { addCalendarMonthsIst, renewalOpensAt } from "./period";
@@ -72,6 +74,75 @@ const ORDER_DESCRIPTION: Record<SubscriptionPlan, string> = {
   MONTHLY: "FORGE membership, 1 month",
   ANNUAL: "FORGE membership, 12 months",
 };
+
+/** An open checkout this recent, for the same plan and amount, is handed out again instead of being replaced. */
+export const CHECKOUT_REUSE_WINDOW_MS = 30 * 60 * 1000;
+/** The failure reason of a checkout replaced by a newer one (`supersededBy` points at it). */
+export const SUPERSEDED_CHECKOUT_REASON = "Replaced by a newer checkout.";
+const OPEN_CHECKOUT_STATUSES = ["CREATED", "PENDING"] as const;
+/** Two checkouts started at the same moment: the loser looks again (reuse or replace) this many times. */
+const ORDER_ATTEMPTS = 3;
+
+type LeanCheckout = LeanDocument<TransactionAttrs>;
+
+/** What a new checkout would charge for; an open checkout is reusable only when all of it matches. */
+interface CheckoutTerms {
+  plan: SubscriptionPlan;
+  amount: number;
+  introApplied: boolean;
+  environment: "TEST" | "LIVE";
+}
+
+/** The member's open (CREATED or PENDING) checkout; the database allows at most one. */
+function openCheckoutFilter(userId: string) {
+  return { user: new Types.ObjectId(userId), kind: "SUBSCRIPTION_PAYMENT" as const, status: { $in: [...OPEN_CHECKOUT_STATUSES] }, isDemo: false };
+}
+
+/**
+ * An open checkout can be handed out again when no payment attempt is in
+ * flight on it (CREATED), it is for the same plan, price and Razorpay mode,
+ * and it was started less than 30 minutes ago.
+ */
+function isReusableCheckout(open: LeanCheckout, terms: CheckoutTerms, now: Date): boolean {
+  return (
+    open.status === "CREATED" &&
+    Boolean(open.razorpayOrderId) &&
+    open.environment === terms.environment &&
+    open.amount === terms.amount &&
+    open.membership?.plan === terms.plan &&
+    Boolean(open.membership?.introApplied) === terms.introApplied &&
+    now.getTime() - open.createdAt.getTime() < CHECKOUT_REUSE_WINDOW_MS
+  );
+}
+
+/**
+ * Prepares a database written before `one_open_membership_checkout` existed
+ * (`pnpm db:init`, §21), where a member may hold several open checkouts: the
+ * newest stays open and the older ones are marked FAILED as replaced by it,
+ * exactly as starting a new checkout does. A payment that still arrives for
+ * one of them is fulfilled and flagged for review. Returns how many closed.
+ */
+export async function closeExtraOpenCheckouts(): Promise<number> {
+  await connectDB();
+  const groups = await TransactionModel.aggregate<{ _id: Types.ObjectId; open: Types.ObjectId[] }>([
+    { $match: { kind: "SUBSCRIPTION_PAYMENT", status: { $in: [...OPEN_CHECKOUT_STATUSES] }, isDemo: false } },
+    { $sort: { createdAt: -1, _id: -1 } },
+    { $group: { _id: "$user", open: { $push: "$_id" } } },
+    { $match: { "open.1": { $exists: true } } },
+  ]);
+  let closed = 0;
+  for (const group of groups) {
+    const [newest, ...older] = group.open;
+    if (!newest || older.length === 0) continue;
+    const result = await TransactionModel.updateMany(
+      { _id: { $in: older }, status: { $in: [...OPEN_CHECKOUT_STATUSES] } },
+      { $set: { status: "FAILED", failureReason: SUPERSEDED_CHECKOUT_REASON, supersededBy: newest } },
+    );
+    closed += result.modifiedCount;
+  }
+  if (closed > 0) logger.info("membership.extra_open_checkouts_closed", { count: closed, members: groups.length });
+  return closed;
+}
 
 function renewalWindow(membership: Membership, now: Date): RenewalWindowDTO {
   if (membership.status !== "ACTIVE" || !membership.periodEnd) return { allowed: true, opensAt: null };
@@ -180,11 +251,43 @@ async function ensureMembershipRecord(
   return record._id;
 }
 
+/** The browser's view of a checkout (a new one, or an open one handed out again). */
+function checkoutOrderDto(
+  tx: { _id: Types.ObjectId; razorpayOrderId?: string | null; amount: number; currency: CheckoutOrderDTO["currency"] },
+  plan: SubscriptionPlan,
+  actor: Actor,
+  config: RazorpayConfig,
+  sellerName: string,
+): CheckoutOrderDTO {
+  return {
+    transactionId: tx._id.toHexString(),
+    orderId: tx.razorpayOrderId ?? "",
+    keyId: config.keyId,
+    amount: tx.amount,
+    currency: tx.currency,
+    name: sellerName || "FORGE",
+    description: ORDER_DESCRIPTION[plan],
+    prefill: { name: actor.fullName, email: actor.email },
+    checkoutUrl: config.checkoutUrl,
+    testMode: config.mode === "test",
+  };
+}
+
 /**
  * Starts a membership checkout: membership-exempt (§18), CLIENT or FREELANCER
  * only, verified email, real accounts only, and only when no period is
- * running or the running one ends within 31 days. The amount comes from the
- * settings; the Razorpay order's receipt is the new transaction id.
+ * running or the running one ends within 31 days. The amount, the
+ * introductory price and the renewal window are decided here, on the server;
+ * the Razorpay order's receipt is the new transaction id.
+ *
+ * A member has at most ONE open checkout (a unique partial index on
+ * transactions). Starting a checkout while one is open hands the open one out
+ * again when it is for the same plan and amount, has no payment attempt in
+ * flight and is less than 30 minutes old; otherwise the open one is marked
+ * FAILED ("Replaced by a newer checkout.", `supersededBy`) in the same
+ * database transaction that records the new one. A payment that still arrives
+ * for a replaced checkout is recorded and granted, and flagged for review
+ * (see `fulfilOrder`).
  */
 export async function createMembershipOrder(actor: Actor, input: { plan: SubscriptionPlan }): Promise<CheckoutOrderDTO> {
   assertCanBuyMembership(actor);
@@ -208,8 +311,16 @@ export async function createMembershipOrder(actor: Actor, input: { plan: Subscri
   const introUsed = await countIntroPaymentsUsed(actor.id, environment);
   const quote = quotePlan(input.plan, settings.pricing, introUsed);
   const charge = chargeFor(quote.price, settings.billing);
-  const transactionId = new Types.ObjectId();
+  const terms: CheckoutTerms = { plan: input.plan, amount: charge.total, introApplied: quote.introApplies, environment };
+  const sellerName = settings.billing.sellerName;
 
+  const open = await TransactionModel.findOne(openCheckoutFilter(actor.id)).lean();
+  if (open && isReusableCheckout(open, terms, now)) {
+    logger.info("membership.order_reused", { transactionId: open._id.toHexString(), plan: input.plan });
+    return checkoutOrderDto(open, input.plan, actor, config, sellerName);
+  }
+
+  const transactionId = new Types.ObjectId();
   const order = await razorpayApi.createOrder(
     {
       amount: charge.total,
@@ -230,13 +341,26 @@ export async function createMembershipOrder(actor: Actor, input: { plan: Subscri
     throw new RazorpayApiError("invalid_response");
   }
 
+  // Records the new checkout and replaces the open one, unless a checkout that
+  // can be reused appeared meanwhile (a second click, another tab): then that
+  // one is returned and the Razorpay order just created is never used.
   const record = () =>
-    withTransaction(async (session) => {
+    withTransaction(async (session): Promise<LeanCheckout | null> => {
+      const current = await TransactionModel.find(openCheckoutFilter(actor.id)).session(session).lean();
+      const reusable = current.find((candidate) => isReusableCheckout(candidate, terms, new Date()));
+      if (reusable) return reusable;
       const subscriptionId = await ensureMembershipRecord(
         actor.id,
         { plan: input.plan, environment, priceApplied: charge.total, introApplied: quote.introApplies },
         session,
       );
+      if (current.length > 0) {
+        await TransactionModel.updateMany(
+          { _id: { $in: current.map((candidate) => candidate._id) }, status: { $in: [...OPEN_CHECKOUT_STATUSES] } },
+          { $set: { status: "FAILED", failureReason: SUPERSEDED_CHECKOUT_REASON, supersededBy: transactionId } },
+          { session: session ?? undefined },
+        );
+      }
       await TransactionModel.create(
         [
           {
@@ -257,28 +381,37 @@ export async function createMembershipOrder(actor: Actor, input: { plan: Subscri
         ],
         { session },
       );
+      if (current.length > 0) {
+        logger.info("membership.checkout_superseded", {
+          transactionIds: current.map((candidate) => candidate._id.toHexString()),
+          supersededBy: transactionId.toHexString(),
+        });
+      }
+      return null;
     });
-  try {
-    await record();
-  } catch (error) {
-    // Two first checkouts raced to create the membership record: the second attempt reuses it.
-    if (!isDuplicateKeyError(error)) throw error;
-    await record();
+
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const reused = await record();
+      if (reused) {
+        logger.info("membership.order_reused", { transactionId: reused._id.toHexString(), plan: input.plan });
+        return checkoutOrderDto(reused, input.plan, actor, config, sellerName);
+      }
+      break;
+    } catch (error) {
+      // Another checkout (or the first membership record) was written at the
+      // same moment: look again, then reuse or replace it.
+      if (!isDuplicateKeyError(error) || attempt >= ORDER_ATTEMPTS) throw error;
+    }
   }
   logger.info("membership.order_created", { transactionId: transactionId.toHexString(), plan: input.plan, environment });
-
-  return {
-    transactionId: transactionId.toHexString(),
-    orderId: order.id,
-    keyId: config.keyId,
-    amount: charge.total,
-    currency: settings.pricing.currency,
-    name: settings.billing.sellerName || "FORGE",
-    description: ORDER_DESCRIPTION[input.plan],
-    prefill: { name: actor.fullName, email: actor.email },
-    checkoutUrl: config.checkoutUrl,
-    testMode: config.mode === "test",
-  };
+  return checkoutOrderDto(
+    { _id: transactionId, razorpayOrderId: order.id, amount: charge.total, currency: settings.pricing.currency },
+    input.plan,
+    actor,
+    config,
+    sellerName,
+  );
 }
 
 /** Checkout's success callback → signature check → `fulfilOrder`. ACTIVE once captured, PENDING while Razorpay confirms. */
@@ -303,6 +436,17 @@ export async function inspectMembershipCheckout(actor: Actor, input: { orderId: 
   return inspectOwnCheckout(actor, input.orderId, "SUBSCRIPTION_PAYMENT");
 }
 
+/**
+ * "Check again" on the payment status page: asks Razorpay about the actor's
+ * own checkout now and settles it like the webhook would (§21). The action
+ * rate-limits it.
+ */
+export async function recheckMembershipPayment(actor: Actor, input: { transactionId: string }): Promise<{ outcome: ReconcileOutcome }> {
+  assertCanBuyMembership(actor);
+  const result = await recheckOwnCheckout(actor, input.transactionId, "SUBSCRIPTION_PAYMENT");
+  return { outcome: result.outcome };
+}
+
 /** A membership checkout's state for its owner (NotFound for anyone else). */
 export async function getCheckoutStatus(viewer: Viewer, transactionId: string): Promise<CheckoutStatusDTO> {
   if (!isObjectIdString(transactionId)) throw new NotFoundError("We could not find this checkout.");
@@ -323,6 +467,7 @@ export async function getCheckoutStatus(viewer: Viewer, transactionId: string): 
     createdAt: toIso(tx.createdAt),
     invoiceId: invoices.get(toId(tx._id))?.id ?? null,
     testMode: tx.environment === "TEST",
+    superseded: status === "FAILED" && Boolean(tx.supersededBy),
   };
 }
 

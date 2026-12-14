@@ -1,9 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { payoutDetailsAccessSchema, processWithdrawalSchema, refundTransactionSchema } from "@/lib/validation/payments";
+import {
+  markPaymentReviewedSchema,
+  payoutDetailsAccessSchema,
+  processWithdrawalSchema,
+  refundTransactionSchema,
+} from "@/lib/validation/payments";
 import { createAction } from "@/server/actions/_lib/action";
 import { refundTransaction } from "@/server/services/payments/refunds";
+import { markPaymentReviewed } from "@/server/services/payments/review";
 import { getWithdrawalPayoutDetails, processWithdrawal } from "@/server/services/billing/withdrawals";
 import type { PayoutDetailsDTO } from "@/server/services/billing/types";
 
@@ -23,6 +29,20 @@ export const refundPaymentAction = createAction({
     revalidatePath("/admin/payments");
     revalidatePath("/admin/subscriptions");
     return { refunded: true };
+  },
+});
+
+export const markPaymentReviewedAction = createAction({
+  name: "admin.mark_payment_reviewed",
+  schema: markPaymentReviewedSchema,
+  permission: "admin.payments.manage",
+  rateLimit: { limit: 60, windowSec: 600 },
+  successMessage: "Marked as reviewed.",
+  handler: async (input, { actor }): Promise<{ reviewed: true }> => {
+    await markPaymentReviewed(actor, input.transactionId);
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin");
+    return { reviewed: true };
   },
 });
 

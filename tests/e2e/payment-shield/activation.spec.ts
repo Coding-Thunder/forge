@@ -39,7 +39,8 @@ async function expectSingleActivation(db: E2EDatabase, userId: string, email: st
 
   const receipts = await db.emailsTo(email, /Receipt /);
   expect(receipts, "one receipt email").toHaveLength(1);
-  expect(receipts[0]?.subject).toBe(`[Test mode] Receipt ${String(invoices[0]?.number)}`);
+  // No test-mode wording for members (§21): the payment environment is an admin-only label.
+  expect(receipts[0]?.subject).toBe(`Receipt ${String(invoices[0]?.number)}`);
 
   const activated = (await db.notificationsFor(userId)).filter((item) => item.type === "SUBSCRIPTION_ACTIVATED");
   expect(activated, "one activation notification").toHaveLength(1);
@@ -88,7 +89,7 @@ test.describe("Payment Shield: activation", { tag: "@payment-shield" }, () => {
         await expect(mainHeading(page)).toHaveText(number);
         await expect(page.getByRole("article", { name: number })).toContainText(account.email);
         await expect(page.getByRole("table", { name: "Invoice items" })).toContainText(/FORGE monthly membership, .+ to .+/);
-        await expect(page.getByText("Razorpay test mode: no real money was charged for this invoice.")).toBeVisible();
+        await expect(page.getByText(/test mode/i)).toHaveCount(0);
       });
     });
   }

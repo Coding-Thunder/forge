@@ -3,11 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { POST } from "@/app/api/webhooks/razorpay/route";
 import { resetEnvCache } from "@/lib/env";
 import { getMembership } from "@/server/billing/entitlements";
+import { InvoiceModel } from "@/server/models/invoice";
 import { TransactionModel } from "@/server/models/transaction";
 import { WebhookEventModel } from "@/server/models/webhook-event";
 import { hmacSha256Hex } from "@/server/payments/razorpay";
+import { listWebhookEvents } from "@/server/services/admin/payments";
 import { createMembershipOrder } from "@/server/services/billing/membership";
-import { createActor, createTransaction } from "../../factories";
+import { actorFromUser, createActor, createAdminUser, createTransaction } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { startBillingSimulator, TEST_WEBHOOK_SECRET, type BillingSimulator } from "../billing/razorpay-harness";
 
@@ -114,6 +116,40 @@ describe("POST /api/webhooks/razorpay", () => {
     const replay = await POST(webhookRequest(captured.rawBody, { "x-razorpay-signature": captured.signature, "x-razorpay-event-id": captured.id }));
     expect(await replay.json()).toEqual({ received: true, duplicate: true });
     expect((await getMembership({ id: actor.id, role: "CLIENT", isDemo: false })).status).toBe("ACTIVE");
+  });
+
+  it("counts repeat deliveries of a known event without handling them again", async () => {
+    const { actor, user } = await createActor({ role: "FREELANCER", membership: "none" });
+    const order = await createMembershipOrder(actor, { plan: "MONTHLY" });
+    await simulator.pay(order.orderId);
+    const captured = simulator.events(order.orderId).find((event) => event.event === "payment.captured");
+    if (!captured) throw new Error("no payment.captured event");
+
+    expect(await simulator.deliver(captured)).toEqual({ status: 200, body: { received: true, status: "PROCESSED" } });
+    const first = await WebhookEventModel.findOne({ eventId: captured.id }).lean();
+    expect(first).toMatchObject({ status: "PROCESSED", duplicateCount: 0, lastDuplicateAt: null });
+    const fulfilSpy = vi.spyOn(TransactionModel, "findOneAndUpdate");
+
+    for (let i = 0; i < 3; i += 1) {
+      expect(await simulator.deliver(captured)).toEqual({ status: 200, body: { received: true, duplicate: true } });
+    }
+
+    const repeated = await WebhookEventModel.findOne({ eventId: captured.id }).lean();
+    expect(repeated).toMatchObject({ status: "PROCESSED", duplicateCount: 3 });
+    expect(repeated?.lastDuplicateAt).toBeInstanceOf(Date);
+    expect(repeated?.processedAt).toEqual(first?.processedAt);
+    expect(await WebhookEventModel.countDocuments({ eventId: captured.id })).toBe(1);
+    // Not handled again: no claim of the payment, no second period or invoice.
+    expect(fulfilSpy).not.toHaveBeenCalled();
+    expect(await InvoiceModel.countDocuments({ user: user._id })).toBe(1);
+
+    // /admin/payments shows the count on the event's row.
+    const admin = actorFromUser(await createAdminUser());
+    const events = await listWebhookEvents(admin, undefined, { page: 1, pageSize: 20 });
+    expect(events.items.find((item) => item.eventId === captured.id)).toMatchObject({
+      duplicateCount: 3,
+      lastDuplicateAt: repeated?.lastDuplicateAt?.toISOString(),
+    });
   });
 
   it("marks a checkout FAILED from payment.failed and grants nothing", async () => {

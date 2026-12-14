@@ -18,6 +18,9 @@ export const refundTransactionSchema = z.object({
 });
 export type RefundTransactionInput = z.infer<typeof refundTransactionSchema>;
 
+/** Marks a payment flagged for review as reviewed (admin, §21). */
+export const markPaymentReviewedSchema = z.object({ transactionId: objectIdSchema });
+
 /** UPI virtual payment address: handle@provider. */
 export const UPI_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,255}@[a-z][a-z0-9.-]{1,63}$/;
 /** Indian Financial System Code: 4 letters, a zero, 6 letters or digits. */

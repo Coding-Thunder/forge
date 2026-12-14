@@ -9,6 +9,7 @@ import {
   WITHDRAWAL_STATUSES,
   type PaymentEnvironment,
   type PaymentProvider,
+  type PaymentReviewReason,
   type SubscriptionPlan,
   type TransactionKind,
   type TransactionStatus,
@@ -16,7 +17,7 @@ import {
   type WithdrawalMethod,
   type WithdrawalStatus,
 } from "@/lib/domain/enums";
-import { absoluteUrl, env, razorpayState, type RazorpayState } from "@/lib/env";
+import { absoluteUrl, env } from "@/lib/env";
 import type { PageParams, Paginated } from "@/lib/pagination";
 import type { DataRealmFilter } from "@/lib/validation/admin";
 import { searchParamEnum, searchParamObjectId, type SearchParamsRecord } from "@/lib/validation/common";
@@ -28,6 +29,7 @@ import { InvoiceModel } from "@/server/models/invoice";
 import { TransactionModel, type TransactionAttrs } from "@/server/models/transaction";
 import { WebhookEventModel, type WebhookEventAttrs } from "@/server/models/webhook-event";
 import { WithdrawalModel, type WithdrawalAttrs } from "@/server/models/withdrawal";
+import { RAZORPAY_WEBHOOK_PATH, razorpayConfigurationFor, type RazorpayConfigurationSummary } from "@/server/payments/configuration";
 import {
   assertAdminPermission,
   loadUserRefs,
@@ -45,67 +47,30 @@ import {
  * `src/server/actions/admin/payments.ts`); this module only reads.
  */
 
+/**
+ * Captured payments flagged for an admin's review and not yet marked reviewed
+ * (§21; uses the partial review index).
+ */
+const NEEDS_REVIEW_FILTER: QueryFilter<TransactionAttrs> = {
+  isDemo: false,
+  "review.flaggedAt": { $type: "date" },
+  "review.resolvedAt": null,
+};
+
 // Payment configuration (§21) ------------------------------------------------------------------
 
-/** Razorpay webhook events FORGE processes; enable exactly these in the Razorpay dashboard. */
-export const RAZORPAY_WEBHOOK_EVENTS = [
-  "payment.authorized",
-  "payment.captured",
-  "payment.failed",
-  "order.paid",
-  "refund.processed",
-] as const;
-
-export interface PaymentConfigurationDTO {
-  state: RazorpayState;
-  title: string;
-  explanation: string;
-  nextStep: string | null;
-  /** Mode of the configured key id (never the key itself). */
-  keyMode: "test" | "live" | null;
-  webhookSecretSet: boolean;
-  webhookUrl: string;
-  webhookEvents: readonly string[];
+export interface PaymentConfigurationDTO extends RazorpayConfigurationSummary {
   lastWebhook: { event: string; status: WebhookEventStatus | null; receivedAt: string; error: string | null } | null;
   /** Captured (or later refunded) Razorpay payments on real records, by environment. */
   capturedPayments: { LIVE: number; TEST: number };
+  /** Captured payments flagged for an admin's review (late or no-longer-eligible membership payments, §21). */
+  paymentsToReview: number;
 }
-
-const STATE_COPY: Record<RazorpayState, { title: string; explanation: string; nextStep: string | null }> = {
-  "not-configured": {
-    title: "Payments are not configured",
-    explanation: "No Razorpay keys are set for this deployment, so nobody can pay for a membership or a milestone.",
-    nextStep:
-      "Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET as secrets on the hosting platform, then redeploy.",
-  },
-  "live-keys-ignored": {
-    title: "Live keys are ignored here",
-    explanation:
-      "This process holds live Razorpay keys but is not a production deployment, so it does not use them and no real payment can start.",
-    nextStep: "Only a production deployment uses live keys. Use test keys for development and testing.",
-  },
-  "checkout-closed": {
-    title: "Checkout is not open yet",
-    explanation:
-      "Live keys are configured, so existing payments are verified and webhooks are processed, but new checkouts stay closed.",
-    nextStep:
-      "After Razorpay approves the merchant account and the webhook below is set up, set RAZORPAY_LIVE_CHECKOUT_ENABLED=true and redeploy.",
-  },
-  ready: {
-    title: "Checkout is open",
-    explanation: "Members can pay for memberships through Razorpay, and payments are verified on the server.",
-    nextStep: null,
-  },
-};
 
 export async function getPaymentConfiguration(viewer: AdminViewer): Promise<PaymentConfigurationDTO> {
   assertAdminPermission(viewer, "admin.payments.read");
   await connectDB();
-  const settings = env();
-  const keyId = settings.RAZORPAY_KEY_ID ?? "";
-  const keyMode = keyId.startsWith("rzp_live_") ? "live" : keyId.startsWith("rzp_test_") ? "test" : null;
-  const state = razorpayState();
-  const [lastWebhook, captured] = await Promise.all([
+  const [lastWebhook, captured, paymentsToReview] = await Promise.all([
     WebhookEventModel.findOne({ provider: "RAZORPAY" }).sort({ receivedAt: -1 }).lean(),
     TransactionModel.aggregate<{ _id: PaymentEnvironment; count: number }>([
       {
@@ -119,16 +84,12 @@ export async function getPaymentConfiguration(viewer: AdminViewer): Promise<Paym
       },
       { $group: { _id: "$environment", count: { $sum: 1 } } },
     ]),
+    TransactionModel.countDocuments(NEEDS_REVIEW_FILTER),
   ]);
   const capturedPayments = { LIVE: 0, TEST: 0 };
   for (const row of captured) if (row._id === "LIVE" || row._id === "TEST") capturedPayments[row._id] = row.count;
   return {
-    state,
-    ...STATE_COPY[state],
-    keyMode,
-    webhookSecretSet: Boolean(settings.RAZORPAY_WEBHOOK_SECRET),
-    webhookUrl: absoluteUrl("/api/webhooks/razorpay"),
-    webhookEvents: RAZORPAY_WEBHOOK_EVENTS,
+    ...razorpayConfigurationFor(env(), absoluteUrl(RAZORPAY_WEBHOOK_PATH)),
     lastWebhook: lastWebhook
       ? {
           event: lastWebhook.event,
@@ -138,6 +99,7 @@ export async function getPaymentConfiguration(viewer: AdminViewer): Promise<Paym
         }
       : null,
     capturedPayments,
+    paymentsToReview,
   };
 }
 
@@ -151,11 +113,14 @@ export interface AdminTransactionFilters {
   provider?: PaymentProvider;
   environment?: PaymentEnvironment;
   userId?: string;
+  /** "open": only payments waiting for an admin's review. */
+  review?: "open";
   realm: DataRealmFilter;
 }
 
 export function parseAdminTransactionFilters(query: SearchParamsRecord): AdminTransactionFilters {
   return {
+    review: searchParamEnum(query.review, ["open"] as const),
     kind: searchParamEnum(query.kind, TRANSACTION_KINDS),
     status: searchParamEnum(query.status, TRANSACTION_STATUSES),
     provider: searchParamEnum(query.provider, PAYMENT_PROVIDERS),
@@ -181,6 +146,15 @@ export interface AdminTransactionListItemDTO {
   isDemo: boolean;
   /** A captured Razorpay payment of a refundable kind on a real record. */
   refundable: boolean;
+  /** Flagged for an admin's review and not yet marked reviewed (§21). */
+  needsReview: boolean;
+}
+
+export interface AdminPaymentReviewDTO {
+  reasons: PaymentReviewReason[];
+  flaggedAt: string;
+  resolvedAt: string | null;
+  resolvedBy: AdminUserRefDTO | null;
 }
 
 export interface AdminTransactionDetailDTO extends AdminTransactionListItemDTO {
@@ -199,6 +173,11 @@ export interface AdminTransactionDetailDTO extends AdminTransactionListItemDTO {
   refundOf: string | null;
   razorpayRefundId: string | null;
   refunds: Array<{ id: string; amount: number; razorpayRefundId: string | null; createdAt: string }>;
+  /** The membership period a captured membership payment bought (absent on older records). */
+  membershipPeriod: { start: string; end: string } | null;
+  /** The newer checkout that replaced this one (§21). */
+  supersededBy: string | null;
+  review: AdminPaymentReviewDTO | null;
 }
 
 const REFUNDABLE_KINDS: readonly TransactionKind[] = ["SUBSCRIPTION_PAYMENT", "MILESTONE_PAYMENT"];
@@ -227,6 +206,7 @@ function toListItem(tx: LeanTransaction, users: Map<string, AdminUserRefDTO>): A
     capturedAt: toIsoOrNull(tx.capturedAt),
     isDemo: Boolean(tx.isDemo),
     refundable: isRefundable(tx),
+    needsReview: Boolean(tx.review?.flaggedAt && !tx.review.resolvedAt && !tx.isDemo),
   };
 }
 
@@ -242,6 +222,7 @@ export async function listAdminTransactions(
   if (filters.status) query.status = filters.status;
   if (filters.provider) query.provider = filters.provider;
   if (filters.environment) query.environment = filters.environment;
+  if (filters.review === "open") Object.assign(query, NEEDS_REVIEW_FILTER);
   if (filters.userId) {
     const user = toObjectId(filters.userId);
     query.$or = [{ user }, { counterparty: user }];
@@ -258,7 +239,7 @@ export async function getAdminTransaction(viewer: AdminViewer, transactionId: st
   const tx = await TransactionModel.findById(toObjectId(transactionId)).lean<LeanTransaction>();
   if (!tx) throw new NotFoundError("Transaction not found.");
   const [users, refunds, invoice] = await Promise.all([
-    loadUserRefs([tx.user, tx.counterparty]),
+    loadUserRefs([tx.user, tx.counterparty, tx.review?.resolvedBy]),
     TransactionModel.find({ refundOf: tx._id, kind: "REFUND" }).sort({ createdAt: 1 }).lean<LeanTransaction[]>(),
     InvoiceModel.findOne({ transaction: tx._id }).select({ number: 1, status: 1 }).lean(),
   ]);
@@ -286,6 +267,19 @@ export async function getAdminTransaction(viewer: AdminViewer, transactionId: st
       razorpayRefundId: refund.razorpayRefundId ?? null,
       createdAt: toIso(refund.createdAt),
     })),
+    membershipPeriod:
+      tx.membership?.periodStart && tx.membership.periodEnd
+        ? { start: toIso(tx.membership.periodStart), end: toIso(tx.membership.periodEnd) }
+        : null,
+    supersededBy: idOrNull(tx.supersededBy),
+    review: tx.review?.flaggedAt
+      ? {
+          reasons: tx.review.reasons,
+          flaggedAt: toIso(tx.review.flaggedAt),
+          resolvedAt: toIsoOrNull(tx.review.resolvedAt),
+          resolvedBy: userRefOrMissing(users, tx.review.resolvedBy),
+        }
+      : null,
   };
 }
 
@@ -375,6 +369,9 @@ export interface WebhookEventListItemDTO {
   error: string | null;
   receivedAt: string;
   processedAt: string | null;
+  /** Repeat deliveries recognised as duplicates (not handled again). */
+  duplicateCount: number;
+  lastDuplicateAt: string | null;
 }
 
 export async function listWebhookEvents(
@@ -399,6 +396,8 @@ export async function listWebhookEvents(
       error: event.error ?? null,
       receivedAt: toIso(event.receivedAt),
       processedAt: toIsoOrNull(event.processedAt),
+      duplicateCount: event.duplicateCount ?? 0,
+      lastDuplicateAt: toIsoOrNull(event.lastDuplicateAt),
     }),
   });
 }

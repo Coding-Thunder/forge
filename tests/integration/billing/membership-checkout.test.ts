@@ -235,8 +235,10 @@ describe("verifyMembershipPayment", () => {
     await expect(verifyMembershipPayment(actor, input)).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_FAILED" });
     providerOrder.notes = { ...notes, userId: actor.id };
 
-    // A correctly signed pair whose payment belongs to another order (a replayed payment id).
-    const otherOrder = await createMembershipOrder(actor, { plan: "MONTHLY" });
+    // A correctly signed pair whose payment belongs to another order (a replayed payment id). The
+    // other order is another member's: a member has one open checkout at a time (§21).
+    const { actor: otherMember } = await unpaidFreelancer();
+    const otherOrder = await createMembershipOrder(otherMember, { plan: "MONTHLY" });
     const otherPayment = await simulator.pay(otherOrder.orderId);
     const otherPaymentId = otherPayment.paymentId ?? "";
     const signature = hmacSha256Hex(TEST_KEY_SECRET, `${order.orderId}|${otherPaymentId}`);

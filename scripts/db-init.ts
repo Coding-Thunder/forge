@@ -1,4 +1,4 @@
-// What: prepares a FORGE database: marks a local database "development" (a remote one "production"), syncs every model's indexes, inserts missing taxonomy entries and the default platform settings, and removes retired free/premium plan limits.
+// What: prepares a FORGE database: marks a local database "development" (a remote one "production"), closes extra open membership checkouts that would block the one-open-checkout index, syncs every model's indexes, inserts missing taxonomy entries and the default platform settings, and removes retired free/premium plan limits.
 // Inputs: MONGODB_URI / MONGODB_DB_NAME (env or .env.local); --confirm-development-database (first run on a local database that already holds accounts); --allow-remote (operator only, production deployments).
 // Outputs: structured log lines (target, index changes, taxonomy and settings counts); exit code 0 on success, 1 on failure, 2 when the target is refused.
 import type { AnyBulkWriteOperation } from "mongoose";
@@ -9,6 +9,7 @@ import { CategoryModel, type CategoryAttrs } from "@/server/models/category";
 import { ALL_MODELS, type RegisteredModel } from "@/server/models/registry";
 import { SkillModel, type SkillAttrs } from "@/server/models/skill";
 import { ensurePlatformSettingsDocument, removeRetiredPlanSettings } from "@/server/services/settings";
+import { closeExtraOpenCheckouts } from "@/server/services/billing/membership";
 import { TAXONOMY } from "@/server/taxonomy-data";
 import { guardScriptTarget, hasFlag } from "./lib/target";
 
@@ -35,7 +36,10 @@ function describeIndexKeys(keys: unknown): string {
  */
 async function syncModelIndexes(model: RegisteredModel, local: boolean): Promise<IndexReport> {
   const diff = await model.diffIndexes();
-  await model.init();
+  // Mongoose's automatic build may have failed on data this script prepared
+  // only afterwards (closeExtraOpenCheckouts); the explicit sync below builds
+  // what is missing and fails on any real problem.
+  await model.init().catch(() => undefined);
   const report: IndexReport = {
     model: model.modelName,
     collection: model.collection.collectionName,
@@ -130,6 +134,10 @@ async function main(): Promise<void> {
   }
   logger.info("db_init.target", { target: formatDatabaseTarget(target), local, marker });
 
+  // A database written before one_open_membership_checkout existed may hold
+  // several open membership checkouts per member, which the index refuses.
+  const extraOpenCheckoutsClosed = await closeExtraOpenCheckouts();
+
   const indexReports: IndexReport[] = [];
   for (const model of ALL_MODELS) {
     const report = await syncModelIndexes(model, local);
@@ -149,6 +157,7 @@ async function main(): Promise<void> {
     models: indexReports.length,
     indexesCreated: indexReports.reduce((sum, report) => sum + report.created.length, 0),
     indexesDropped: indexReports.reduce((sum, report) => sum + report.dropped.length, 0),
+    extraOpenCheckoutsClosed,
     ...taxonomy,
     platformSettings: settings.created ? "created with defaults" : "already present",
     ...planCleanup,

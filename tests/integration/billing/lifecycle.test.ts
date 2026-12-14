@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import mongoose, { type Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { getMembership } from "@/server/billing/entitlements";
 import { AuditLogModel } from "@/server/models/audit-log";
@@ -6,7 +6,7 @@ import { EmailOutboxModel } from "@/server/models/email-outbox";
 import { NotificationModel } from "@/server/models/notification";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
-import { cancelMembership, resumeMembership } from "@/server/services/billing/membership";
+import { SUPERSEDED_CHECKOUT_REASON, cancelMembership, resumeMembership } from "@/server/services/billing/membership";
 import {
   expireDueSubscriptions,
   failStaleCheckouts,
@@ -97,23 +97,33 @@ describe("failStaleCheckouts", () => {
     expect((await TransactionModel.findOne({ user: recent._id }).lean())?.status).toBe("CREATED");
   });
 
-  it("keeps the membership pending while another checkout for it is still open", async () => {
+  it("never finds a stale checkout beside a newer open one, and keeps the membership pending for the newer one", async () => {
     const { user } = await createActor({ role: "FREELANCER", membership: "pending" });
     const stale = await TransactionModel.findOne({ user: user._id }).orFail().lean();
     await backdate(stale._id, 30);
-    await TransactionModel.create({
+    const newer = {
+      _id: new mongoose.Types.ObjectId(),
       user: user._id,
-      kind: "SUBSCRIPTION_PAYMENT",
+      kind: "SUBSCRIPTION_PAYMENT" as const,
       amount: 7_900,
-      status: "PENDING",
-      provider: "RAZORPAY",
-      environment: "TEST",
+      status: "PENDING" as const,
+      provider: "RAZORPAY" as const,
+      environment: "TEST" as const,
       razorpayOrderId: "order_testSecond0001",
       refs: { subscription: stale.refs.subscription },
       isDemo: false,
-    });
+    };
+    // One open checkout per member (§21): the database refuses a second one beside the first...
+    await expect(TransactionModel.create(newer)).rejects.toMatchObject({ code: 11000 });
+    // ...so a new checkout replaces the open one in the same database transaction.
+    await TransactionModel.updateOne(
+      { _id: stale._id },
+      { $set: { status: "FAILED", failureReason: SUPERSEDED_CHECKOUT_REASON, supersededBy: newer._id } },
+    );
+    await TransactionModel.create(newer);
 
-    expect(await failStaleCheckouts()).toBe(1);
+    expect(await failStaleCheckouts()).toBe(0);
+    expect(await TransactionModel.findById(stale._id).lean()).toMatchObject({ status: "FAILED", failureReason: SUPERSEDED_CHECKOUT_REASON });
     expect((await SubscriptionModel.findOne({ user: user._id }).lean())?.status).toBe("PENDING");
   });
 });

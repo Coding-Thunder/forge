@@ -43,6 +43,9 @@ export type ReportCheckoutFailureInput = z.infer<typeof reportCheckoutFailureSch
 /** After Checkout closes: what happened to the order. */
 export const inspectCheckoutSchema = z.object({ orderId: razorpayIdSchema });
 
+/** "Check again" on the payment status page: the FORGE checkout (transaction) id. */
+export const recheckPaymentSchema = z.object({ transactionId: objectIdSchema });
+
 export const emptyInputSchema = z.object({});
 
 export const COMPLIMENTARY_MONTHS_MIN = 1;

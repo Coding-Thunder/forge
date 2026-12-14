@@ -95,7 +95,7 @@ export function PaymentConfigurationPanel({ config }: { config: PaymentConfigura
   );
 }
 
-/** One line for /admin linking to the full panel. */
+/** One line for /admin linking to the full panel (and saying when payments wait for review). */
 export function PaymentConfigurationSummary({ config }: { config: PaymentConfigurationDTO }) {
   const ready = config.state === "ready";
   return (
@@ -110,6 +110,11 @@ export function PaymentConfigurationSummary({ config }: { config: PaymentConfigu
         {config.keyMode ? (config.keyMode === "live" ? "Live keys" : "Test keys") : "No keys"} · webhook secret{" "}
         {config.webhookSecretSet ? "set" : "not set"}
       </span>
+      {config.paymentsToReview > 0 ? (
+        <ToneBadge tone="warning">
+          {config.paymentsToReview === 1 ? "1 payment needs review" : `${formatNumber(config.paymentsToReview)} payments need review`}
+        </ToneBadge>
+      ) : null}
       <span className="ml-auto font-medium text-primary-strong">View configuration</span>
     </Link>
   );

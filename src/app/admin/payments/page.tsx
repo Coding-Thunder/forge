@@ -1,6 +1,6 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
-import { BanknoteIcon, WalletIcon, WebhookIcon } from "lucide-react";
+import { BanknoteIcon, CircleAlertIcon, WalletIcon, WebhookIcon } from "lucide-react";
 import { DATA_REALM_FILTER, enumOptions, hasFilters } from "@/components/admin/filters";
 import { adminHref, plainParams } from "@/components/admin/href";
 import { PaymentConfigurationPanel } from "@/components/admin/payment-configuration";
@@ -15,6 +15,7 @@ import { Money } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { StatusBadge, ToneBadge } from "@/components/shared/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import {
   PAYMENT_ENVIRONMENTS,
@@ -31,7 +32,7 @@ import {
   WITHDRAWAL_STATUSES,
   WITHDRAWAL_STATUS_LABELS,
 } from "@/lib/domain/enums";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { parsePageParams } from "@/lib/pagination";
 import { searchParamEnum } from "@/lib/validation/common";
 import { can } from "@/server/auth/rbac";
@@ -96,6 +97,7 @@ function transactionColumns(params: Record<string, string>): DataTableColumn<Adm
             {TRANSACTION_KIND_LABELS[transaction.kind]}
           </Link>
           {transaction.isDemo ? <DemoBadge /> : null}
+          {transaction.needsReview ? <ToneBadge tone="warning">Needs review</ToneBadge> : null}
         </div>
       ),
     },
@@ -187,6 +189,21 @@ const WEBHOOK_COLUMNS: DataTableColumn<WebhookEventListItemDTO>[] = [
   },
   { id: "received", header: "Received", cell: (event) => formatDateTime(event.receivedAt) },
   {
+    id: "duplicates",
+    header: "Repeat deliveries",
+    cell: (event) =>
+      event.duplicateCount > 0 ? (
+        <div>
+          <p>{formatNumber(event.duplicateCount)}</p>
+          {event.lastDuplicateAt ? (
+            <p className="type-caption text-muted-foreground">Last {formatDateTime(event.lastDuplicateAt)}</p>
+          ) : null}
+        </div>
+      ) : (
+        <span className="text-muted-foreground">None</span>
+      ),
+  },
+  {
     id: "processed",
     header: "Finished",
     cell: (event) => (event.processedAt ? formatDateTime(event.processedAt) : <span className="text-muted-foreground">—</span>),
@@ -220,6 +237,29 @@ export default async function AdminPaymentsPage({ searchParams }: PageProps<"/ad
       />
       <div className="space-y-6">
         <PaymentConfigurationPanel config={config} />
+
+        {config.paymentsToReview > 0 && !(view === "transactions" && query.review === "open") ? (
+          <Alert variant="warning">
+            <CircleAlertIcon aria-hidden />
+            <AlertTitle>
+              {config.paymentsToReview === 1
+                ? "1 payment needs review"
+                : `${formatNumber(config.paymentsToReview)} payments need review`}
+            </AlertTitle>
+            <AlertDescription className="flex flex-col gap-2">
+              <span>
+                Membership payments that arrived for a replaced or expired checkout, or after the introductory price or renewal
+                window it was priced on stopped applying. The member kept the period they paid for; decide whether to refund.
+              </span>
+              <Link
+                href={adminHref("/admin/payments", { review: "open" })}
+                className={buttonVariants({ variant: "outline", size: "sm", className: "w-fit" })}
+              >
+                Show payments to review
+              </Link>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         <SegmentedLinks
           label="Payments views"
@@ -263,7 +303,7 @@ async function TransactionsView({
 }) {
   const filters = parseAdminTransactionFilters(query);
   const page = await listAdminTransactions(viewer, filters, pageParams);
-  const filtered = hasFilters(query, ["kind", "status", "provider", "environment", "user", "data"]);
+  const filtered = hasFilters(query, ["kind", "status", "provider", "environment", "user", "data", "review"]);
   return (
     <section aria-label="Transactions" className="space-y-4">
       <p className="max-w-3xl text-sm text-muted-foreground">
@@ -297,6 +337,14 @@ async function TransactionsView({
           DATA_REALM_FILTER,
         ]}
       />
+      {filters.review === "open" ? (
+        <p className="text-sm text-muted-foreground">
+          Showing payments that need review, newest first. Open one to see why it was flagged.{" "}
+          <Link href="/admin/payments" className="font-medium text-primary-strong hover:underline">
+            Show every transaction
+          </Link>
+        </p>
+      ) : null}
       {filters.userId ? (
         <p className="text-sm text-muted-foreground">
           Showing one user&apos;s transactions.{" "}
@@ -413,8 +461,8 @@ async function WebhooksView({ viewer, query, pageParams }: { viewer: Viewer; que
     <section aria-label="Webhook events" className="space-y-4">
       <p className="max-w-3xl text-sm text-muted-foreground">
         Every Razorpay webhook FORGE accepted, newest first. Each event id is stored once: when Razorpay delivers the same event
-        again, it is recognised as a duplicate and skipped, so repeat deliveries do not appear as extra rows and are not counted
-        here.
+        again, the delivery is recognised as a duplicate and not handled again, and it is counted under repeat deliveries on the
+        event&apos;s row. An event that failed with a temporary error is handled again when Razorpay retries it.
       </p>
       <FilterBar
         filters={[

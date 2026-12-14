@@ -1,8 +1,9 @@
 import "server-only";
 import type { ClientSession, Types } from "mongoose";
 import { absoluteUrl, type RazorpayConfig } from "@/lib/env";
-import { SUBSCRIPTION_PLAN_LABELS, type TransactionKind } from "@/lib/domain/enums";
+import { SUBSCRIPTION_PLAN_LABELS, type PaymentReviewReason, type TransactionKind } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
+import { isDuplicateKeyError } from "@/server/actions/_lib/errors";
 import type { Actor } from "@/server/auth/viewer";
 import { countedMembershipEnvironments } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
@@ -19,10 +20,12 @@ import { UserModel } from "@/server/models/user";
 import { notify } from "@/server/notifications";
 import { razorpayApi, RazorpayApiError, verifyPaymentSignature, type RazorpayPayment } from "@/server/payments/razorpay";
 import { issueInvoice } from "@/server/services/billing/invoices";
-import { nextPaidPeriod } from "@/server/services/billing/period";
+import { nextPaidPeriod, RENEWAL_WINDOW_MS } from "@/server/services/billing/period";
 import { billingPathFor, cleanFailureReason, countIntroPaymentsUsed, environmentOf, requireRazorpay } from "@/server/services/billing/shared";
+import { STALE_CHECKOUT_REASON } from "@/server/services/billing/subscriptions";
 import type { CheckoutInspectionDTO } from "@/server/services/billing/types";
 import { markMilestonePaidOnPlatform } from "@/server/services/contracts/service";
+import { getPlatformSettings } from "@/server/services/settings";
 
 /**
  * Payment fulfilment (docs/ARCHITECTURE.md §21): the ONLY place a payment
@@ -45,7 +48,8 @@ import { markMilestonePaidOnPlatform } from "@/server/services/contracts/service
  * marks it FAILED. Neither grants anything.
  */
 
-export type FulfilmentSource = "CHECKOUT" | "WEBHOOK";
+/** Who asked: Checkout's success callback, a webhook, or reconciliation (the hourly job or "Check again"). */
+export type FulfilmentSource = "CHECKOUT" | "WEBHOOK" | "RECONCILIATION";
 
 export interface FulfilmentResult {
   status: "CAPTURED" | "PENDING" | "FAILED" | "IGNORED";
@@ -94,7 +98,7 @@ async function assertProviderRecordsMatch(tx: LeanTransaction, payment: Razorpay
   }
 }
 
-function failureReasonOf(payment: RazorpayPayment): string {
+export function failureReasonOf(payment: RazorpayPayment): string {
   return cleanFailureReason(payment.error_description ?? payment.error_reason ?? null);
 }
 
@@ -137,7 +141,7 @@ export async function fulfilOrder(orderId: string, paymentId: string, source: Fu
   await assertProviderRecordsMatch(tx, payment, config);
 
   if (payment.status === "failed") {
-    await markPaymentFailed(orderId, failureReasonOf(payment), { notifyUser: source === "WEBHOOK" });
+    await markPaymentFailed(orderId, failureReasonOf(payment), { notifyUser: source !== "CHECKOUT" });
     return result("FAILED", transactionId, { reason: "payment_failed" });
   }
   if (payment.status === "refunded") return result("IGNORED", transactionId, { reason: "payment_refunded" });
@@ -150,7 +154,7 @@ export async function fulfilOrder(orderId: string, paymentId: string, source: Fu
 
   const fulfilled = await withTransaction(async (session) => {
     const now = new Date();
-    const claimed = await TransactionModel.findOneAndUpdate(
+    const before = await TransactionModel.findOneAndUpdate(
       { _id: tx._id, status: { $in: [...CLAIMABLE_STATUSES] } },
       {
         $set: {
@@ -161,10 +165,18 @@ export async function fulfilOrder(orderId: string, paymentId: string, source: Fu
           failureReason: null,
         },
       },
-      { session, returnDocument: "after" },
+      { session, returnDocument: "before" },
     ).lean();
-    if (!claimed) return false;
-    if (claimed.kind === "SUBSCRIPTION_PAYMENT") await activateMembershipPeriod(claimed, now, session);
+    if (!before) return false;
+    const claimed: LeanTransaction = {
+      ...before,
+      status: "CAPTURED",
+      razorpayPaymentId: paymentId,
+      signatureVerifiedAt: now,
+      capturedAt: now,
+      failureReason: null,
+    };
+    if (claimed.kind === "SUBSCRIPTION_PAYMENT") await activateMembershipPeriod(claimed, before, now, session);
     else await settleMilestonePayment(claimed, now, session);
     return true;
   });
@@ -174,8 +186,48 @@ export async function fulfilOrder(orderId: string, paymentId: string, source: Fu
   return result("CAPTURED", transactionId);
 }
 
-/** Extends (or starts) the user's membership by the period the transaction bought. */
-async function activateMembershipPeriod(tx: LeanTransaction, now: Date, session: ClientSession | null): Promise<void> {
+/**
+ * Why a captured membership payment needs an admin's review: its checkout
+ * was replaced by a newer one or had expired, or the conditions it was priced
+ * on no longer hold now that it is paid (the introductory payments were used
+ * up meanwhile, or another payment already took the membership beyond the
+ * renewal window). The payment is granted either way.
+ */
+async function reviewReasonsFor(
+  tx: LeanTransaction,
+  before: Pick<LeanTransaction, "status" | "failureReason" | "supersededBy">,
+  context: { now: Date; runningPeriodEnd: Date | null; introPeriodsUsed: number },
+): Promise<PaymentReviewReason[]> {
+  const reasons: PaymentReviewReason[] = [];
+  if (before.supersededBy) reasons.push("SUPERSEDED_CHECKOUT");
+  else if (before.status === "FAILED" && before.failureReason === STALE_CHECKOUT_REASON) reasons.push("EXPIRED_CHECKOUT");
+  if (tx.membership?.introApplied) {
+    const { pricing } = await getPlatformSettings();
+    // The count includes this payment, which is CAPTURED within this transaction.
+    if (context.introPeriodsUsed > pricing.introPeriods) reasons.push("INTRO_LIMIT_REACHED");
+  }
+  if (context.runningPeriodEnd && context.runningPeriodEnd.getTime() - context.now.getTime() > RENEWAL_WINDOW_MS) {
+    reasons.push("OUTSIDE_RENEWAL_WINDOW");
+  }
+  return reasons;
+}
+
+/**
+ * Extends (or starts) the user's membership by the period the transaction
+ * bought, at the price actually paid, and records that period on the
+ * transaction. The price, the introductory price and the renewal window were
+ * decided when the order was created; they are checked again here, and a
+ * payment that no longer fits them (or whose checkout was replaced or had
+ * expired) is still granted but flagged for review (`review`). Fulfilments
+ * for one member are serialised by the write to their membership record: a
+ * concurrent one conflicts, is retried by the driver and sees this one.
+ */
+async function activateMembershipPeriod(
+  tx: LeanTransaction,
+  before: Pick<LeanTransaction, "status" | "failureReason" | "supersededBy">,
+  now: Date,
+  session: ClientSession | null,
+): Promise<void> {
   const plan = tx.membership?.plan;
   if (!plan) throw new Error(`Subscription payment ${tx._id.toHexString()} has no plan`);
   const counted = countedMembershipEnvironments();
@@ -199,6 +251,11 @@ async function activateMembershipPeriod(tx: LeanTransaction, now: Date, session:
     }).session(session),
     countIntroPaymentsUsed(tx.user, tx.environment, session),
   ]);
+  const reviewReasons = await reviewReasonsFor(tx, before, {
+    now,
+    runningPeriodEnd: running?.currentPeriodEnd ?? null,
+    introPeriodsUsed,
+  });
 
   const subscription = await SubscriptionModel.findOneAndUpdate(
     { user: tx.user, isDemo: false },
@@ -227,7 +284,21 @@ async function activateMembershipPeriod(tx: LeanTransaction, now: Date, session:
   ).lean();
   if (!subscription) throw new Error("activateMembershipPeriod: the subscription was not saved");
 
-  await TransactionModel.updateOne({ _id: tx._id }, { $set: { "refs.subscription": subscription._id } }, { session: session ?? undefined });
+  await TransactionModel.updateOne(
+    { _id: tx._id },
+    {
+      $set: {
+        "refs.subscription": subscription._id,
+        "membership.periodStart": period.start,
+        "membership.periodEnd": period.end,
+        ...(reviewReasons.length > 0 ? { review: { reasons: reviewReasons, flaggedAt: now, resolvedAt: null, resolvedBy: null } } : {}),
+      },
+    },
+    { session: session ?? undefined },
+  );
+  if (reviewReasons.length > 0) {
+    logger.warn("payments.flagged_for_review", { transactionId: tx._id.toHexString(), reasons: reviewReasons });
+  }
   await UserModel.updateOne({ _id: tx.user }, { $set: { subscription: subscription._id } }, { session: session ?? undefined });
 
   const planLabel = SUBSCRIPTION_PLAN_LABELS[plan];
@@ -258,7 +329,6 @@ async function activateMembershipPeriod(tx: LeanTransaction, now: Date, session:
     amountMinor: tx.amount,
     paidAt: now,
     invoiceUrl: absoluteUrl(`/invoices/${invoice.id.toHexString()}`),
-    testMode: tx.environment === "TEST",
   });
   await queueEmail({ to: user.email, ...receipt, category: "BILLING" }, session);
 }
@@ -305,7 +375,6 @@ async function settleMilestonePayment(tx: LeanTransaction, now: Date, session: C
     amountMinor: tx.amount,
     paidAt: now,
     invoiceUrl: absoluteUrl(`/invoices/${invoice.id.toHexString()}`),
-    testMode: tx.environment === "TEST",
   });
   await queueEmail({ to: payer.email, ...receipt, category: "BILLING" }, session);
 }
@@ -370,21 +439,29 @@ export async function markPaymentFailed(
  * on the same order (Razorpay lets the customer retry inside one order). A
  * membership record that was never activated follows it. Grants nothing.
  */
-async function markCheckoutPending(transactionId: Types.ObjectId): Promise<void> {
-  await withTransaction(async (session) => {
-    const updated = await TransactionModel.findOneAndUpdate(
-      { _id: transactionId, status: { $in: ["CREATED", "FAILED"] } },
-      { $set: { status: "PENDING", failureReason: null } },
-      { session, returnDocument: "after" },
-    ).lean();
-    if (updated?.kind === "SUBSCRIPTION_PAYMENT" && updated.refs.subscription) {
-      await SubscriptionModel.updateOne(
-        { _id: updated.refs.subscription, status: "FAILED" },
-        { $set: { status: "PENDING" } },
-        { session: session ?? undefined },
-      );
-    }
-  });
+export async function markCheckoutPending(transactionId: Types.ObjectId): Promise<void> {
+  try {
+    await withTransaction(async (session) => {
+      const updated = await TransactionModel.findOneAndUpdate(
+        { _id: transactionId, status: { $in: ["CREATED", "FAILED"] } },
+        { $set: { status: "PENDING", failureReason: null } },
+        { session, returnDocument: "after" },
+      ).lean();
+      if (updated?.kind === "SUBSCRIPTION_PAYMENT" && updated.refs.subscription) {
+        await SubscriptionModel.updateOne(
+          { _id: updated.refs.subscription, status: "FAILED" },
+          { $set: { status: "PENDING" } },
+          { session: session ?? undefined },
+        );
+      }
+    });
+  } catch (error) {
+    // A newer checkout of the same member is open (one open checkout per
+    // member): this replaced one stays FAILED. A payment that still completes
+    // on it is fulfilled from FAILED all the same.
+    if (!isDuplicateKeyError(error)) throw error;
+    logger.info("payments.pending_not_marked", { transactionId: transactionId.toHexString(), reason: "newer_checkout_open" });
+  }
 }
 
 /* ---------- Checkout helpers shared by membership and milestone payments ---------- */

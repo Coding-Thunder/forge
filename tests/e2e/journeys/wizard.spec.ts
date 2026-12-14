@@ -349,7 +349,8 @@ test.describe("setup wizard", { tag: "@wizard" }, () => {
             "Cancel any time from your billing page. You keep access until the end of the period you paid for.",
             "Every payment comes with an emailed receipt and an invoice in your account.",
           ]);
-          await expect(page.getByText("Test mode", { exact: true }).first()).toBeVisible();
+          // No test-mode wording for members (§21).
+          await expect(page.getByText(/test mode/i)).toHaveCount(0);
         });
 
         await test.step("choosing annual charges the annual price; closing Checkout charges nothing", async () => {

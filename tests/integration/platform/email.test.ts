@@ -136,10 +136,9 @@ describe("templates", () => {
       amountMinor: 7900,
       paidAt: new Date("2026-12-01T10:00:00Z"),
       invoiceUrl: "http://localhost:3000/invoices/abc",
-      testMode: true,
     });
-    expect(receipt.subject).toBe("[Test mode] Receipt FRG-2026-000001");
-    expect(receipt.text).toContain("Razorpay test mode");
+    expect(receipt.subject).toBe("Receipt FRG-2026-000001");
+    expect(receipt.text).not.toMatch(/test mode/i);
     expect(receipt.text).toContain("http://localhost:3000/invoices/abc");
     const reminder = emailTemplates.renewalReminder({
       name: "Meera Iyer",

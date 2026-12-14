@@ -6,6 +6,7 @@ import {
   emptyInputSchema,
   grantComplimentarySchema,
   inspectCheckoutSchema,
+  recheckPaymentSchema,
   reportCheckoutFailureSchema,
   revokeMembershipSchema,
   verifyPaymentSchema,
@@ -15,20 +16,23 @@ import {
   createMembershipOrder,
   grantComplimentaryMembership,
   inspectMembershipCheckout,
+  recheckMembershipPayment,
   reportCheckoutFailure,
   resumeMembership,
   revokeMembership,
   verifyMembershipPayment,
 } from "@/server/services/billing/membership";
 import type { CheckoutInspectionDTO, CheckoutOrderDTO, VerifiedPaymentDTO } from "@/server/services/billing/types";
+import type { ReconcileOutcome } from "@/server/services/payments/reconciliation";
 import { createAction } from "./_lib/action";
 
 /**
  * Membership actions (docs/ARCHITECTURE.md §18, §21). The checkout,
- * verification, failure-reporting, status, cancel and resume actions are the
- * Payment Shield's own way in, so they are membership "exempt" (allowlisted as
- * "membership.*" in src/server/access/policy.ts) and allow incomplete
- * onboarding (the setup wizard's membership step). Amounts are never inputs.
+ * verification, failure-reporting, status, "check again", cancel and resume
+ * actions are the Payment Shield's own way in, so they are membership
+ * "exempt" (allowlisted as "membership.*" in src/server/access/policy.ts) and
+ * allow incomplete onboarding (the setup wizard's membership step). Amounts
+ * are never inputs.
  * The Super Admin grant and revoke actions are staff actions.
  */
 
@@ -89,6 +93,21 @@ export const inspectMembershipCheckoutAction = createAction({
     const inspection = await inspectMembershipCheckout(actor, input);
     revalidateMembershipPages();
     return inspection;
+  },
+});
+
+/** "Check again" on the payment status page: asks Razorpay about the viewer's own checkout (§21). */
+export const recheckMembershipPaymentAction = createAction({
+  name: "membership.recheck_payment",
+  schema: recheckPaymentSchema,
+  roles: ["CLIENT", "FREELANCER"],
+  allowIncompleteOnboarding: true,
+  membership: "exempt",
+  rateLimit: { limit: 6, windowSec: 600 },
+  handler: async (input, { actor }): Promise<{ outcome: ReconcileOutcome }> => {
+    const result = await recheckMembershipPayment(actor, input);
+    revalidateMembershipPages();
+    return result;
   },
 });
 

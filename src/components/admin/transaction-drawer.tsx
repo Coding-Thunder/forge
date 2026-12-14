@@ -3,23 +3,75 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ReceiptIcon, Undo2Icon } from "lucide-react";
+import { CircleAlertIcon, ClipboardCheckIcon, ReceiptIcon, Undo2Icon } from "lucide-react";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
+import { handleActionResult } from "@/components/forms/action-feedback";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DemoBadge } from "@/components/shared/demo-badge";
 import { KeyValueList } from "@/components/shared/key-value-list";
 import { Money } from "@/components/shared/money";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   PAYMENT_PROVIDER_LABELS,
+  PAYMENT_REVIEW_REASON_LABELS,
   SUBSCRIPTION_PLAN_LABELS,
   TRANSACTION_KIND_LABELS,
 } from "@/lib/domain/enums";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { refundTransactionSchema } from "@/lib/validation/payments";
-import { refundPaymentAction } from "@/server/actions/admin/payments";
+import { markPaymentReviewedAction, refundPaymentAction } from "@/server/actions/admin/payments";
 import type { AdminTransactionDetailDTO } from "@/server/services/admin/payments";
+
+/**
+ * A captured payment flagged for review (§21): why, and "Mark as reviewed"
+ * once an admin has decided (a refund, if any, is the separate action below).
+ */
+function PaymentReview({ transaction, canManage }: { transaction: AdminTransactionDetailDTO; canManage: boolean }) {
+  const review = transaction.review;
+  if (!review) return null;
+  if (review.resolvedAt) {
+    return (
+      <p className="type-caption text-muted-foreground">
+        Flagged for review on {formatDateTime(review.flaggedAt)}; reviewed on {formatDateTime(review.resolvedAt)}
+        {review.resolvedBy ? ` by ${review.resolvedBy.fullName}` : ""}.
+      </p>
+    );
+  }
+  return (
+    <Alert variant="warning">
+      <CircleAlertIcon aria-hidden />
+      <AlertTitle>Needs review</AlertTitle>
+      <AlertDescription className="flex flex-col gap-2">
+        <ul className="list-disc pl-4">
+          {review.reasons.map((reason) => (
+            <li key={reason}>{PAYMENT_REVIEW_REASON_LABELS[reason]}</li>
+          ))}
+        </ul>
+        <span>
+          The member kept the period this payment bought, at the price they paid. Refund it below if it should not stand, then
+          mark it as reviewed.
+        </span>
+        {canManage ? (
+          <ConfirmDialog
+            trigger={
+              <Button size="sm" variant="outline" className="w-fit">
+                <ClipboardCheckIcon data-icon="inline-start" aria-hidden />
+                Mark as reviewed
+              </Button>
+            }
+            title="Mark this payment as reviewed?"
+            description="It leaves the list of payments to review. Nothing is refunded or changed for the member."
+            confirmLabel="Mark as reviewed"
+            onConfirm={async () => handleActionResult(await markPaymentReviewedAction({ transactionId: transaction.id }))}
+          />
+        ) : null}
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 /** Transaction detail drawer on /admin/payments (opened by `?tx=<id>`). */
 export function TransactionDrawer({
@@ -56,6 +108,7 @@ export function TransactionDrawer({
                 <StatusBadge kind="transaction" status={transaction.status} />
                 <StatusBadge kind="paymentEnvironment" status={transaction.environment} />
               </div>
+              <PaymentReview transaction={transaction} canManage={canRefund} />
               <KeyValueList
                 items={[
                   {
@@ -79,6 +132,20 @@ export function TransactionDrawer({
                   { label: "Captured", value: transaction.capturedAt ? formatDateTime(transaction.capturedAt) : null },
                   { label: "Plan", value: transaction.plan ? SUBSCRIPTION_PLAN_LABELS[transaction.plan] : null },
                   { label: "Introductory price", value: transaction.plan ? (transaction.introApplied ? "Yes" : "No") : null },
+                  {
+                    label: "Period bought",
+                    value: transaction.membershipPeriod
+                      ? `${formatDate(transaction.membershipPeriod.start)} to ${formatDate(transaction.membershipPeriod.end)}`
+                      : null,
+                  },
+                  {
+                    label: "Replaced by",
+                    value: transaction.supersededBy ? (
+                      <Link href={`/admin/payments?tx=${transaction.supersededBy}` as Route} className="hover:underline">
+                        Newer checkout
+                      </Link>
+                    ) : null,
+                  },
                   {
                     label: "Amount before tax",
                     value: transaction.breakdown ? <Money amount={transaction.breakdown.subtotal} /> : null,
@@ -136,8 +203,8 @@ export function TransactionDrawer({
                   title="Refund the full payment?"
                   description={
                     transaction.kind === "SUBSCRIPTION_PAYMENT"
-                      ? "Razorpay returns the money to the original payment method, the invoice is voided and the membership it paid for ends now."
-                      : "Razorpay returns the money to the original payment method and the invoice is voided."
+                      ? "Razorpay returns the money to the original payment method and the invoice is voided. The period this payment bought is removed from the membership: if that period is running now, access ends at once unless later paid or complimentary time remains."
+                      : "Razorpay returns the money to the original payment method and the invoice is voided. The milestone is unpaid again."
                   }
                   confirmLabel="Refund payment"
                   destructive

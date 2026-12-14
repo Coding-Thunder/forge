@@ -4,12 +4,14 @@ import {
   CURRENCIES,
   PAYMENT_ENVIRONMENTS,
   PAYMENT_PROVIDERS,
+  PAYMENT_REVIEW_REASONS,
   TRANSACTION_KINDS,
   TRANSACTION_STATUSES,
   type Currency,
   SUBSCRIPTION_PLANS,
   type PaymentEnvironment,
   type PaymentProvider,
+  type PaymentReviewReason,
   type SubscriptionPlan,
   type TransactionKind,
   type TransactionStatus,
@@ -35,6 +37,17 @@ import { moneyField, optionalRef, requiredRef } from "./_fields";
  * - `refundOf` and `razorpayRefundId`: a REFUND transaction points at the
  *   payment it returned; the Razorpay refund id is unique when present, so a
  *   refund webhook and the admin refund can never record it twice.
+ * - `membership.periodStart` / `membership.periodEnd`: the membership period
+ *   a captured SUBSCRIPTION_PAYMENT bought, recorded at fulfilment (a refund
+ *   removes exactly that period). Absent on checkouts that were never paid.
+ * - At most ONE open (CREATED or PENDING) real SUBSCRIPTION_PAYMENT per user,
+ *   enforced by a unique partial index. A checkout replaced by a newer one is
+ *   FAILED with `supersededBy` pointing at the new one.
+ * - `review`: a captured membership payment an admin should look at (paid
+ *   after its checkout was replaced or expired, or after the conditions it
+ *   was priced on stopped holding). Absent when nothing needs review.
+ * - `lastReconciledAt`: when the reconciliation job last asked Razorpay
+ *   about this checkout (it checks the least recently checked first).
  *
  * Referential policy: never deleted (financial record); demo transactions go
  * with a reset.
@@ -51,6 +64,16 @@ export interface TransactionRefs {
 export interface TransactionMembership {
   plan: SubscriptionPlan;
   introApplied: boolean;
+  /** The period this payment bought (set when it is captured). */
+  periodStart?: Date | null;
+  periodEnd?: Date | null;
+}
+
+export interface TransactionReview {
+  reasons: PaymentReviewReason[];
+  flaggedAt: Date;
+  resolvedAt?: Date | null;
+  resolvedBy?: Types.ObjectId | null;
 }
 
 export interface TransactionBreakdown {
@@ -79,6 +102,9 @@ export interface TransactionAttrs extends DemoAttrs, TimestampAttrs {
   breakdown?: TransactionBreakdown | null;
   refundOf?: Types.ObjectId | null;
   razorpayRefundId?: string | null;
+  supersededBy?: Types.ObjectId | null;
+  review?: TransactionReview | null;
+  lastReconciledAt?: Date | null;
 }
 
 export type TransactionDocument = HydratedDocument<TransactionAttrs>;
@@ -89,6 +115,19 @@ const membershipSchema = new Schema<TransactionMembership>(
   {
     plan: { type: String, enum: SUBSCRIPTION_PLANS, required: true },
     introApplied: { type: Boolean, required: true, default: false },
+    // No defaults: absent until the payment is captured.
+    periodStart: { type: Date },
+    periodEnd: { type: Date },
+  },
+  { _id: false },
+);
+
+const reviewSchema = new Schema<TransactionReview>(
+  {
+    reasons: { type: [{ type: String, enum: PAYMENT_REVIEW_REASONS }], required: true },
+    flaggedAt: { type: Date, required: true },
+    resolvedAt: { type: Date, default: null },
+    resolvedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
   { _id: false },
 );
@@ -132,6 +171,10 @@ const transactionSchema = new Schema<TransactionAttrs>(
     refundOf: optionalRef("Transaction"),
     // No default, like the other Razorpay ids (see the unique index below).
     razorpayRefundId: { type: String, trim: true, maxlength: L.providerIdMax },
+    // No defaults: absent unless the checkout was replaced, needs review or was reconciled.
+    supersededBy: { type: Schema.Types.ObjectId, ref: "Transaction" },
+    review: { type: reviewSchema },
+    lastReconciledAt: { type: Date },
     ...demoFields,
   },
   { collection: "transactions", timestamps: true },
@@ -151,8 +194,23 @@ transactionSchema.index(
   { razorpayRefundId: 1 },
   { unique: true, partialFilterExpression: { razorpayRefundId: { $type: "string" } } },
 );
-// Stale checkout cleanup (CREATED older than 24 hours) and milestone payment lookups.
+// Stale checkout cleanup (CREATED older than 24 hours), reconciliation and milestone payment lookups.
 transactionSchema.index({ status: 1, createdAt: 1 });
 transactionSchema.index({ "refs.milestone": 1, kind: 1 });
+// The refunds of a payment (refund totals, earnings net of refunds, the admin drawer).
+transactionSchema.index({ refundOf: 1 });
+// A freelancer's earnings, balance and payment history (payments to them carry them as counterparty).
+transactionSchema.index({ counterparty: 1, kind: 1, status: 1 });
+// At most one open membership checkout per member (docs/ARCHITECTURE.md §21).
+transactionSchema.index(
+  { user: 1 },
+  {
+    name: "one_open_membership_checkout",
+    unique: true,
+    partialFilterExpression: { kind: "SUBSCRIPTION_PAYMENT", status: { $in: ["CREATED", "PENDING"] }, isDemo: false },
+  },
+);
+// Payments waiting for an admin's review (/admin/payments).
+transactionSchema.index({ "review.resolvedAt": 1, "review.flaggedAt": -1 }, { partialFilterExpression: { "review.flaggedAt": { $type: "date" } } });
 
 export const TransactionModel = registerModel<TransactionAttrs>("Transaction", transactionSchema);

@@ -12,7 +12,9 @@ import { registerModel, type TimestampAttrs } from "./_shared";
 /**
  * webhookEvents: received provider webhooks, deduplicated on `eventId`
  * (Razorpay's `x-razorpay-event-id`). Owner: F7. `status` stays null until the
- * event has been handled. Only a hash of the payload is stored.
+ * event has been handled. Only a hash of the payload is stored. A repeated
+ * delivery of an event that is not handled again only increments
+ * `duplicateCount` and sets `lastDuplicateAt`.
  *
  * Referential policy: kept for audit; not demo data.
  */
@@ -26,6 +28,9 @@ export interface WebhookEventAttrs extends TimestampAttrs {
   status?: WebhookEventStatus | null;
   error?: string | null;
   payloadHash: string;
+  /** Deliveries of this event after the first that were recognised as duplicates and not handled again. */
+  duplicateCount?: number;
+  lastDuplicateAt?: Date | null;
 }
 
 export type WebhookEventDocument = HydratedDocument<WebhookEventAttrs>;
@@ -42,6 +47,8 @@ const webhookEventSchema = new Schema<WebhookEventAttrs>(
     status: { type: String, enum: WEBHOOK_EVENT_STATUSES, default: null },
     error: { type: String, default: null, maxlength: L.errorMax },
     payloadHash: { type: String, required: true, trim: true, maxlength: L.payloadHashMax },
+    duplicateCount: { type: Number, default: 0, min: 0 },
+    lastDuplicateAt: { type: Date, default: null },
   },
   { collection: "webhookEvents", timestamps: true },
 );

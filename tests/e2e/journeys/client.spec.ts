@@ -505,7 +505,7 @@ test.describe("client journey", { tag: ["@journey-client", "@smoke"] }, () => {
 
         const receipts = await db.emailsTo(client.email, /Receipt /);
         expect(receipts.map((email) => email.subject), "receipts only for payments FORGE processed").toEqual(
-          milestoneMode === "RAZORPAY" ? expect.arrayContaining([`[Test mode] Receipt ${number}`]) : [`[Test mode] Receipt ${number}`],
+          milestoneMode === "RAZORPAY" ? expect.arrayContaining([`Receipt ${number}`]) : [`Receipt ${number}`],
         );
 
         await invoiceRow.getByRole("link", { name: number }).click();
@@ -515,7 +515,8 @@ test.describe("client journey", { tag: ["@journey-client", "@smoke"] }, () => {
         await expect(invoice).toContainText("Subscription payment");
         await expect(invoice).toContainText(company.companyName);
         await expect(invoice).toContainText(rupees(pricing.annual));
-        await expect(invoice).toContainText("Razorpay test mode: no real money was charged for this invoice.");
+        // The payment environment is an admin-only label (§21): members see no test-mode wording.
+        await expect(invoice).not.toContainText(/test mode/i);
         await page.getByRole("link", { name: "Back to billing" }).click();
         await page.waitForURL(/\/client\/payments$/);
       });
@@ -679,7 +680,7 @@ test.describe("client journey: milestones paid through FORGE", { tag: ["@journey
           },
           { message: "a receipt for the membership and one for the milestone" },
         );
-        expect(receipts.map((email) => email.subject).sort()).toEqual([`[Test mode] Receipt ${membershipNumber}`, `[Test mode] Receipt ${milestoneNumber}`].sort());
+        expect(receipts.map((email) => email.subject).sort()).toEqual([`Receipt ${membershipNumber}`, `Receipt ${milestoneNumber}`].sort());
 
         await page.goto("/client/payments");
         await expect(dataRow(page, "Membership payments", rupees(milestone.amount)), "the milestone is not a membership payment").toHaveCount(0);
@@ -701,7 +702,7 @@ test.describe("client journey: milestones paid through FORGE", { tag: ["@journey
         await expect(invoice).toContainText("Milestone payment");
         await expect(invoice).toContainText(milestone.title);
         await expect(invoice).toContainText(rupees(milestone.amount));
-        await expect(invoice).toContainText("Razorpay test mode: no real money was charged for this invoice.");
+        await expect(invoice).not.toContainText(/test mode/i);
       });
     } finally {
       await closeParties([freelancerParty]);

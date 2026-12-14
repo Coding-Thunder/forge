@@ -2,7 +2,6 @@ import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { BadgeCheckIcon, CircleAlertIcon, ClockIcon, SearchXIcon } from "lucide-react";
 import { CheckoutStatusRefresher } from "@/components/billing/checkout-status-refresher";
-import { TestModeBadge } from "@/components/billing/test-mode-badge";
 import { PATHS, toRoute } from "@/components/layout/nav";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KeyValueList } from "@/components/shared/key-value-list";
@@ -82,7 +81,7 @@ export default async function MembershipStatusPage({ searchParams }: PageProps<"
 
   return (
     <>
-      <PageHeader title="Payment status" meta={status.testMode ? <TestModeBadge /> : undefined} />
+      <PageHeader title="Payment status" />
       <div className="flex flex-col gap-6">
         {status.status === "CAPTURED" ? (
           <>
@@ -91,7 +90,8 @@ export default async function MembershipStatusPage({ searchParams }: PageProps<"
                 <CircleAlertIcon aria-hidden />
                 <AlertTitle>This payment was refunded</AlertTitle>
                 <AlertDescription>
-                  FORGE refunded this payment in full, so the membership it bought has ended. Your billing page shows the details.
+                  FORGE refunded this payment in full, so the membership period it paid for was removed. Your billing page shows the
+                  details.
                 </AlertDescription>
               </Alert>
             ) : (
@@ -133,24 +133,35 @@ export default async function MembershipStatusPage({ searchParams }: PageProps<"
               </AlertDescription>
             </Alert>
             {details}
-            <CheckoutStatusRefresher supportHref={SUPPORT_HREF} />
+            <CheckoutStatusRefresher transactionId={status.transactionId} supportHref={SUPPORT_HREF} />
           </>
         ) : null}
 
         {status.status === "FAILED" ? (
           <>
-            <Alert variant="destructive">
-              <CircleAlertIcon aria-hidden />
-              <AlertTitle>The payment did not go through</AlertTitle>
-              <AlertDescription>
-                {status.failureReason ?? "Razorpay did not complete the payment."} Your membership was not changed. If your bank shows a
-                charge for this attempt, contact support.
-              </AlertDescription>
-            </Alert>
+            {status.superseded ? (
+              <Alert variant="info">
+                <CircleAlertIcon aria-hidden />
+                <AlertTitle>This checkout was replaced by a newer one</AlertTitle>
+                <AlertDescription>
+                  You started another checkout, so this one closed. If you paid here anyway, the payment still counts: your membership is
+                  extended by the period you paid for once Razorpay confirms it.
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <Alert variant="destructive">
+                <CircleAlertIcon aria-hidden />
+                <AlertTitle>The payment did not go through</AlertTitle>
+                <AlertDescription>
+                  {status.failureReason ?? "Razorpay did not complete the payment."} Your membership was not changed. If your bank shows a
+                  charge for this attempt, contact support.
+                </AlertDescription>
+              </Alert>
+            )}
             {details}
             <div className="flex flex-wrap gap-2">
               <Button asChild>
-                <Link href={retryHref}>Try again</Link>
+                <Link href={retryHref}>{status.superseded ? "Go to membership" : "Try again"}</Link>
               </Button>
               <Button asChild variant="outline">
                 <Link href={SUPPORT_HREF}>Contact support</Link>

@@ -20,7 +20,8 @@ import { recordProviderRefund } from "./refunds";
  *   raw body with the webhook secret (timing-safe); otherwise 400 and nothing
  *   changes;
  * - events are deduplicated on X-Razorpay-Event-Id through `webhookEvents`
- *   (unique): a delivery already handled answers 200 with no effect; one that
+ *   (unique): a delivery already handled (or being handled) answers 200 and is
+ *   only counted on the event (`duplicateCount`, `lastDuplicateAt`); one that
  *   failed with a temporary error is handled again on Razorpay's retry;
  * - payment.authorized, payment.captured and order.paid fulfil through the
  *   same idempotent `fulfilOrder` as Checkout; payment.failed marks the
@@ -100,7 +101,11 @@ async function dispatch(body: WebhookBody): Promise<{ status: HandledStatus; det
   }
 }
 
-/** Claims the delivery: true when this call should handle it, false for a duplicate. */
+/**
+ * Claims the delivery: true when this call should handle it, false for a
+ * duplicate. A duplicate is only counted (`duplicateCount`, `lastDuplicateAt`)
+ * and never handled again.
+ */
 async function claimEvent(eventId: string, event: string, payloadHash: string): Promise<boolean> {
   const now = new Date();
   try {
@@ -117,7 +122,9 @@ async function claimEvent(eventId: string, event: string, payloadHash: string): 
     { $set: { status: null, error: null, processedAt: null, receivedAt: now } },
     { returnDocument: "after" },
   ).lean();
-  return reclaimed !== null;
+  if (reclaimed) return true;
+  await WebhookEventModel.updateOne({ eventId }, { $inc: { duplicateCount: 1 }, $set: { lastDuplicateAt: now } });
+  return false;
 }
 
 async function finishEvent(eventId: string, status: "PROCESSED" | "IGNORED" | "FAILED", detail: string | null): Promise<void> {
