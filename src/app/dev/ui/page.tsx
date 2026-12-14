@@ -61,7 +61,7 @@ import { MembershipBanner } from "@/components/layout/membership-banner";
 import { toRoute } from "@/components/layout/nav";
 import { SupportViewBar } from "@/components/layout/support-view-banner";
 import { PROPOSAL_STATUSES, PROPOSAL_STATUS_LABELS } from "@/lib/domain/enums";
-import { isProduction } from "@/lib/env";
+import { absoluteUrl, isProduction } from "@/lib/env";
 import { formatDate, formatDateTime, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FormDemo } from "./_components/form-demo";
@@ -927,7 +927,7 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
                     <span className="type-figure">INV-2026-000184</span>
                     <CopyButton value="INV-2026-000184" label="Copy invoice number" />
                   </Row>
-                  <CopyButton value="https://forge.example/jobs/checkout-redesign" label="Copy job link" showLabel variant="outline" />
+                  <CopyButton value={absoluteUrl("/jobs/checkout-redesign")} label="Copy job link" showLabel variant="outline" />
                 </div>
               </Specimen>
             </div>

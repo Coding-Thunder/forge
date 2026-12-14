@@ -55,7 +55,7 @@ const testEnv: Record<string, string | undefined> = {
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
   CRON_SECRET: TEST_CRON_SECRET,
   EMAIL_TRANSPORT: "outbox",
-  EMAIL_FROM: "FORGE <no-reply@forge.localhost>",
+  EMAIL_FROM: undefined,
   STORAGE_DRIVER: "local",
   LOCAL_STORAGE_DIR: storageDir,
   LOG_LEVEL: process.env.LOG_LEVEL ?? "error",

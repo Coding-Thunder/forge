@@ -12,6 +12,11 @@ import { z } from "zod";
  * - `instrumentation.ts` calls `validateEnv()` at server start (fail fast).
  */
 
+/** Default sender: `FORGE <no-reply@<APP_URL host>>`, so no host is hard-coded. */
+export function defaultEmailFrom(appUrl: string): string {
+  return `FORGE <no-reply@${new URL(appUrl).hostname}>`;
+}
+
 const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -31,7 +36,8 @@ const schema = z
 
     // Email
     EMAIL_TRANSPORT: z.enum(["outbox", "resend", "smtp"]).default("outbox"),
-    EMAIL_FROM: z.string().min(3).default("FORGE <no-reply@forge.localhost>"),
+    /** Defaults to `FORGE <no-reply@<APP_URL host>>` (see `defaultEmailFrom`). */
+    EMAIL_FROM: z.string().min(3).optional(),
     SUPPORT_EMAIL: z.email().optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
     SMTP_HOST: z.string().min(1).optional(),
@@ -155,7 +161,8 @@ const schema = z
         issue("CRON_SECRET", "required in production");
       }
     }
-  });
+  })
+  .transform((value) => ({ ...value, EMAIL_FROM: value.EMAIL_FROM ?? defaultEmailFrom(value.APP_URL) }));
 
 export type ServerEnv = z.infer<typeof schema>;
 
