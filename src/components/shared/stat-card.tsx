@@ -90,7 +90,7 @@ export function StatCard({ label, value, hint, icon: Icon, trend, badge, href, c
   return <div className={cn(surface, className)}>{body}</div>;
 }
 
-/** Responsive grid for a row of StatCards (1 → 2 → 4 columns). */
+/** Responsive grid for a row of StatCards (1 → 2 → 4 columns). The single phone column never grows past the screen: long labels truncate. */
 export function StatGrid({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", className)} {...props} />;
+  return <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4", className)} {...props} />;
 }

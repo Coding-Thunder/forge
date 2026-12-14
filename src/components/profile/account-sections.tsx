@@ -4,6 +4,7 @@ import { EmailCard } from "@/components/profile/email-card";
 import { PictureUploader } from "@/components/profile/picture-uploader";
 import { Section } from "@/components/shared/section";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { cn } from "@/lib/utils";
 import type { NotificationPrefsDTO, ProfileUserDTO } from "@/server/services/profile/types";
 
 /** A settings block with an anchor (`/…/settings#email` and the checklist links point at these ids). */
@@ -46,7 +47,7 @@ export function accountSettingsNav(editable: boolean): SettingsNavItem[] {
 /** Same-page links to the settings blocks: a scrolling row on small screens, a list beside the content on large ones. */
 export function SettingsNav({ items, className }: { items: SettingsNavItem[]; className?: string }) {
   return (
-    <nav aria-label="Settings sections" className={className}>
+    <nav aria-label="Settings sections" className={cn("min-w-0", className)}>
       <p className="type-label mb-2 hidden text-foreground xl:block">On this page</p>
       <ul className="flex gap-1 overflow-x-auto pb-1 xl:flex-col xl:overflow-visible xl:pb-0">
         {items.map((item) => (
