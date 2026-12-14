@@ -7,7 +7,7 @@ How FORGE takes membership payments and (optionally) milestone payments through 
 - Clients and freelancers use the marketplace with one FORGE membership. Staff accounts (Admin, Super Admin) never pay. Demo accounts never pay: they explore the simulated marketplace.
 - A membership is prepaid for a month (`MONTHLY`) or a year (`ANNUAL`) at a time through Razorpay Standard Checkout. Nothing renews or charges automatically; one renewal reminder is sent in the last 3 days of a period.
 - The next period can be bought in the last 31 days of a running one; it starts when the current period ends.
-- Each account has at most one membership record (`subscriptions`): `PENDING` or `FAILED` until its first payment is captured, `ACTIVE` while a period runs, `EXPIRED` once it ends, is refunded or is revoked. A Super Admin can also grant complimentary periods (section 9).
+- Each account has at most one membership record (`subscriptions`): `PENDING` or `FAILED` until its first payment is captured, `ACTIVE` while a period runs, `EXPIRED` once it ends, is revoked, or a refund leaves no paid or complimentary time (section 9). A Super Admin can also grant complimentary periods (section 9).
 - The Payment Shield (`getMembership()` in `src/server/billing/entitlements.ts`) reads the membership from the database on every request. `STAFF`, `DEMO` and `ACTIVE` have access; `PENDING` (an open checkout under 24 hours old), `FAILED`, `EXPIRED` and `NONE` do not. Pending and failed payments never unlock anything, and nothing in the browser can grant access.
 
 ## 2. What runs where
@@ -22,8 +22,10 @@ How FORGE takes membership payments and (optionally) milestone payments through 
 | Milestone payments | `src/server/services/payments/milestones.ts` |
 | Invoices | `src/server/services/billing/invoices.ts`, page `/invoices/[id]` |
 | Earnings and withdrawals | `src/server/services/billing/earnings.ts`, `withdrawals.ts` |
+| Reconciliation with Razorpay ("Check again", hourly job) | `src/server/services/payments/reconciliation.ts` |
+| Payments flagged for review | `src/server/services/payments/review.ts`, Admin → Payments |
 | Lifecycle jobs | `src/server/services/billing/subscriptions.ts`, `maintenance.ts`, route `src/app/api/cron/maintenance/route.ts`, `pnpm maintenance:run` |
-| Credential check | `src/server/payments/credentials-check.ts`, `pnpm razorpay:check` |
+| Configuration report (no network) | `src/server/payments/configuration.ts`, `pnpm razorpay:check`, Admin → Payments |
 | Browser Checkout | `src/components/billing/use-razorpay-checkout.ts` (shared by `CheckoutButton` and `MilestonePayButton`) |
 
 ## 3. Configuration
@@ -43,7 +45,7 @@ The three Razorpay keys are set together or not at all; env validation names the
 
 ### Test and live keys
 
-- Test keys (`rzp_test_…`) come from the Razorpay Dashboard in Test Mode (Account & Settings → API Keys). They take no real money, work in every environment, and mark what they create as `TEST`: a `TEST MODE` badge shows on checkout, payment history and invoices.
+- Test keys (`rzp_test_…`) come from the Razorpay Dashboard in Test Mode (Account & Settings → API Keys). They take no real money, work in every environment, and mark what they create as `TEST`. Members never see test-mode wording (checkout, the status page, payment history, invoices and receipt emails look the same in both modes); admin pages label every record's environment (Live, Test mode, Off-platform), and staff see it on invoices.
 - Live keys (`rzp_live_…`) are issued once Razorpay has verified the website. They belong only in the production hosting secrets. Outside a real production deployment FORGE ignores them, and in production new checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`.
 - Test Mode and Live Mode have their own keys and their own webhooks in the Dashboard. Create the webhook (section 8) in each mode you use; each has its own secret.
 
@@ -55,8 +57,8 @@ The three Razorpay keys are set together or not at all; env validation names the
 | --- | --- | --- |
 | `not-configured` | No keys. | "Payments are not configured yet." Pay buttons are disabled; prices and terms still show. |
 | `live-keys-ignored` | Live keys outside a real production deployment (development, tests, local production builds). | Same as not configured. No real payment can start outside production. |
-| `checkout-closed` | Live keys in production, `RAZORPAY_LIVE_CHECKOUT_ENABLED` not set. | "Checkout is not open yet" with "Membership checkout is not open yet. You can finish your profile now and come back here once payments open." Existing payments are still verified and webhooks still processed. |
-| `ready` | Test keys anywhere, or live keys in production with the flag set. | Checkout opens. Test keys show a `TEST MODE` badge on checkout, history and invoices. |
+| `checkout-closed` | Live keys in production, `RAZORPAY_LIVE_CHECKOUT_ENABLED` not set. | "Checkout is not open yet" with "Membership checkout is not open yet. You can finish your profile now and come back here once payments open." Pay buttons are disabled; prices and terms still show. No link, banner or card says "Become a member", "Choose a plan" or "Renew membership" (the header link reads "About membership"). Existing payments are still verified, webhooks still processed and unfinished checkouts still reconciled. |
+| `ready` | Test keys anywhere, or live keys in production with the flag set. | Checkout opens. |
 
 Every order-creating path (`createMembershipOrder`, `createMilestonePaymentOrder`) checks this on the server (`requireOpenCheckout()`), whatever the browser shows.
 
@@ -70,7 +72,7 @@ Every order-creating path (`createMembershipOrder`, `createMilestonePaymentOrder
 ## 5. Membership checkout
 
 1. `/membership` (or the setup wizard's membership step, or the billing pages) shows the plans. Accessible names: "Choose monthly", "Choose annual", "Pay ₹<amount> with Razorpay".
-2. `membership.create_order` (membership exempt, verified email, CLIENT or FREELANCER, not demo, not staff) creates the Razorpay order, a `CREATED` transaction with the plan and whether the introductory price applied, and a `PENDING` membership record for a first purchase. A running membership can be renewed only in its last 31 days.
+2. `membership.create_order` (membership exempt, verified email, CLIENT or FREELANCER, not demo, not staff) creates the Razorpay order, a `CREATED` transaction with the plan and whether the introductory price applied, and a `PENDING` membership record for a first purchase. A running membership can be renewed only in its last 31 days. A member has at most one open checkout (section 5.1).
 3. The browser loads Checkout from the server-provided URL and opens it with the server's order id, key id and amount.
 4. On success, `membership.verify_payment` sends the order id, payment id and signature to the server, which runs fulfilment (section 6).
 5. If the signature is invalid, nothing is fulfilled. When Razorpay itself holds a payment attempt on the order that may still complete, the answer is `PENDING`: the browser goes to the status page and the webhook confirms the payment. Otherwise the checkout is marked `FAILED` ("We could not verify this payment.") and the customer sees the error with "Try again".
@@ -79,6 +81,14 @@ Every order-creating path (`createMembershipOrder`, `createMilestonePaymentOrder
 8. When the window closes without success, `membership.check_status` asks Razorpay about the order's payments: `PAID` (already fulfilled), `PENDING` (a payment attempt may still complete; the browser goes to the status page) or `NOT_PAID` (the checkout is closed as `FAILED` with Razorpay's reason for a failed attempt, or "Checkout was closed before a payment was made."; the customer sees the failure reason with "Try again", or "Checkout closed. You have not been charged." when no payment was attempted).
 
 Nothing renews or charges automatically. Cancel stops renewal reminders; access continues until the paid period ends; resume undoes it while the period runs.
+
+### 5.1 One open checkout per member
+
+- A member has at most one open (`CREATED` or `PENDING`) membership checkout. The database enforces it with the unique partial index `one_open_membership_checkout` on `transactions` (`{ user: 1 }` where `kind` is `SUBSCRIPTION_PAYMENT`, `status` is `CREATED` or `PENDING` and `isDemo` is false). Partial indexes with `$in` need MongoDB 6.0 or later; `pnpm db:init` builds it, after closing the extra open checkouts a database written before the index may hold (the newest stays open, the older ones are replaced by it).
+- Starting a checkout while one is open hands out the open one again when it is `CREATED` (no payment attempt in flight), for the same plan, amount and Razorpay mode, and less than 30 minutes old. Otherwise the open one is marked `FAILED` ("Replaced by a newer checkout.", with `supersededBy` pointing at the new one) in the same database transaction that records the new checkout. Checkouts started at the same moment (two tabs, a double click) end with exactly one open.
+- The price, the introductory price and the renewal window are decided when the order is created and checked again at fulfilment.
+- Money Razorpay has captured is never lost. If a payment still arrives for a replaced checkout, a checkout the stale-checkout job closed ("Checkout expired"), or one that no longer fits (the introductory payments were used up meanwhile, or another payment already took the membership beyond the 31-day renewal window), FORGE records it, grants the period it paid for at the price actually paid, and flags it for review. Admin → Payments shows how many payments need review ("Show payments to review"), marks them "Needs review", and the payment drawer shows why, the period it bought and "Mark as reviewed" (audited). Whether to refund is the admin's decision (section 9).
+- The status page of a replaced checkout says it was replaced, and that a payment made on it anyway still counts.
 
 ## 6. Fulfilment rules
 
@@ -90,17 +100,17 @@ Nothing renews or charges automatically. Cancel stops renewal reminders; access 
 
 Any mismatch refuses the payment ("We could not match this payment to your checkout") and logs `payments.provider_mismatch` with the fields that differ; nothing is granted.
 
-Then, in one database transaction: a conditional update moves the transaction from `CREATED`, `PENDING` or `FAILED` to `CAPTURED` (a second caller finds nothing to claim; `FAILED` is included because Razorpay accepts retries on the same order), the membership period is extended from the later of now and the current period end, the invoice is issued, and the user is notified and sent a receipt. Records from the other Razorpay environment are ignored (section 13).
+Then, in one database transaction: a conditional update moves the transaction from `CREATED`, `PENDING` or `FAILED` to `CAPTURED` (a second caller finds nothing to claim; `FAILED` is included because Razorpay accepts retries on the same order, and because a payment on a replaced or expired checkout still counts), the membership period is extended from the later of now and the current period end and recorded on the payment (`membership.periodStart` and `periodEnd`, used by refunds), the review checks of section 5.1 run, the invoice is issued, and the user is notified and sent a receipt. Fulfilments for one member are serialised by the write to their membership record, so two payments confirmed at the same moment see each other. Records from the other Razorpay environment are ignored (section 13). It is reached from the Checkout callback, the webhook and reconciliation (section 17).
 
 ## 7. Payment status page
 
 `/membership/status?tx=<transactionId>` shows a checkout's state from the server, for its owner only:
 
-- waiting (`CREATED` or `PENDING`): refreshes every 3 seconds for up to 2 minutes, then offers "Check again" and support;
+- waiting (`CREATED` or `PENDING`): refreshes every 3 seconds for up to 2 minutes, then offers "Check again" and support. "Check again" (`membership.recheck_payment`, the checkout's owner only, 6 checks per 10 minutes) asks Razorpay about the order now and settles it like the webhook would (section 17);
 - active (`CAPTURED`): "Payment received", with links to continue, the invoice and billing;
-- failed: Razorpay's reason, "Your membership was not changed", and "Try again".
+- failed: Razorpay's reason, "Your membership was not changed", and "Try again"; a replaced checkout says so instead (section 5.1).
 
-The page never activates anything itself: confirmation arrives through the verify action or the webhook.
+The page never activates anything itself: confirmation arrives through the verify action, the webhook or reconciliation.
 
 ## 8. Webhooks
 
@@ -114,7 +124,7 @@ Register one webhook in the Razorpay Dashboard (Account & Settings → Webhooks)
 Handling:
 
 - The signature header `X-Razorpay-Signature` must be the HMAC-SHA256 of the exact raw body with the webhook secret.
-- Deliveries are deduplicated on `X-Razorpay-Event-Id` in `webhookEvents`; a delivery already handled has no effect.
+- Deliveries are deduplicated on `X-Razorpay-Event-Id` in `webhookEvents`; a delivery already handled has no effect except that the event's `duplicateCount` goes up by one and `lastDuplicateAt` is set. Admin → Payments → Webhook events shows the count ("Repeat deliveries").
 - `payment.authorized`, `payment.captured` and `order.paid` run fulfilment; `payment.failed` marks the checkout failed and notifies the user; `refund.processed` records the refund; any other event is stored as `IGNORED`.
 
 | Case | Response |
@@ -130,34 +140,41 @@ Handling:
 
 ## 9. Refunds, complimentary memberships and revocations
 
-- Refunds (`refundTransaction`, permission `admin.payments.manage`, Admin → Payments): a full refund of a captured Razorpay membership or milestone payment through the Refunds API. FORGE records a `REFUND` transaction, marks the payment `REFUNDED`, voids its invoice, ends the membership it paid for immediately (`EXPIRED`, reason `REFUNDED`), audits and notifies. A refund started in the Razorpay Dashboard arrives as `refund.processed` and is recorded the same way. The Razorpay refund id is unique, so nothing is recorded twice.
-- Partial refunds (possible only from the Razorpay Dashboard) are each recorded as a `REFUND` transaction. Once the refunds of a payment add up to its amount, the payment is treated as fully refunded: `REFUNDED`, invoice voided, membership ended. Until then the membership keeps running, and the refunded part no longer counts as paid through FORGE (section 11).
+- Refunds (`refundTransaction`, permission `admin.payments.manage`, Admin → Payments): a full refund of a captured Razorpay membership or milestone payment through the Refunds API. FORGE records a `REFUND` transaction, marks the payment `REFUNDED`, voids its invoice, removes the membership period it bought (below), audits and notifies. A refund started in the Razorpay Dashboard arrives as `refund.processed` and is recorded the same way. The Razorpay refund id is unique, so nothing is recorded twice.
+- Partial refunds (possible only from the Razorpay Dashboard) are each recorded as a `REFUND` transaction. A partial refund keeps the membership as it is. Once the refunds of a payment add up to its amount, the payment is treated as fully refunded: `REFUNDED`, invoice voided, period removed. Until then the refunded part no longer counts as paid through FORGE (section 11).
+- What a full refund does to a membership: it removes exactly the period that payment bought (recorded on the payment at fulfilment). The part of that period still to come is taken out and the membership end moves back by that much:
+  - a prepaid renewal that has not started disappears whole, and the membership ends when the current period ends, as before the renewal;
+  - for the period running now, the rest of it goes; a later paid period, or complimentary days a Super Admin granted, move forward and start now;
+  - access ends at once (`EXPIRED`, reason `REFUNDED`) only when nothing paid or complimentary is left;
+  - a period that has already ended changes nothing; a payment captured before FORGE recorded periods ends the membership at once.
+  The member is told the new end date, or that the membership has ended.
 - A milestone payment refunded in full puts the milestone back to unpaid (`markMilestonePaymentRefunded`, in the same database transaction), so the approved milestone can be paid again; the client and the freelancer are notified, and the refund shows in the client's payment history. A partial refund leaves the milestone marked as paid; the refunded part no longer counts as paid through FORGE (section 11).
 - Complimentary memberships (`grantComplimentaryMembership`, Super Admin only): 1 to 24 months from the end of a running period or from now, with a reason. No transaction, no invoice, never revenue; source `COMPLIMENTARY`, environment `NONE`. Audited and notified.
 - Revocation (`revokeMembership`, Super Admin only): ends a running membership now (`EXPIRED`, reason `REVOKED`), with a reason. Audited and notified.
 
-Refunds and revocations end access on the next request: the Payment Shield reads the membership from the database every time.
+When a refund or a revocation ends or shortens a membership, the change applies on the next request: the Payment Shield reads the membership from the database every time.
 
 ## 10. Milestone payments
 
 Off by default: contracts copy `features.milestonePaymentsMode` when they are created, and only `RAZORPAY` contracts can be paid through FORGE (`OFF_PLATFORM` contracts record payments made directly).
 
-- Only the contract's client, with a membership and a verified email, can pay an `APPROVED`, unpaid milestone of an active or completed contract. The amount is the milestone's, read on the server. Demo contracts and demo accounts never pay or receive payments.
-- An open order for the same milestone is reused, and a payment being confirmed blocks a second checkout.
+- Only the contract's client, with a membership and a verified email, can pay an `APPROVED`, unpaid milestone of an active, completed or cancelled contract. Cancelling a contract cancels its milestones that were not approved, so on a cancelled contract only the approved, unpaid milestones can be paid, and nothing else; the cancel dialog and the contract page say so. The amount is the milestone's, read on the server. Demo contracts and demo accounts never pay or receive payments.
+- An open order for the same milestone is reused, and a payment being confirmed blocks a second checkout until it is settled (by the webhook, or by the hourly reconciliation if the webhook never arrives, section 17).
 - Verification, failures and closing the window work as for memberships (sections 5 and 6).
 - Fulfilment calls the contracts domain's `markMilestonePaidOnPlatform(milestoneId, transactionId, session)`, issues the client's invoice and notifies the freelancer.
 - FORGE never claims escrow, payment protection or guaranteed payouts.
 
 ## 11. Earnings and withdrawals
 
-- Earnings (`getFreelancerEarningsSummary`, `getClientSpendingSummary`) separate money paid through FORGE (captured milestone payments less their partial refunds; fully refunded payments drop out) from records of payments made outside FORGE, and never include membership payments.
+- Earnings (`getFreelancerEarningsSummary`, `getClientSpendingSummary`) separate money paid through FORGE (captured milestone payments less their partial refunds; fully refunded payments drop out) from records of payments made outside FORGE, and never include membership payments. The amounts paid through FORGE and the withdrawable balance are summed by one aggregation that joins each payment's refunds through the `refundOf` index.
+- Refunds of milestone payments show on the contract page (to both parties), in the client's payment history (`/client/payments`) and in the freelancer's ("Payments through FORGE" on `/dashboard/earnings`).
 - Withdrawals are off by default (`features.withdrawalsEnabled`). When on, a freelancer can ask for a payout of money collected through FORGE, up to the available balance; requests are serialised per freelancer so they cannot overdraw.
 - Payout details (a UPI id, or a bank account number and IFSC) are encrypted (AES-256-GCM, key derived from `BETTER_AUTH_SECRET`); only a masked copy is shown. A Super Admin can view the full details; every view is audited.
 - An admin approves, rejects (with a reason) or marks a request paid (with the bank reference). Marking it paid records a `WITHDRAWAL_PAYOUT` transaction (`RECORDED`, provider `MANUAL`); the transfer itself is made outside FORGE.
 
 ## 12. Maintenance
 
-The maintenance run expires ended memberships, sends one renewal reminder per period in its last 3 days (not for cancelled memberships), marks checkouts left `CREATED` for more than 24 hours as failed ("Checkout expired"), and retries queued emails. Every job is idempotent; one failing job does not stop the others.
+The maintenance run, in this order: expires ended memberships, sends one renewal reminder per period in its last 3 days (not for cancelled memberships), reconciles unfinished checkouts with Razorpay (section 17), marks checkouts left `CREATED` for more than 24 hours as failed ("Checkout expired"), writes `EXPIRED` on job invitations past their expiry, and retries queued emails. Every job is idempotent; one failing job does not stop the others.
 
 - Cron route: `GET` or `POST /api/cron/maintenance` with `Authorization: Bearer <CRON_SECRET>`. 401 without a valid token, 503 when `CRON_SECRET` is not set, 200 with counts, 500 when a job failed (the response names it). Call it hourly.
 - From a shell: `pnpm maintenance:run` (uses the environment the script is given; prints the counts and exits with 1 when a job failed).
@@ -170,17 +187,16 @@ The maintenance run expires ended memberships, sends one renewal reminder per pe
 - With live keys, only `LIVE` and complimentary memberships grant access; test payments never count next to live keys.
 - Live keys are never used outside a real production deployment, and the simulator overrides are refused with live keys.
 
-## 14. Checking the keys
+## 14. Checking the configuration
 
-`pnpm razorpay:check` checks the test keys in `.env.local` against Razorpay (`GET /v1/orders?count=1`), without touching the database. It prints the result and the API host it called, never any part of the keys.
+`pnpm razorpay:check` reports how the environment it is given configures Razorpay, **without any network call** and without touching the database: the state from `razorpayState()` with its explanation and next step, the key mode (test, live or none; never any part of a key), whether the webhook secret is set, the webhook URL to register (`absoluteUrl("/api/webhooks/razorpay")`) and the events to enable. Admin → Payments shows the same report for the running deployment.
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The test keys were accepted. |
-| 1 | No keys, rejected keys, Razorpay unreachable, or another failure (the message says which). |
-| 2 | Live keys are configured: the check refuses to use them. |
+| 0 | The report was printed (whatever the state). |
+| 1 | The environment is invalid (the message names the variables, never their values). |
 
-Run it only when you intend to contact Razorpay with your own test keys. Automated tests never run it.
+To see whether the keys themselves work, make a test payment (section 15) and watch the webhook arrive in Admin → Payments.
 
 ## 15. Test payments: cards, UPI and the simulator
 
@@ -190,7 +206,7 @@ With test keys, Razorpay Checkout accepts only test payment details and no money
 - UPI: the UPI id `success@razorpay` completes the payment; `failure@razorpay` fails it.
 - Other methods (netbanking, wallets) show Razorpay's test page, where you choose the outcome.
 
-Try each FORGE path at least once: a successful payment (membership active, receipt and invoice), a failed one ("Your last checkout did not complete" with Razorpay's reason and "Try again"), a closed window ("Checkout closed. You have not been charged.") and a refund from Admin → Payments (access ends).
+Try each FORGE path at least once: a successful payment (membership active, receipt and invoice), a failed one ("Your last checkout did not complete" with Razorpay's reason and "Try again"), a closed window ("Checkout closed. You have not been charged.") and a refund from Admin → Payments (the period it bought is removed; with a single payment, access ends).
 
 Automated tests never contact Razorpay. They use the local simulator in `tests/e2e/razorpay-sim` (see its README):
 
@@ -200,8 +216,8 @@ Automated tests never contact Razorpay. They use the local simulator in `tests/e
 
 ## 16. Testing
 
-- Unit tests (`tests/unit/billing`, `tests/unit/payments`) cover prices, periods, copy, signatures, the credential check and the REST client with a mocked `fetch`.
-- Integration tests (`tests/integration/billing`, `tests/integration/payments`) run against the in-process Razorpay simulator with the fixture test keys. They cover checkout, verification, provider and ownership mismatches, races between the callback and the webhook, duplicate events, invalid signatures, retries after a failed attempt, refunds (full and partial), revocations, complimentary grants, test and live separation, lifecycle jobs, invoices, the cron route, earnings, withdrawals, milestone payments and the Payment Shield.
+- Unit tests (`tests/unit/billing`, `tests/unit/payments`) cover prices, periods, copy, signatures, the configuration report (no network call, no key printed) and the REST client with a mocked `fetch`.
+- Integration tests (`tests/integration/billing`, `tests/integration/payments`) run against the in-process Razorpay simulator with the fixture test keys. They cover checkout, verification, provider and ownership mismatches, races between the callback and the webhook, duplicate events (counted, not handled again), invalid signatures, retries after a failed attempt, one open checkout per member (parallel starts, reuse, replacement, late payments for replaced checkouts, the introductory limit and the renewal window under concurrency, review flags), reconciliation (captured, authorized, failed, no payment, already fulfilled, the job's selection and limit, "Check again" and its rate limit), refunds (partial, and full ones removing exactly the period bought), revocations, complimentary grants, test and live separation, lifecycle jobs, invoices, the cron route, earnings, withdrawals, milestone payments (including cancelled contracts and refunds) and the Payment Shield.
 - Command: `pnpm vitest run --maxWorkers=2 tests/unit/billing tests/integration/billing tests/unit/payments tests/integration/payments tests/unit/access`.
 - Nothing in development or testing calls the live Razorpay API or starts a real payment.
 
@@ -220,7 +236,25 @@ Every FORGE payment can be matched with Razorpay's records:
 
 - Admin → Payments lists every transaction with these ids, and every webhook delivery (`webhookEvents`) with its status (`PROCESSED`, `IGNORED` or `FAILED`) and error.
 - To reconcile a period, compare the captured payments and refunds in the Razorpay Dashboard (Transactions, in the matching mode) with FORGE's `CAPTURED` and `REFUNDED` transactions and `REFUND` transactions of that environment. FORGE stores amounts in paise.
-- A payment captured in Razorpay that FORGE has not fulfilled: check the transaction's environment, and the webhook deliveries for a `FAILED` one and its error. Razorpay retries deliveries that do not succeed. FORGE activates nothing on the Dashboard's word alone; if the payment cannot be fulfilled, refund it in the Razorpay Dashboard.
+- A payment captured in Razorpay that FORGE has not fulfilled: FORGE finds it itself (below). If it is still not fulfilled, check the transaction's environment, and the webhook deliveries for a `FAILED` one and its error. Razorpay retries deliveries that do not succeed. FORGE activates nothing on the Dashboard's word alone; if the payment cannot be fulfilled, refund it in the Razorpay Dashboard.
+
+### Automatic reconciliation
+
+When a checkout has not finished in FORGE (the webhook never arrived, for example because it was set up wrongly at go-live, or the browser closed mid-payment), FORGE asks Razorpay for the order's payments (`GET /v1/orders/{id}/payments`) and settles the checkout through the same idempotent paths as the webhook:
+
+| Razorpay holds | FORGE does |
+| --- | --- |
+| A captured payment | Fulfils it (section 6). |
+| An authorized payment | Captures it, then fulfils it. |
+| A payment still being made | Keeps the checkout `PENDING`. |
+| Only failed payments | Marks an open checkout `FAILED` with Razorpay's reason and tells the member. |
+| No payment | Nothing (the stale-checkout job closes the checkout after 24 hours). |
+| — (already `CAPTURED` or `REFUNDED` in FORGE) | Nothing: no second period, invoice or receipt. |
+
+- The hourly maintenance run reconciles real `CREATED`, `PENDING` and `FAILED` Razorpay checkouts (membership and milestone) in the current Razorpay mode that are 10 minutes to 7 days old, at most 50 per run, least recently checked first (`lastReconciledAt`). It does nothing without keys.
+- "Check again" on the payment status page reconciles one checkout at once, for its owner only, at most 6 times in 10 minutes.
+- A late payment found this way on a replaced or no-longer-eligible checkout is granted and flagged for review like any other (section 5.1).
+- Automated tests run reconciliation only against the simulator or a mocked provider.
 
 ## 18. Troubleshooting
 
@@ -229,7 +263,8 @@ Every FORGE payment can be matched with Razorpay's records:
 | "Payments are not configured yet" in development | No test keys in `.env.local`, or live keys (ignored outside production). Add `rzp_test_` keys and all three variables. |
 | "Checkout is not open yet" in production | `RAZORPAY_LIVE_CHECKOUT_ENABLED` is not `true`. Set it after the merchant account and webhook are confirmed, then redeploy. |
 | Startup fails naming a `RAZORPAY_*` variable | Keys set partly, a malformed key id, or a simulator override in production or with live keys. Fix the named variable. |
-| Payments stay "being confirmed" | The webhook is not reaching FORGE. Check the URL, the secret and the enabled events in the Dashboard, and the last webhook time in Admin → Payments. |
+| Payments stay "being confirmed" | The webhook is not reaching FORGE. Reconciliation settles such checkouts within the hour (or at once with "Check again"), but fix the cause: check the URL, the secret and the enabled events in the Dashboard, and the last webhook time in Admin → Payments. |
+| Admin → Payments says payments need review | A payment arrived for a replaced or expired checkout, or after its introductory price or renewal window stopped applying (section 5.1). The member has the period they paid for; decide whether to refund, then "Mark as reviewed". |
 | Webhooks answer 400 | The webhook secret differs from the Dashboard's, or a proxy changes the body. FORGE verifies the exact raw bytes. |
 | Webhooks answer 503 | Razorpay is not configured in this deployment. |
 | "We could not match this payment to your checkout" | The payment or order differs from the FORGE transaction (the `payments.provider_mismatch` log names the fields). Nothing was activated; refund the payment if money was taken. |

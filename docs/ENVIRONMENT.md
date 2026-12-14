@@ -84,7 +84,7 @@ RAZORPAY_KEY_SECRET=<your test key secret>
 RAZORPAY_WEBHOOK_SECRET=<the secret of your Test Mode webhook, or a long random value if you have none>
 ```
 
-Then run `pnpm razorpay:check` and restart `pnpm dev`. The README's [payments section](../README.md#payments-in-development-razorpay-test-mode) has the full steps. Never put live keys (`rzp_live_…`) in `.env.local`: they belong only in the production hosting secrets, every non-production process ignores them, and `pnpm razorpay:check` refuses them.
+Then run `pnpm razorpay:check` (it reports the configuration without any network call) and restart `pnpm dev`. The README's [payments section](../README.md#payments-in-development-razorpay-test-mode) has the full steps. Never put live keys (`rzp_live_…`) in `.env.local`: they belong only in the production hosting secrets, and every non-production process ignores them (`pnpm razorpay:check` reports `live-keys-ignored`).
 
 ## Reference
 

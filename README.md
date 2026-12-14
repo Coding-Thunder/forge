@@ -108,7 +108,7 @@ A new client or freelancer account needs a membership before it can use the mark
 | `pnpm demo:verify` | Runs the demo data integrity checks (read-only). |
 | `pnpm demo:reset` | Deletes every demo record; needs `--yes`. |
 | `pnpm maintenance:run` | Runs the scheduled maintenance once: membership expiry, renewal reminders, stale checkouts, queued emails. |
-| `pnpm razorpay:check` | Checks the Razorpay test keys in `.env.local` with one read-only API call; refuses live keys. |
+| `pnpm razorpay:check` | Reports the Razorpay configuration (state, key mode, webhook secret set or not, webhook URL and events) without any network call or database access; never prints a key. |
 
 The CLI scripts (`db:init`, `admin:bootstrap`, `demo:*`, `maintenance:run`, `razorpay:check`) run with `tsx` and read `.env.local` when it exists; variables exported in your shell take precedence. The scripts that use the database print their target first, without credentials, and the demo commands only ever run against a local database marked development. Exit code 2 means a guard refused the target.
 
@@ -146,20 +146,20 @@ Without Razorpay keys, payments are off: the membership page says "Payments are 
    RAZORPAY_WEBHOOK_SECRET=<the secret of your Test Mode webhook, or a long random value if you have none>
    ```
 
-3. Check the keys. This makes one read-only call (`GET /v1/orders?count=1`) and never prints any part of a key:
+3. Check the configuration. This reads the environment only (no network call, no database) and never prints any part of a key:
 
    ```bash
    pnpm razorpay:check
    ```
 
-   Success prints `Razorpay test keys accepted (GET /v1/orders?count=1 on api.razorpay.com).` Exit code 1 means no keys, rejected keys or no connection (the message says which); exit code 2 means live keys were found and refused.
+   With test keys it reports the state `ready`, the key mode `test`, whether the webhook secret is set, the webhook URL to register and the events to enable. Exit code 1 means the environment is invalid (the message names the variables). Whether Razorpay accepts the keys shows in step 4.
 
-4. Restart `pnpm dev`. The membership page now shows a **Test mode** badge and the pay buttons open Razorpay Checkout. Pay with Razorpay's test card or UPI details ([docs/RAZORPAY.md](docs/RAZORPAY.md) §15); no money moves.
+4. Restart `pnpm dev`. The pay buttons on the membership page now open Razorpay Checkout. Pay with Razorpay's test card or UPI details ([docs/RAZORPAY.md](docs/RAZORPAY.md) §15); no money moves. Members never see test-mode wording; Admin → Payments labels each payment's environment.
 
 Notes:
 
-- Never put live keys (`rzp_live_…`) in `.env.local`. They belong only in the production hosting secrets; every process except a real production deployment ignores them, and `pnpm razorpay:check` refuses them.
-- Razorpay cannot deliver webhooks to `localhost`. Memberships still activate in development, because the server verifies each payment from the Checkout callback. Paths that depend on a webhook (a payment confirmed later, a refund started in the Razorpay Dashboard) need a public HTTPS URL.
+- Never put live keys (`rzp_live_…`) in `.env.local`. They belong only in the production hosting secrets; every process except a real production deployment ignores them (`pnpm razorpay:check` reports `live-keys-ignored`).
+- Razorpay cannot deliver webhooks to `localhost`. Memberships still activate in development, because the server verifies each payment from the Checkout callback, and "Check again" on the payment status page (or `pnpm maintenance:run`, for checkouts at least 10 minutes old) asks Razorpay about a checkout that did not finish. A refund started in the Razorpay Dashboard needs the webhook, so a public HTTPS URL.
 - Automated tests never contact Razorpay: they use the local simulator in `tests/e2e/razorpay-sim`.
 
 ## Project layout

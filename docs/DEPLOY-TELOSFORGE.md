@@ -110,7 +110,7 @@ NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your Name" --allow-remote
 ```
 
-- `db:init` marks the database as **production** permanently (development tools then refuse it forever), creates every index and inserts the taxonomy and default settings. It never deletes data.
+- `db:init` marks the database as **production** permanently (development tools then refuse it forever), creates every index and inserts the taxonomy and default settings. It never deletes data. It needs MongoDB 6.0 or later (the unique partial index that keeps one open membership checkout per member); Atlas clusters qualify. Run it again the same way after a release that adds indexes: it only adds what is missing.
 - `admin:bootstrap` creates the first Super Admin with a verified email; it asks for the password in a hidden prompt.
 - Demo data is never seeded into the production database (§27). telosforge.in launches with real data only. A populated showcase needs a separate demo deployment with its own database (for example `demo.telosforge.in`), or your explicit decision to change this rule.
 - Enable Atlas backups (continuous or daily snapshots) before launch.
@@ -120,7 +120,7 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 1. Deploy (after you authorize the push and deployment).
 2. Open `https://telosforge.in/api/health`: HTTP 200 with `"status": "ok"` and `"database": "up"` (503 "degraded" means the database is unreachable: check `MONGODB_URI` and Atlas network access).
 3. Sign in as the Super Admin. In **Admin → Settings** fill in the legal business name, registered address, GSTIN (if registered), support email and support phone; the "Website verification readiness" checklist there shows what is missing. Switch **"Show demo data" off**: it is on by default in every new database, and while it is on every page shows the simulated-marketplace banner and the pricing and membership pages say the marketplace includes sample listings, which the production database never has. Leave "Showcase sign-ins" off. Remove the "Draft — pending legal review" notices only after your legal review.
-4. **Admin → Payments** shows the payment configuration status: "not configured" until §8.
+4. **Admin → Payments** shows the payment configuration status: "Payments are not configured" until §8. `pnpm razorpay:check`, run with the production variables, prints the same report without any network call.
 5. Register a test freelancer account with a real mailbox: the verification email arrives from `no-reply@telosforge.in` and its link points at `https://telosforge.in`.
 6. Check `https://telosforge.in/robots.txt` and `https://telosforge.in/sitemap.xml` (public pages only).
 
@@ -132,7 +132,7 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 4. Enable automatic capture of payments.
 5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` as secrets and redeploy. Admin → Payments now says "checkout closed".
 6. Set `RAZORPAY_LIVE_CHECKOUT_ENABLED=true` and redeploy. Admin → Payments says "ready".
-7. Make one small real membership purchase yourself, confirm the membership activates, the receipt and invoice are issued and the webhook shows as received in Admin → Payments; refund it from Admin → Payments and confirm access ends.
+7. Make one small real membership purchase yourself, confirm the membership activates, the receipt and invoice are issued and the webhook shows as received in Admin → Payments; refund it from Admin → Payments and confirm access ends. If the webhook does not show as received, fix it before going further: the hourly maintenance cron (§3) still settles unfinished checkouts by asking Razorpay (`docs/RAZORPAY.md` §17), but refunds started in the Razorpay Dashboard reach FORGE only through the webhook.
 
 Until step 6, membership checkout stays closed and no one can pay; the site says so plainly and never claims Razorpay approval. A Super Admin can grant complimentary memberships meanwhile (audited, never counted as revenue).
 
@@ -152,4 +152,4 @@ Until step 6, membership checkout stays closed and no one can pay; the site says
 
 ## 10. Rollback
 
-Redeploy the previous build from the host's deployment list. Database changes in FORGE are additive (`db:init` never deletes data); restore from an Atlas snapshot only for data corruption. To stop taking payments at any time, unset `RAZORPAY_LIVE_CHECKOUT_ENABLED` and redeploy: checkout closes while existing memberships, payment verification and webhooks keep working.
+Redeploy the previous build from the host's deployment list. Database changes in FORGE are additive (`db:init` never deletes data); restore from an Atlas snapshot only for data corruption. To stop taking payments at any time, unset `RAZORPAY_LIVE_CHECKOUT_ENABLED` and redeploy: checkout closes while existing memberships, payment verification, webhooks and the reconciliation of unfinished checkouts keep working.

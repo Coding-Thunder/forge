@@ -74,16 +74,17 @@ This also removes `forge_e2e`; the next E2E run creates it again. To remove only
 On a **local** database (every host loopback) it:
 
 1. marks the database as a development database (see [section 7](#7-production-data-guards-and-markers));
-2. makes every model's indexes match its schema exactly: creates missing ones and drops ones the schema no longer defines;
-3. inserts the categories and skills from `src/server/taxonomy-data.ts` whose slug does not exist yet (existing entries are never changed);
-4. creates the platform settings document with its defaults if there is none;
-5. removes the retired free and premium plan limits from the settings document and adds the member limits if they are missing.
+2. closes extra open membership checkouts written before the `one_open_membership_checkout` index existed: for each member with more than one, the newest stays open and the older ones become `FAILED` ("Replaced by a newer checkout."), as starting a new checkout does ([RAZORPAY.md](RAZORPAY.md) §5.1);
+3. makes every model's indexes match its schema exactly: creates missing ones and drops ones the schema no longer defines;
+4. inserts the categories and skills from `src/server/taxonomy-data.ts` whose slug does not exist yet (existing entries are never changed);
+5. creates the platform settings document with its defaults if there is none;
+6. removes the retired free and premium plan limits from the settings document and adds the member limits if they are missing.
 
-It logs JSON lines (`db_init.target`, `db_init.indexes_changed` for each model whose indexes changed, and `db_init.complete` with the counts). It is safe to run again; run it after pulling changes to the models.
+It logs JSON lines (`db_init.target`, `db_init.indexes_changed` for each model whose indexes changed, and `db_init.complete` with the counts, including `extraOpenCheckoutsClosed`). It is safe to run again; run it after pulling changes to the models.
 
 If a local database has no environment marker but already holds accounts that are not demo accounts, it could be a copy of production, so `db:init` refuses to mark it. If it really is your development database, run `pnpm db:init --confirm-development-database` once.
 
-On a **remote** database it runs only for the operator of a production deployment, with `--allow-remote` and `NODE_ENV=production`. There it marks the database as production, creates missing indexes and never drops any (it logs the extra ones it kept), and does steps 3 to 5 above. See [DEPLOYMENT.md](DEPLOYMENT.md#5-production-database-operator-only). Exit codes: 0 on success, 1 on failure, 2 when the target is refused.
+On a **remote** database it runs only for the operator of a production deployment, with `--allow-remote` and `NODE_ENV=production`. There it marks the database as production, does step 2, creates missing indexes and never drops any (it logs the extra ones it kept), and does steps 4 to 6 above. See [DEPLOYMENT.md](DEPLOYMENT.md#5-production-database-operator-only). Exit codes: 0 on success, 1 on failure, 2 when the target is refused.
 
 ## 5. Collections
 
@@ -136,7 +137,7 @@ On a **remote** database it runs only for the operator of a production deploymen
 
 | Collection | Holds | Demo | Notes |
 | --- | --- | --- | --- |
-| `transactions` | Every payment, refund, off-platform record and payout record, with its Razorpay environment (`TEST`, `LIVE` or `NONE`) | yes | Razorpay order, payment and refund ids are unique when present. |
+| `transactions` | Every payment, refund, off-platform record and payout record, with its Razorpay environment (`TEST`, `LIVE` or `NONE`) | yes | Razorpay order, payment and refund ids are unique when present. At most one open membership checkout per real member. |
 | `subscriptions` | Membership records | yes | At most one non-demo record per user. |
 | `invoices` | Invoices for captured payments, numbered `FORGE-YYYY-000001` | yes | One per transaction. |
 | `withdrawals` | Freelancers' payout requests | yes | Payout details are stored encrypted (AES-256-GCM, key derived from `BETTER_AUTH_SECRET`). Real requests are never deleted (financial records). |
@@ -164,7 +165,7 @@ Defined in the model files and applied by `pnpm db:init`. Every collection marke
 | `portfolioProjects` | `{ freelancer, createdAt: -1 }` |
 | `jobs` | `slug` (unique); text index `job_text` on `title` (weight 10) and `description` (weight 2); `{ status, "moderation.status", publishedAt: -1 }`; `{ category, status, publishedAt: -1 }`; `{ skills, status }`; `{ client, status, createdAt: -1 }`; `{ budgetType, budgetMax }`; `{ isDemo, status }` |
 | `proposals` | `{ job, freelancer }` (unique); `{ freelancer, status, createdAt: -1 }`; `{ job, status, createdAt: -1 }`; `{ client, status }` |
-| `jobInvitations` | `{ job, freelancer }` (unique); `{ freelancer, status, createdAt: -1 }`; `{ client, createdAt: -1 }` |
+| `jobInvitations` | `{ job, freelancer }` (unique); `{ freelancer, status, createdAt: -1 }`; `{ client, createdAt: -1 }`; `{ status, expiresAt }` |
 | `savedJobs` | `{ user, job }` (unique); `{ user, createdAt: -1 }`; `job` |
 | `contracts` | `{ client, status, createdAt: -1 }`; `{ freelancer, status, createdAt: -1 }`; `job`; `proposal` |
 | `milestones` | `{ contract, order }` |
@@ -173,7 +174,7 @@ Defined in the model files and applied by `pnpm db:init`. Every collection marke
 | `reports` | `{ status, createdAt: -1 }`; `{ targetType, targetId }`; `{ reporter, createdAt: -1 }`; `{ reporter, targetType, targetId }` (unique among OPEN reports) |
 | `conversations` | `participantKey` (unique); `{ participants, lastMessageAt: -1 }` |
 | `messages` | `{ conversation, createdAt: -1 }` |
-| `transactions` | `{ user, createdAt: -1 }`; `{ kind, status, environment, capturedAt }`; `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId` (each unique where it is a string); `{ status, createdAt }`; `{ "refs.milestone", kind }` |
+| `transactions` | `{ user, createdAt: -1 }`; `{ kind, status, environment, capturedAt }`; `razorpayOrderId`, `razorpayPaymentId` and `razorpayRefundId` (each unique where it is a string); `{ status, createdAt }`; `{ "refs.milestone", kind }`; `refundOf`; `{ counterparty, kind, status }`; `one_open_membership_checkout`: `user` (unique among real membership checkouts that are `CREATED` or `PENDING`); `{ "review.resolvedAt", "review.flaggedAt": -1 }` (only payments flagged for review) |
 | `subscriptions` | `user` (unique among non-demo records); `{ user, status }`; `{ status, currentPeriodEnd }` |
 | `invoices` | `number` (unique); `transaction` (unique); `{ user, issuedAt: -1 }` |
 | `withdrawals` | `{ freelancer, createdAt: -1 }`; `{ status, createdAt: -1 }` |
@@ -184,7 +185,9 @@ Defined in the model files and applied by `pnpm db:init`. Every collection marke
 | `contactMessages` | `{ status, createdAt: -1 }` |
 | `counters` | only `_id` (the sequence name) |
 
-The unique indexes enforce integrity rules: one proposal per job and freelancer, one review per contract and reviewer, one membership record per real user, one invoice per transaction, and each Razorpay order, payment, refund and webhook event recorded once. Services translate duplicate-key errors into a conflict message.
+The unique indexes enforce integrity rules: one proposal per job and freelancer, one review per contract and reviewer, one membership record per real user, one open membership checkout per real member, one invoice per transaction, and each Razorpay order, payment, refund and webhook event recorded once. Services translate duplicate-key errors into a conflict message (the membership checkout replaces or reuses the open one instead, [RAZORPAY.md](RAZORPAY.md) §5.1).
+
+`one_open_membership_checkout` is a partial index whose filter uses `$in`, which needs MongoDB 6.0 or later (MongoDB Atlas clusters and the local `mongod` are newer). After pulling these index changes, run `pnpm db:init` again; on production the operator runs it as part of the release ([DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md)).
 
 `db:init` manages indexes only for the 33 FORGE models. Better Auth's `sessions`, `accounts`, `verifications` and `rateLimits` collections are created by Better Auth, and `db:init` does not manage their indexes.
 

@@ -70,12 +70,12 @@ These messages come from the production-data guards ([DATABASE.md](DATABASE.md#7
 | `Demo data is already seeded. Reset it before seeding again, or generate an additional batch.` | `pnpm demo:seed` runs only once per data set. | `pnpm demo:generate …` to add more, or `pnpm demo:reset --yes` first. |
 | `Another demo data batch is running. Wait for it to finish, then try again.` | A seed or generate batch is in progress (also from the admin page). | Wait. A batch with no progress for ten minutes is marked failed and cleaned up by the next command. |
 | `Resetting deletes every demo record. Run it again with --yes to confirm.` | `pnpm demo:reset` needs confirmation. | `pnpm demo:reset --yes`. |
-| `Razorpay keys are not configured. …` (`pnpm razorpay:check`, exit code 1) | No Razorpay test keys in `.env.local`. | Add all three variables ([ENVIRONMENT.md](ENVIRONMENT.md#razorpay-test-mode-development)). |
-| `Refusing to check live keys. …` (exit code 2) | `.env.local` holds live keys. | Replace them with test keys. Live keys belong only in the production hosting secrets. |
-| `Razorpay rejected the test keys (…). Check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.` | Wrong or revoked test keys. | Copy the keys again from the Razorpay Dashboard in Test Mode. |
-| `Could not reach Razorpay at …` or `Razorpay did not answer within … seconds (…).` | No network access to Razorpay. | Check your connection and try again. |
+| `State: not-configured (Payments are not configured)` (`pnpm razorpay:check`) | No Razorpay keys, or only some of the three variables, in `.env.local`. | Add all three variables ([ENVIRONMENT.md](ENVIRONMENT.md#razorpay-test-mode-development)). |
+| `State: live-keys-ignored (Live keys are ignored here)` | `.env.local` holds live keys; only a production deployment uses them. | Replace them with test keys. Live keys belong only in the production hosting secrets. |
+| `Webhook secret: not set` | `RAZORPAY_WEBHOOK_SECRET` is missing. | Set it to the secret of your Test Mode webhook, or a long random value if you have none. |
+| Checkout opens but Razorpay says the key is invalid | Wrong or revoked test keys. `pnpm razorpay:check` cannot tell: it makes no network call. | Copy the keys again from the Razorpay Dashboard in Test Mode. |
 
-`pnpm razorpay:check` validates the whole environment first, so an incomplete `.env.local` (for example a missing `MONGODB_URI`) stops it with `Invalid environment configuration:` even though it never touches the database.
+`pnpm razorpay:check` validates the whole environment first, so an incomplete `.env.local` (for example a missing `MONGODB_URI`) stops it with `Invalid environment configuration:` (exit code 1) even though it never touches the database or the network.
 
 ## 5. Next.js dev server and builds
 
