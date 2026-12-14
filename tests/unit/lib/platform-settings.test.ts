@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applySettingsPatch,
+  legalBusinessName,
   PLATFORM_SETTINGS_DEFAULTS,
   platformSettingsPatchSchema,
   validateSettingsConsistency,
@@ -20,6 +21,7 @@ describe("PLATFORM_SETTINGS_DEFAULTS", () => {
       },
       billing: { sellerName: "FORGE", sellerAddress: null, gstin: null, taxRatePercent: 0, pricesIncludeTax: true },
       support: { email: null, phone: null },
+      legal: { reviewed: false },
     });
   });
 });
@@ -49,6 +51,8 @@ describe("platformSettingsPatchSchema", () => {
     [{ billing: { taxRatePercent: 18.555 } }, "billing.taxRatePercent"],
     [{ support: { email: "nope" } }, "support.email"],
     [{ support: { phone: "call me" } }, "support.phone"],
+    [{ legal: { reviewed: "yes" } }, "legal.reviewed"],
+    [{ legal: { reviewedBy: "adviser" } }, "legal"],
     [{ unknownSection: {} }, ""],
   ])("rejects %j", (input, path) => {
     const result = platformSettingsPatchSchema.safeParse(input);
@@ -63,6 +67,18 @@ describe("tax rate precision", () => {
   });
 });
 
+describe("legalBusinessName", () => {
+  it("is null for the default brand name and for an empty seller name", () => {
+    expect(legalBusinessName(PLATFORM_SETTINGS_DEFAULTS.billing)).toBeNull();
+    expect(legalBusinessName({ sellerName: " forge " })).toBeNull();
+    expect(legalBusinessName({ sellerName: "  " })).toBeNull();
+  });
+
+  it("is the entered legal name otherwise", () => {
+    expect(legalBusinessName({ sellerName: " Telos Forge Private Limited " })).toBe("Telos Forge Private Limited");
+  });
+});
+
 describe("applySettingsPatch and validateSettingsConsistency", () => {
   it("merges nested sections without touching the input", () => {
     const next = applySettingsPatch(PLATFORM_SETTINGS_DEFAULTS, {
@@ -73,6 +89,8 @@ describe("applySettingsPatch and validateSettingsConsistency", () => {
     expect(PLATFORM_SETTINGS_DEFAULTS.plans.member.clientOpenJobs).toBe(20);
     expect(next.features.demoMode).toBe(false);
     expect(PLATFORM_SETTINGS_DEFAULTS.features.demoMode).toBe(true);
+    expect(applySettingsPatch(PLATFORM_SETTINGS_DEFAULTS, { legal: { reviewed: true } }).legal).toEqual({ reviewed: true });
+    expect(PLATFORM_SETTINGS_DEFAULTS.legal.reviewed).toBe(false);
   });
 
   it("accepts the defaults", () => {

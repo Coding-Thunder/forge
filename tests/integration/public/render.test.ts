@@ -229,11 +229,17 @@ describe("company and legal pages", () => {
     ["/privacy", PrivacyPage],
     ["/refund-policy", RefundPolicyPage],
     ["/shipping-policy", ShippingPolicyPage],
-  ] as const)("%s is marked as a draft pending legal review", async (path, Page) => {
+  ] as const)("%s shows the draft notice until a Super Admin marks the legal pages reviewed", async (path, Page) => {
     onPage(path);
     const { text } = await renderHtml(await Page());
     expect(text).toContain(DRAFT_NOTICE_TITLE);
     expect(text).not.toMatch(/escrow (protects|holds|keeps)|payment protection (for|on) every|guaranteed payouts? (for|on)/i);
+    // The default seller name is the brand, not a legal name.
+    expect(text).not.toContain("Legal name");
+
+    await createPlatformSettings({ legal: { reviewed: true } });
+    const reviewed = await renderHtml(await Page());
+    expect(reviewed.text).not.toContain(DRAFT_NOTICE_TITLE);
   });
 
   it("show the business details a Super Admin entered", async () => {
@@ -269,8 +275,19 @@ describe("contact page", () => {
     for (const field of ["name", "email", "message"]) expect(html).toContain(`name="${field}"`);
     expect(text).toContain("Topic");
     expect(text).toContain("Send message");
-    expect(text).toContain("Legal name FORGE");
+    // "FORGE" is the default seller name: a brand, not a legal name, so no legal name row (§28).
+    expect(text).not.toContain("Legal name");
     expect(html).not.toContain("Support view is read-only");
+
+    await createPlatformSettings({
+      billing: { sellerName: "Forge Marketplace Private Limited", gstin: "29AAPFU0939F1ZV" },
+      support: { email: "help@forge.test", phone: "+91 80 4000 1234" },
+    });
+    const entered = await renderHtml(await ContactPage(pageInput({ topic: "billing" })));
+    expect(entered.text).toContain("Legal name Forge Marketplace Private Limited");
+    expect(entered.text).toContain("29AAPFU0939F1ZV");
+    expect(entered.text).toContain("+91 80 4000 1234");
+    expect(entered.html).toContain('href="mailto:help@forge.test"');
   });
 
   it("disables sending during a support view", async () => {

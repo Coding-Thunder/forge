@@ -2,6 +2,7 @@ import type {
   PlanLimits,
   PlatformBilling,
   PlatformFeatures,
+  PlatformLegal,
   PlatformPricing,
   PlatformSupport,
 } from "@/lib/domain/platform-settings";
@@ -30,6 +31,7 @@ export interface PlatformSettingsOverrides {
   features?: Partial<PlatformFeatures>;
   billing?: Partial<PlatformBilling>;
   support?: Partial<PlatformSupport>;
+  legal?: Partial<PlatformLegal>;
   version?: number;
 }
 

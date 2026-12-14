@@ -31,6 +31,7 @@ function settingsInput(overrides: Partial<AdminSettingsFormInput> = {}): AdminSe
     },
     billing: { sellerName: "Telos Forge Private Limited", sellerAddress: "", gstin: "", taxRatePercent: "18", pricesIncludeTax: true },
     support: { email: "", phone: "" },
+    legal: { reviewed: false },
     ...overrides,
   };
 }
@@ -42,6 +43,7 @@ describe("admin settings form", () => {
     expect(values.plans.member).toEqual({ freelancerProposalsPerMonth: 60, clientOpenJobs: 20 });
     expect(values.billing.taxRatePercent).toBe(18);
     expect(values.expectedVersion).toBe(3);
+    expect(values.legal).toEqual({ reviewed: false });
   });
 
   it("refuses an introductory price above the monthly price", () => {

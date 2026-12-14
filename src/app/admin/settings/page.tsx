@@ -1,6 +1,6 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
-import { CircleAlertIcon, CircleCheckIcon, CircleHelpIcon, LockIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, LockIcon } from "lucide-react";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
@@ -16,7 +16,6 @@ export const metadata: Metadata = { title: "Platform settings" };
 const STATE_ICONS: Record<ReadinessState, { icon: typeof CircleCheckIcon; className: string; label: string }> = {
   done: { icon: CircleCheckIcon, className: "text-success", label: "Done" },
   missing: { icon: CircleAlertIcon, className: "text-warning", label: "Missing" },
-  check: { icon: CircleHelpIcon, className: "text-info", label: "Check" },
 };
 
 /** Public pages Razorpay reviews (§28); they render what is entered below. */
@@ -85,8 +84,8 @@ export default async function AdminSettingsPage() {
           title="Website verification readiness"
           description={
             missing === 0
-              ? "The business details Razorpay reviews are filled in. Public pages show exactly what is entered here."
-              : `${formatNumber(missing)} required ${missing === 1 ? "detail is" : "details are"} missing. Public pages show only what is entered here and leave out anything missing.`
+              ? "The business details Razorpay reviews are filled in and the legal pages are reviewed. Public pages show exactly what is entered here."
+              : `${formatNumber(missing)} required ${missing === 1 ? "item is" : "items are"} missing. Public pages show only what is entered here and leave out anything missing.`
           }
         >
           <div className="space-y-4">

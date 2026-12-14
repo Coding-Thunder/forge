@@ -5,10 +5,9 @@ import type { CompanyDetailsDTO, PricingOverviewDTO } from "@/server/services/pu
 import { CompanyDetailsList, hasCompanyDetails } from "./company-details";
 import { introText } from "./pricing-copy";
 
-/** The legal name to name as the operator, when one is entered and it is more than the brand name. */
+/** The legal name to name as the operator; null until a SUPER_ADMIN enters one (the brand name "FORGE" is not one, §28). */
 export function operatorName(company: CompanyDetailsDTO | null): string | null {
-  const name = company?.legalName ?? null;
-  return name && name.trim().toUpperCase() !== "FORGE" ? name : null;
+  return company?.legalName ?? null;
 }
 
 /** "₹99 a month (₹79 for each of your first 2 monthly payments, then ₹99 a month) or ₹799 a year". */

@@ -1,7 +1,10 @@
 import { FileWarningIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** The notice every policy page keeps until the owner removes it (docs/ARCHITECTURE.md §28). */
+/**
+ * The notice every policy page shows until a SUPER_ADMIN switches on "Legal
+ * pages reviewed" (`legal.reviewed`, docs/ARCHITECTURE.md §28).
+ */
 export const DRAFT_NOTICE_TITLE = "Draft — pending legal review";
 
 export function DraftNotice({ className }: { className?: string }) {

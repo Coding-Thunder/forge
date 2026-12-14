@@ -72,6 +72,7 @@ function settingsValues(doc: LeanSettings): PlatformSettingsValues {
     features: { ...defaults.features, ...doc.features },
     billing: { ...defaults.billing, ...doc.billing },
     support: { ...defaults.support, ...doc.support },
+    legal: { ...defaults.legal, ...doc.legal },
   };
 }
 
@@ -229,6 +230,18 @@ export async function updatePlatformSettings(
       },
       session,
     });
+    // Its own entry, so the legal review sign-off is easy to find (§28).
+    const legalReview = changes["legal.reviewed"];
+    if (legalReview) {
+      await recordAudit({
+        actor,
+        action: "settings.legal_review_changed",
+        targetType: "platformSettings",
+        targetId: PLATFORM_SETTINGS_KEY,
+        metadata: { reviewed: legalReview.to === true, version: next.version },
+        session,
+      });
+    }
     return next;
   });
 

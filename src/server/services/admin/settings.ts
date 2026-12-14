@@ -1,5 +1,5 @@
 import "server-only";
-import { PLATFORM_SETTINGS_DEFAULTS, type PlatformSettingsPatchInput, type PlatformSettingsValues } from "@/lib/domain/platform-settings";
+import { legalBusinessName, type PlatformSettingsPatchInput, type PlatformSettingsValues } from "@/lib/domain/platform-settings";
 import type { AdminSettingsFormValues } from "@/lib/validation/admin";
 import { can } from "@/server/auth/rbac";
 import type { Actor } from "@/server/auth/viewer";
@@ -20,10 +20,10 @@ import { assertAdminPermission, type AdminViewer } from "./shared";
 
 export const SETTINGS_STALE_MESSAGE = "Settings changed since you opened this page. Reload to see the latest values, then try again.";
 
-export type ReadinessState = "done" | "missing" | "check";
+export type ReadinessState = "done" | "missing";
 
 export interface ReadinessItemDTO {
-  key: "sellerName" | "sellerAddress" | "gstin" | "supportEmail" | "supportPhone";
+  key: "sellerName" | "sellerAddress" | "gstin" | "supportEmail" | "supportPhone" | "legalReviewed";
   label: string;
   state: ReadinessState;
   /** What is shown publicly, or what to do. */
@@ -36,18 +36,18 @@ export interface ReadinessItemDTO {
  * public pages show. Pages omit what is missing; this lists what to fill in.
  */
 export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemDTO[] {
-  const { billing, support } = values;
-  const sellerName = billing.sellerName.trim();
+  const { billing, support, legal } = values;
+  const legalName = legalBusinessName(billing);
   return [
     {
       key: "sellerName",
       label: "Legal business name",
-      state: !sellerName ? "missing" : sellerName === PLATFORM_SETTINGS_DEFAULTS.billing.sellerName ? "check" : "done",
-      detail: !sellerName
-        ? "Add the registered legal name."
-        : sellerName === PLATFORM_SETTINGS_DEFAULTS.billing.sellerName
-          ? `Shown as "${sellerName}", the default value. Confirm it is the registered legal name.`
-          : `Shown as "${sellerName}".`,
+      state: legalName ? "done" : "missing",
+      detail: legalName
+        ? `Shown as "${legalName}".`
+        : billing.sellerName.trim()
+          ? `"${billing.sellerName.trim()}" is the brand name, so the public pages show no legal name. Add the registered legal name.`
+          : "Add the registered legal name.",
       optional: false,
     },
     {
@@ -76,6 +76,15 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       label: "Support phone",
       state: support.phone ? "done" : "missing",
       detail: support.phone ? `Shown as ${support.phone}.` : "Add a phone number for the contact page.",
+      optional: false,
+    },
+    {
+      key: "legalReviewed",
+      label: "Legal pages reviewed by your adviser",
+      state: legal.reviewed ? "done" : "missing",
+      detail: legal.reviewed
+        ? "The terms, privacy, refund and shipping pages show no draft notice."
+        : "Have an adviser review the terms, privacy, refund and shipping pages, then switch on \"Legal pages reviewed\". Until then each page shows a draft notice.",
       optional: false,
     },
   ];
@@ -119,6 +128,7 @@ export function settingsPatchFromForm(values: AdminSettingsFormValues): Platform
       pricesIncludeTax: values.billing.pricesIncludeTax,
     },
     support: { email: values.support.email || null, phone: values.support.phone || null },
+    legal: { reviewed: values.legal.reviewed },
   };
 }
 

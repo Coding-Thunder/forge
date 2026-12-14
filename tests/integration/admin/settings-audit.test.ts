@@ -3,7 +3,7 @@ import { toIstDateInputValue } from "@/lib/format";
 import { adminSettingsFormSchema, istDateStart, type AdminSettingsFormInput } from "@/lib/validation/admin";
 import { updatePlatformSettingsAction } from "@/server/actions/admin/settings";
 import { recordAudit } from "@/server/audit";
-import { ConflictError } from "@/server/errors";
+import { ConflictError, ForbiddenError } from "@/server/errors";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { listAuditLogs, parseAuditLogFilters } from "@/server/services/admin/audit-logs";
 import { getAdminSettings, saveAdminSettings, SETTINGS_STALE_MESSAGE } from "@/server/services/admin/settings";
@@ -19,7 +19,7 @@ setupTestDatabase();
 const PAGE = { page: 1, pageSize: 20 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function formInput(expectedVersion: number, monthly = "129"): AdminSettingsFormInput {
+function formInput(expectedVersion: number, monthly = "129", legalReviewed = false): AdminSettingsFormInput {
   return {
     expectedVersion,
     pricing: { monthly, introMonthly: "79", introPeriods: "2", annual: "999" },
@@ -33,6 +33,7 @@ function formInput(expectedVersion: number, monthly = "129"): AdminSettingsFormI
       pricesIncludeTax: true,
     },
     support: { email: "support@telosforge.in", phone: "" },
+    legal: { reviewed: legalReviewed },
   };
 }
 
@@ -57,6 +58,40 @@ describe("platform settings", () => {
     const after = await getAdminSettings(superAdmin);
     expect(after.readiness.find((item) => item.key === "sellerAddress")?.state).toBe("done");
     expect(after.readiness.find((item) => item.key === "sellerName")?.state).toBe("done");
+  });
+
+  it("records the legal review sign-off in its own audit entry and updates the readiness checklist", async () => {
+    await createPlatformSettings();
+    const superAdmin = actorFromUser(await createUser({ role: "SUPER_ADMIN", username: null }));
+    const opened = await getAdminSettings(superAdmin);
+    expect(opened.settings.legal).toEqual({ reviewed: false });
+    expect(opened.readiness.find((item) => item.key === "legalReviewed")?.state).toBe("missing");
+
+    const reviewed = await saveAdminSettings(superAdmin, adminSettingsFormSchema.parse(formInput(opened.settings.version, "129", true)));
+    expect(reviewed.legal.reviewed).toBe(true);
+    expect((await getAdminSettings(superAdmin)).readiness.find((item) => item.key === "legalReviewed")?.state).toBe("done");
+    const signOff = await AuditLogModel.find({ action: "settings.legal_review_changed" }).lean();
+    expect(signOff).toHaveLength(1);
+    expect(signOff[0]?.metadata).toMatchObject({ reviewed: true, version: reviewed.version });
+    expect(String(signOff[0]?.actor)).toBe(superAdmin.id);
+
+    // Saving other changes leaves the sign-off alone; withdrawing it is recorded too.
+    const repriced = await saveAdminSettings(superAdmin, adminSettingsFormSchema.parse(formInput(reviewed.version, "139", true)));
+    expect(await AuditLogModel.countDocuments({ action: "settings.legal_review_changed" })).toBe(1);
+    await saveAdminSettings(superAdmin, adminSettingsFormSchema.parse(formInput(repriced.version, "139", false)));
+    const entries = await AuditLogModel.find({ action: "settings.legal_review_changed" }).sort({ createdAt: 1, _id: 1 }).lean();
+    expect(entries.map((entry) => entry.metadata?.reviewed)).toEqual([true, false]);
+    expect((await getPlatformSettings()).legal.reviewed).toBe(false);
+  });
+
+  it("lets only a super admin sign off the legal review", async () => {
+    await createPlatformSettings();
+    const admin = actorFromUser(await createAdminUser());
+    const version = (await getPlatformSettings()).version;
+    const refused = await catchError(saveAdminSettings(admin, adminSettingsFormSchema.parse(formInput(version, "129", true))));
+    expect(refused).toBeInstanceOf(ForbiddenError);
+    expect((await getPlatformSettings()).legal.reviewed).toBe(false);
+    expect(await AuditLogModel.countDocuments({ action: "settings.legal_review_changed" })).toBe(0);
   });
 
   it("refuses a save made from an outdated page", async () => {

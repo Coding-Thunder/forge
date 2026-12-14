@@ -279,6 +279,7 @@ export function settingsFormInput(settings: Record<string, unknown>): Record<str
       pricesIncludeTax: Boolean(billing.pricesIncludeTax),
     },
     support: { email: String(support.email ?? ""), phone: String(support.phone ?? "") },
+    legal: { reviewed: Boolean(object(settings.legal).reviewed) },
   };
 }
 

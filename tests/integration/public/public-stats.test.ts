@@ -254,9 +254,9 @@ describe("pricing and company details", () => {
     expect((await getPricingOverview()).testMode).toBe(true);
   });
 
-  it("give only the business details a Super Admin entered", async () => {
+  it("give only the business details a Super Admin entered (the default brand name is not a legal name)", async () => {
     expect(await getCompanyDetails()).toEqual({
-      legalName: "FORGE",
+      legalName: null,
       address: null,
       gstin: null,
       supportEmail: null,
@@ -277,6 +277,7 @@ describe("pricing and company details", () => {
     });
     expect(await getSiteFacts()).toMatchObject({
       company: { legalName: "Forge Marketplace Private Limited" },
+      legalReviewed: false,
       milestonePaymentsMode: "RAZORPAY",
       withdrawalsEnabled: true,
     });

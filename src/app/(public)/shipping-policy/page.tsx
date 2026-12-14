@@ -65,7 +65,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
   ];
 }
 
-/** Shipping and delivery policy (public, F1, §24, §28): marked for legal review. */
+/** Shipping and delivery policy (public, F1, §24, §28): shows the draft notice until the legal pages are reviewed. */
 export default async function ShippingPolicyPage() {
   const facts = await loadSafely("shipping_policy.site_facts", getSiteFacts);
   const data = facts.ok ? facts.data : null;
@@ -74,6 +74,7 @@ export default async function ShippingPolicyPage() {
       title="Shipping and delivery policy"
       description="How and when a FORGE membership is delivered."
       sections={sections(data)}
+      reviewed={data?.legalReviewed ?? false}
     >
       <PolicyContact company={data?.company ?? null} />
     </LegalDocument>

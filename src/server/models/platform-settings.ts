@@ -71,6 +71,9 @@ const platformSettingsSchema = new Schema<PlatformSettingsAttrs>(
       email: { type: String, default: null, trim: true, lowercase: true, maxlength: LIMITS.email.max },
       phone: { type: String, default: null, trim: true, maxlength: 20 },
     },
+    legal: {
+      reviewed: { type: Boolean, default: D.legal.reviewed },
+    },
     updatedBy: optionalRef("User"),
     version: { type: Number, default: 1, min: 1, validate: wholeNumber },
   },

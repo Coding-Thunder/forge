@@ -50,6 +50,7 @@ function defaultsFrom(settings: PlatformSettingsValues, version: number): AdminS
       pricesIncludeTax: settings.billing.pricesIncludeTax,
     },
     support: { email: settings.support.email ?? "", phone: settings.support.phone ?? "" },
+    legal: { reviewed: settings.legal.reviewed },
   };
 }
 
@@ -189,6 +190,15 @@ export function SettingsForm({
         <TextField control={control} name="support.email" label="Support email" type="email" optional />
         <TextField control={control} name="support.phone" label="Support phone" type="tel" optional />
       </Group>
+
+      <Section variant="card" title="Legal pages" description="The terms, privacy policy, refund policy and shipping policy.">
+        <SwitchField
+          control={control}
+          name="legal.reviewed"
+          label="Legal pages reviewed"
+          description="Switch on once your adviser has reviewed these pages. While off, each one shows a draft notice."
+        />
+      </Section>
 
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-3">

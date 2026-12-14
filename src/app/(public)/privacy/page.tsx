@@ -236,7 +236,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
   ];
 }
 
-/** Privacy (public, F1): a draft of FORGE's actual data handling, marked for legal review (§28). */
+/** Privacy (public, F1): FORGE's actual data handling; shows the draft notice until the legal pages are reviewed (§28). */
 export default async function PrivacyPage() {
   const facts = await loadSafely("privacy.site_facts", getSiteFacts);
   const data = facts.ok ? facts.data : null;
@@ -245,6 +245,7 @@ export default async function PrivacyPage() {
       title="Privacy policy"
       description="What FORGE collects, why, who can see it, and the choices you have."
       sections={sections(data)}
+      reviewed={data?.legalReviewed ?? false}
     >
       <PolicyContact company={data?.company ?? null} />
     </LegalDocument>

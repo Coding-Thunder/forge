@@ -260,7 +260,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
   ];
 }
 
-/** Terms (public, F1): a draft of how FORGE actually works, marked for legal review (§28). */
+/** Terms (public, F1): how FORGE actually works; shows the draft notice until the legal pages are reviewed (§28). */
 export default async function TermsPage() {
   const facts = await loadSafely("terms.site_facts", getSiteFacts);
   const data = facts.ok ? facts.data : null;
@@ -269,6 +269,7 @@ export default async function TermsPage() {
       title="Terms of use"
       description="The rules for using FORGE as a client or a freelancer, written to match how the platform works today."
       sections={sections(data)}
+      reviewed={data?.legalReviewed ?? false}
     >
       <PolicyContact company={data?.company ?? null} />
     </LegalDocument>

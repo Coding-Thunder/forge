@@ -141,7 +141,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
   ];
 }
 
-/** Refund policy (public, F1, §24, §28): marked for legal review. */
+/** Refund policy (public, F1, §24, §28): shows the draft notice until the legal pages are reviewed. */
 export default async function RefundPolicyPage() {
   const facts = await loadSafely("refund_policy.site_facts", getSiteFacts);
   const data = facts.ok ? facts.data : null;
@@ -150,6 +150,7 @@ export default async function RefundPolicyPage() {
       title="Cancellation and refund policy"
       description="How cancelling a FORGE membership works, when payments are refunded and how to ask for a refund."
       sections={sections(data)}
+      reviewed={data?.legalReviewed ?? false}
     >
       <PolicyContact company={data?.company ?? null} />
     </LegalDocument>

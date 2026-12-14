@@ -78,6 +78,7 @@ const SETTINGS_VALUES = adminSettingsFormSchema.parse({
   features: { demoMode: true, showcaseLogins: false, milestonePaymentsMode: "OFF_PLATFORM", withdrawalsEnabled: false, registrationsOpen: true },
   billing: { sellerName: "FORGE", sellerAddress: "", gstin: "", taxRatePercent: "0", pricesIncludeTax: true },
   support: { email: "", phone: "" },
+  legal: { reviewed: false },
 });
 
 const CATEGORY = { name: "Web development", slug: null, description: "", icon: "code-xml", isActive: true } as const;
@@ -213,6 +214,7 @@ describe("super-admin-only powers", () => {
         },
         billing: { sellerName: "FORGE", sellerAddress: "", gstin: "", taxRatePercent: "0", pricesIncludeTax: true },
         support: { email: "", phone: "" },
+        legal: { reviewed: false },
       }),
     ]);
     expect(results.map((result) => (result.ok ? "ok" : result.error.code))).toEqual(["FORBIDDEN", "FORBIDDEN", "FORBIDDEN", "FORBIDDEN"]);

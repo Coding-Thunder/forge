@@ -52,6 +52,15 @@ export interface PlatformSupport {
   phone: string | null;
 }
 
+export interface PlatformLegal {
+  /**
+   * A SUPER_ADMIN confirmed that an adviser reviewed the policy and legal
+   * pages. While false those pages show the "Draft — pending legal review"
+   * notice (docs/ARCHITECTURE.md §28).
+   */
+  reviewed: boolean;
+}
+
 export interface PlatformSettingsValues {
   pricing: PlatformPricing;
   /** One membership, one set of limits (§18; replaces the earlier free/premium plans). */
@@ -59,6 +68,7 @@ export interface PlatformSettingsValues {
   features: PlatformFeatures;
   billing: PlatformBilling;
   support: PlatformSupport;
+  legal: PlatformLegal;
 }
 
 /** Defaults from docs/ARCHITECTURE.md §8 (used when the document is created). */
@@ -76,7 +86,19 @@ export const PLATFORM_SETTINGS_DEFAULTS: PlatformSettingsValues = {
   },
   billing: { sellerName: "FORGE", sellerAddress: null, gstin: null, taxRatePercent: 0, pricesIncludeTax: true },
   support: { email: null, phone: null },
+  legal: { reviewed: false },
 };
+
+/**
+ * The registered legal business name for the public pages, or null while
+ * `billing.sellerName` is empty or still the default "FORGE": that is the
+ * brand, not a legal name, so the company and policy pages show no legal name
+ * until a SUPER_ADMIN enters one (docs/ARCHITECTURE.md §28).
+ */
+export function legalBusinessName(billing: Pick<PlatformBilling, "sellerName">): string | null {
+  const name = billing.sellerName.trim();
+  return name && name.toUpperCase() !== PLATFORM_SETTINGS_DEFAULTS.billing.sellerName.toUpperCase() ? name : null;
+}
 
 /** Razorpay's smallest order is ₹1. */
 const MIN_PRICE_MINOR = 100;
@@ -179,6 +201,7 @@ export const platformSettingsPatchSchema = z
       })
       .partial()
       .strict(),
+    legal: z.object({ reviewed: z.boolean() }).partial().strict(),
   })
   .partial()
   .strict();
@@ -196,6 +219,7 @@ export function applySettingsPatch(current: PlatformSettingsValues, patch: Platf
     features: { ...current.features, ...patch.features },
     billing: { ...current.billing, ...patch.billing },
     support: { ...current.support, ...patch.support },
+    legal: { ...current.legal, ...patch.legal },
   };
 }
 

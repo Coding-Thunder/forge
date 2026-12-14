@@ -331,6 +331,7 @@ export const adminSettingsFormSchema = z
           "Enter a valid phone number, for example +91 98765 43210, or leave it empty.",
         ),
     }),
+    legal: z.object({ reviewed: z.boolean() }),
   })
   .superRefine((value, ctx) => {
     if (value.pricing.introMonthly > value.pricing.monthly) {

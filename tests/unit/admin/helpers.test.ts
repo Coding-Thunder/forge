@@ -136,16 +136,19 @@ describe("audit metadata display", () => {
 });
 
 describe("website verification readiness", () => {
-  it("flags the default seller name and every missing detail", () => {
+  it("treats the default brand name as a missing legal name and flags every missing detail", () => {
     const items = websiteReadiness(PLATFORM_SETTINGS_DEFAULTS);
     expect(Object.fromEntries(items.map((item) => [item.key, item.state]))).toEqual({
-      sellerName: "check",
+      sellerName: "missing",
       sellerAddress: "missing",
       gstin: "missing",
       supportEmail: "missing",
       supportPhone: "missing",
+      legalReviewed: "missing",
     });
+    expect(items.find((item) => item.key === "sellerName")?.detail).toContain("brand name");
     expect(items.find((item) => item.key === "gstin")?.optional).toBe(true);
+    expect(items.find((item) => item.key === "legalReviewed")).toMatchObject({ label: "Legal pages reviewed by your adviser", optional: false });
   });
 
   it("is complete once the details are entered", () => {
@@ -158,6 +161,7 @@ describe("website verification readiness", () => {
         gstin: "27AAPFU0939F1ZV",
       },
       support: { email: "support@telosforge.in", phone: "+91 98765 43210" },
+      legal: { reviewed: true },
     });
     expect(items.every((item) => item.state === "done")).toBe(true);
     expect(items.find((item) => item.key === "supportEmail")?.detail).toContain("support@telosforge.in");

@@ -1,6 +1,6 @@
 import "server-only";
 import type { PaymentMode } from "@/lib/domain/enums";
-import type { PlatformSettingsValues } from "@/lib/domain/platform-settings";
+import { legalBusinessName, type PlatformSettingsValues } from "@/lib/domain/platform-settings";
 import { razorpayConfig } from "@/lib/env";
 import { getPlatformSettings } from "@/server/services/settings";
 import { buildPricingOverview } from "./pricing";
@@ -9,13 +9,14 @@ import type { CompanyDetailsDTO, PricingOverviewDTO } from "./types";
 /**
  * Legal and contact details for the company pages (docs/ARCHITECTURE.md §28):
  * exactly what a SUPER_ADMIN entered in /admin/settings (legal name =
- * `billing.sellerName`, address, GSTIN, support email and phone). Nothing is
- * invented; missing details are null and the pages omit them.
+ * `billing.sellerName` unless it is still the default brand name, address,
+ * GSTIN, support email and phone). Nothing is invented; missing details are
+ * null and the pages omit them.
  */
 export function companyDetailsFrom(settings: Pick<PlatformSettingsValues, "billing" | "support">): CompanyDetailsDTO {
   const clean = (value: string | null | undefined) => (value && value.trim() ? value.trim() : null);
   return {
-    legalName: clean(settings.billing.sellerName),
+    legalName: legalBusinessName(settings.billing),
     address: clean(settings.billing.sellerAddress),
     gstin: clean(settings.billing.gstin),
     supportEmail: clean(settings.support.email),
@@ -33,6 +34,8 @@ export interface SiteFactsDTO {
   pricing: PricingOverviewDTO;
   /** The marketplace currently includes simulated sample data (§17). */
   demoMode: boolean;
+  /** An adviser reviewed the policy pages (`legal.reviewed`); while false they show the draft notice. */
+  legalReviewed: boolean;
   milestonePaymentsMode: PaymentMode;
   withdrawalsEnabled: boolean;
 }
@@ -43,6 +46,7 @@ export async function getSiteFacts(): Promise<SiteFactsDTO> {
     company: companyDetailsFrom(settings),
     pricing: buildPricingOverview(settings, { testMode: razorpayConfig()?.mode === "test" }),
     demoMode: settings.features.demoMode,
+    legalReviewed: settings.legal.reviewed,
     milestonePaymentsMode: settings.features.milestonePaymentsMode,
     withdrawalsEnabled: settings.features.withdrawalsEnabled,
   };
