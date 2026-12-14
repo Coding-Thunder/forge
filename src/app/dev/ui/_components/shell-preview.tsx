@@ -60,6 +60,7 @@ export const SAMPLE_NOTIFICATIONS: NotificationSummaryView = {
       isDemo: true,
     },
   ],
+  unreadMessages: 3,
 };
 
 /** Sample proposal columns. Demo markers are for staff only (§17): the admin console shows them, member areas never do. */

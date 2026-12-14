@@ -13,7 +13,9 @@ import { FileModel } from "@/server/models/file";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { UserModel } from "@/server/models/user";
 import { MEMBERSHIP_EXEMPT_UPLOAD_PURPOSES, storeUpload, type FileRefDTO } from "@/server/storage";
-import { actorFromUser, createJob, createPlatformSettings, createUser, type MembershipFixture } from "../../factories";
+import { getViewer } from "@/server/auth/viewer";
+import { listConversations } from "@/server/services/messaging/read";
+import { actorFromUser, createConversation, createJob, createPlatformSettings, createUser, type MembershipFixture } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { setRequestHeaders } from "../../helpers/next";
 import { createPasswordUser, requestFrom, signIn } from "../auth/helpers";
@@ -170,6 +172,32 @@ describe("GET /api/notifications/summary", () => {
     expect((await getNotificationSummary()).status).toBe(401);
     await signedIn({ role: null });
     expect((await getNotificationSummary()).status).toBe(200);
+  });
+
+  it("counts unread messages for members, the same total /messages shows", async () => {
+    const member = await signedIn({ role: "CLIENT" });
+    const other = await createUser({ role: "FREELANCER" });
+    const me = toObjectId(member.userId);
+    await createConversation({ participants: [me, other._id], unread: [{ user: me, count: 2 }, { user: other._id, count: 0 }] });
+    await createConversation({
+      participants: [me, other._id],
+      context: { type: "PROPOSAL", job: (await createJob({ client: me }))._id },
+      unread: [{ user: me, count: 3 }],
+    });
+    const body = (await (await getNotificationSummary()).json()) as { unreadMessages: number };
+    expect(body.unreadMessages).toBe(5);
+    const viewer = await getViewer();
+    if (!viewer) throw new Error("expected a signed-in viewer");
+    expect((await listConversations(viewer, { page: 1, pageSize: 20 })).unreadTotal).toBe(5);
+  });
+
+  it.each(WITHOUT_ACCESS)("%s: shows no unread messages count (messages are for members)", async (fixture) => {
+    const account = await signedIn({ role: "FREELANCER", membership: fixture });
+    const other = await createUser({ role: "CLIENT" });
+    const me = toObjectId(account.userId);
+    await createConversation({ participants: [other._id, me], unread: [{ user: me, count: 4 }] });
+    const body = (await (await getNotificationSummary()).json()) as { unreadMessages: number };
+    expect(body.unreadMessages).toBe(0);
   });
 });
 

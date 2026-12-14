@@ -10,9 +10,11 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ClientViewer } from "@/components/layout/client-viewer";
+import { CountBadge } from "@/components/layout/count-badge";
 import { AREA_NAV, isNavItemActive, membershipHref, type AppArea } from "@/components/layout/nav";
-import { NotificationBell, type NotificationSummaryView } from "@/components/layout/notification-bell";
+import { NotificationBell, useNotificationSummary, type NotificationSummaryView } from "@/components/layout/notification-bell";
 import { UserMenu } from "@/components/layout/user-menu";
+import { cn } from "@/lib/utils";
 
 export interface TopBarProps {
   area: AppArea;
@@ -33,6 +35,14 @@ export function TopBar({ area, viewer, lockedPaths = [], sampleNotifications }: 
   const currentQuery = pathname === searchPath ? (searchParams.get("q") ?? "") : "";
   const messagesActive = config.messagesHref ? isNavItemActive({ href: config.messagesHref }, pathname) : false;
   const messagesLocked = config.messagesHref ? lockedPaths.includes(String(config.messagesHref)) : false;
+  // One poll feeds both badges: the bell's unread notifications and the unread messages (members only).
+  const summary = useNotificationSummary(!preview && Boolean(config.notificationsHref || config.messagesHref), sampleNotifications ?? null);
+  const unreadMessages = messagesLocked ? 0 : (summary.summary?.unreadMessages ?? 0);
+  const messagesLabel = messagesLocked
+    ? "Messages (members only)"
+    : unreadMessages > 0
+      ? `Messages, ${unreadMessages} unread`
+      : "Messages";
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-4 lg:px-6" data-print-hidden>
@@ -61,20 +71,21 @@ export function TopBar({ area, viewer, lockedPaths = [], sampleNotifications }: 
         {config.messagesHref ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button asChild variant="ghost" size="icon" className={messagesActive ? "bg-muted text-foreground" : undefined}>
+              <Button asChild variant="ghost" size="icon" className={cn("relative", messagesActive && "bg-muted text-foreground")}>
                 <Link
                   href={messagesLocked ? membershipHref(String(config.messagesHref)) : config.messagesHref}
-                  aria-label={messagesLocked ? "Messages (members only)" : "Messages"}
+                  aria-label={messagesLabel}
                   aria-current={messagesActive ? "page" : undefined}
                 >
                   <MessagesSquareIcon aria-hidden />
+                  {unreadMessages > 0 ? <CountBadge count={unreadMessages} /> : null}
                 </Link>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{messagesLocked ? "Messages (members only)" : "Messages"}</TooltipContent>
+            <TooltipContent>{messagesLabel}</TooltipContent>
           </Tooltip>
         ) : null}
-        {config.notificationsHref ? <NotificationBell href={config.notificationsHref} sample={sampleNotifications} /> : null}
+        {config.notificationsHref ? <NotificationBell href={config.notificationsHref} state={summary} preview={preview} /> : null}
         <UserMenu viewer={viewer} preview={preview} lockedPaths={lockedPaths} />
       </div>
     </header>

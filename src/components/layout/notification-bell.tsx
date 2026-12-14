@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { RelativeTime } from "@/components/shared/relative-time";
+import { CountBadge } from "@/components/layout/count-badge";
 import { useViewer } from "@/components/layout/viewer-provider";
 import { markAllNotificationsReadAction, markNotificationsReadAction } from "@/server/actions/notifications";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,8 @@ const notificationSchema = z.object({
 const summarySchema = z.object({
   unreadCount: z.number().int().nonnegative(),
   latest: z.array(notificationSchema),
+  /** Unread messages, the same total /messages shows; 0 without membership access (§18). */
+  unreadMessages: z.number().int().nonnegative(),
 });
 
 export type NotificationSummaryView = z.infer<typeof summarySchema>;
@@ -42,7 +45,12 @@ function safeLink(link: string | null): Route | null {
   return link as Route;
 }
 
-function useNotificationSummary(enabled: boolean, initial: NotificationSummaryView | null) {
+/**
+ * Polls /api/notifications/summary every 30 seconds while the tab is visible.
+ * The top bar calls it once and shares the result between the bell and the
+ * messages link, so both badges come from one request.
+ */
+export function useNotificationSummary(enabled: boolean, initial: NotificationSummaryView | null) {
   const [summary, setSummary] = useState<NotificationSummaryView | null>(initial);
   const [failed, setFailed] = useState(false);
 
@@ -91,14 +99,15 @@ function useNotificationSummary(enabled: boolean, initial: NotificationSummaryVi
   return { summary, failed, reload: load, setSummary };
 }
 
+export type NotificationSummaryState = ReturnType<typeof useNotificationSummary>;
+
 export interface NotificationBellProps {
   /** "View all" destination: /dashboard/notifications or /client/notifications. */
   href: Route;
-  /**
-   * Style-guide sample: shown instead of live data, with polling and
-   * mark-as-read turned off.
-   */
-  sample?: NotificationSummaryView;
+  /** The summary the top bar polls (`useNotificationSummary`), shared with the messages link. */
+  state: NotificationSummaryState;
+  /** Style-guide sample: polling and mark-as-read are off. */
+  preview?: boolean;
 }
 
 /**
@@ -106,12 +115,12 @@ export interface NotificationBellProps {
  * the tab is visible. Opening it never marks anything read; "Mark all as
  * read" does (hidden during support view).
  */
-export function NotificationBell({ href, sample }: NotificationBellProps) {
+export function NotificationBell({ href, state, preview = false }: NotificationBellProps) {
   const router = useRouter();
   const { readOnly: viewerReadOnly } = useViewer();
-  const enabled = sample === undefined;
+  const enabled = !preview;
   const readOnly = viewerReadOnly || !enabled;
-  const { summary, failed, reload, setSummary } = useNotificationSummary(enabled, sample ?? null);
+  const { summary, failed, reload, setSummary } = state;
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const unread = summary?.unreadCount ?? 0;
@@ -124,6 +133,7 @@ export function NotificationBell({ href, sample }: NotificationBellProps) {
     setSummary((current) =>
       current
         ? {
+            ...current,
             unreadCount: Math.max(0, current.unreadCount - 1),
             latest: current.latest.map((entry) => (entry.id === item.id ? { ...entry, readAt } : entry)),
           }
@@ -144,6 +154,7 @@ export function NotificationBell({ href, sample }: NotificationBellProps) {
       setSummary((current) =>
         current
           ? {
+              ...current,
               unreadCount: 0,
               latest: current.latest.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })),
             }
@@ -163,14 +174,7 @@ export function NotificationBell({ href, sample }: NotificationBellProps) {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" className="relative" aria-label={label}>
           <BellIcon aria-hidden />
-          {unread > 0 ? (
-            <span
-              aria-hidden
-              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] leading-none font-semibold text-primary-foreground ring-2 ring-background"
-            >
-              {unread > 99 ? "99+" : unread}
-            </span>
-          ) : null}
+          {unread > 0 ? <CountBadge count={unread} /> : null}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-[min(22rem,calc(100vw-1.5rem))] gap-0 p-0">
