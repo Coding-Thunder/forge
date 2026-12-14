@@ -9,7 +9,8 @@ import { waitForPendingEmails } from "@/server/email";
 import { EmailOutboxModel, type EmailOutboxAttrs } from "@/server/models/email-outbox";
 import { SubscriptionModel, type SubscriptionAttrs, type SubscriptionDocument } from "@/server/models/subscription";
 import type { UserDocument } from "@/server/models/user";
-import { actorFromUser, createSubscription, daysFromNow } from "../../factories";
+import { actorFromUser, applyMembershipFixture, createSubscription, daysFromNow, type MembershipFixture } from "../../factories";
+import { refreshFixtureMembership } from "../../factories/membership";
 import { getCookieStore, setCookies, setRequestHeaders } from "../../helpers/next";
 
 /**
@@ -44,23 +45,32 @@ export async function createPasswordUser(
     isShowcase?: boolean;
     onboardingCompleted?: boolean;
     password?: string;
-    /** Give the account an ACTIVE paid membership (§18). */
+    /**
+     * Payment Shield (§18) for real CLIENT and FREELANCER accounts: which
+     * membership to store (tests/factories/membership.ts). Default "active",
+     * like the factories; admins, demo accounts and accounts without a role
+     * get none.
+     */
+    membership?: MembershipFixture;
+    /** Shorthand: `true` is membership "active", `false` is "none" (`membership` wins). */
     member?: boolean;
   } = {},
 ): Promise<PasswordUser> {
   const email = options.email ?? uniqueEmail(options.role?.toLowerCase() ?? "member");
   const password = options.password ?? TEST_PASSWORD;
+  const role = options.role === undefined ? "FREELANCER" : options.role;
   const { userId, username } = await createCredentialUser({
     email,
     fullName: options.fullName ?? "Meera Iyer",
     password,
-    role: options.role === undefined ? "FREELANCER" : options.role,
+    role,
     emailVerified: options.emailVerified ?? true,
     isDemo: options.isDemo ?? false,
     isShowcase: options.isShowcase,
     onboardingCompleted: options.onboardingCompleted,
   });
-  if (options.member) await grantMembership(userId);
+  const fixture = options.membership ?? (options.member === false ? "none" : "active");
+  await applyMembershipFixture({ _id: toObjectId(userId), role, isDemo: options.isDemo ?? false }, fixture);
   return { userId, email, password, username };
 }
 
@@ -90,7 +100,9 @@ export async function grantMembership(
     revokedBy: null,
     ...overrides,
   });
-  return existing.save();
+  const saved = await existing.save();
+  await refreshFixtureMembership(userId);
+  return saved;
 }
 
 /** `actorFromUser` with the membership the database grants (what `requireActor` would compute). */

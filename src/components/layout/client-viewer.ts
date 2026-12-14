@@ -38,6 +38,8 @@ export interface ClientMembership {
   cancelAtPeriodEnd: boolean;
   /** ACTIVE and the period ends within 3 days. */
   renewalDueSoon: boolean;
+  /** PENDING: the open checkout, for its status page (`/membership/status?tx=`). */
+  pendingTransactionId: string | null;
 }
 
 export interface ClientViewer {
@@ -82,6 +84,7 @@ export function toClientViewer(viewer: ClientViewer | null): ClientViewer | null
       periodEnd: membership.periodEnd,
       cancelAtPeriodEnd: membership.cancelAtPeriodEnd,
       renewalDueSoon: membership.renewalDueSoon,
+      pendingTransactionId: membership.pendingTransactionId,
     },
     supportView: support
       ? {

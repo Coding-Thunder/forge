@@ -35,7 +35,7 @@ describe("getViewer", () => {
   });
 
   it("describes the signed-in user without private fields", async () => {
-    const user = await signedIn({ role: "FREELANCER", fullName: "Rohan Das" });
+    const user = await signedIn({ role: "FREELANCER", fullName: "Rohan Das", membership: "none" });
     const viewer = await getViewer();
     expect(viewer).toEqual({
       id: user.userId,
@@ -55,7 +55,7 @@ describe("getViewer", () => {
   });
 
   it("reports the membership computed from the database", async () => {
-    const user = await signedIn({ role: "CLIENT" });
+    const user = await signedIn({ role: "CLIENT", membership: "none" });
     const periodEnd = daysFromNow(10);
     const subscription = await grantMembership(user.userId, { currentPeriodEnd: periodEnd });
     expect((await getViewer())?.membership).toEqual({
@@ -103,7 +103,7 @@ describe("page guards", () => {
   });
 
   it("sends clients and freelancers without membership to /membership unless the page is exempt", async () => {
-    const user = await signedIn({ role: "FREELANCER" });
+    const user = await signedIn({ role: "FREELANCER", membership: "none" });
     setRequestHeaders({ "x-forge-pathname": "/dashboard/jobs", "x-forge-search": "?page=2" });
     expect(await expectRedirect(requireViewer(), "/membership")).toBe(`/membership?next=${encodeURIComponent("/dashboard/jobs?page=2")}`);
     await expectRedirect(requireRole("FREELANCER"), "/membership");
@@ -117,7 +117,7 @@ describe("page guards", () => {
   });
 
   it("sends the wrong role to /unauthorized", async () => {
-    await signedIn({ role: "FREELANCER", member: true });
+    await signedIn({ role: "FREELANCER" });
     await expectRedirect(requireRole("CLIENT"), "/unauthorized");
     await expectRedirect(requirePermission("admin.access"), "/unauthorized");
     expect((await requireRole(["CLIENT", "FREELANCER"])).role).toBe("FREELANCER");
@@ -150,7 +150,7 @@ describe("requireActor", () => {
   });
 
   it("enforces the Payment Shield by default", async () => {
-    const user = await signedIn({ role: "CLIENT" });
+    const user = await signedIn({ role: "CLIENT", membership: "none" });
     const error = await catchError(requireActor());
     expect(error).toBeInstanceOf(MembershipRequiredError);
     expect((error as MembershipRequiredError).status).toBe(402);
@@ -171,7 +171,7 @@ describe("requireActor", () => {
 describe("requireApiViewer", () => {
   it("throws 401, 403 and 402 instead of redirecting", async () => {
     expect(await catchError(requireApiViewer())).toBeInstanceOf(UnauthenticatedError);
-    const user = await signedIn({ role: "FREELANCER" });
+    const user = await signedIn({ role: "FREELANCER", membership: "none" });
     expect(await catchError(requireApiViewer({ roles: ["CLIENT"] }))).toBeInstanceOf(ForbiddenError);
     expect(await catchError(requireApiViewer())).toBeInstanceOf(MembershipRequiredError);
     expect((await requireApiViewer({ membership: "exempt" })).id).toBe(user.userId);

@@ -129,8 +129,13 @@ export interface RequireViewerOptions {
   membership?: MembershipRequirement;
 }
 
+/**
+ * Secure by default: only the exact value "exempt" skips the membership check.
+ * Anything else (missing, a typo, a value built at runtime) means "required".
+ */
 function lacksMembership(viewer: Viewer, requirement: MembershipRequirement | undefined): boolean {
-  return (requirement ?? "required") === "required" && !viewer.membership.hasAccess;
+  if (requirement === "exempt") return false;
+  return !viewer.membership.hasAccess;
 }
 
 async function requireSignedInViewer(allowIncompleteOnboarding: boolean | undefined): Promise<Viewer> {

@@ -43,6 +43,9 @@ export function safeNextPath(next: string | null | undefined): string | null {
   }
   if (url.origin !== NEXT_PATH_BASE) return null;
   const pathname = url.pathname;
+  // Dot segments are resolved by the URL parser: "/.//evil.example" becomes
+  // "//evil.example", which browsers read as a link to another origin.
+  if (pathname.startsWith("//") || pathname.includes("\\")) return null;
   if (pathname === "/api" || pathname.startsWith("/api/")) return null;
   if (AUTH_PAGES.has(pathname.replace(/\/+$/, "") || "/")) return null;
   return `${pathname}${url.search}${url.hash}`;
@@ -82,7 +85,17 @@ export interface PostAuthSubject {
   membership: { hasAccess: boolean };
 }
 
+/** A path of the membership pages themselves (/membership, /membership/status). */
+function isMembershipPage(path: string): boolean {
+  return startsWithSegment(new URL(path, NEXT_PATH_BASE).pathname, "/membership");
+}
+
+/**
+ * `/membership?next=<next>`. A `next` that is itself a membership page is used
+ * as it is, so the page is never nested inside its own `next`.
+ */
 function membershipPath(next: string | null): Route {
+  if (next && isMembershipPage(next)) return asRoute(next);
   return asRoute(next && next !== "/" ? `/membership?next=${encodeURIComponent(next)}` : "/membership");
 }
 
@@ -118,9 +131,16 @@ export async function getCurrentPath(): Promise<string> {
   return search.startsWith("?") ? `${pathname}${search}` : pathname;
 }
 
-/** `/membership?next=<current path>` for the current request (the Payment Shield's redirect, §18). */
+/**
+ * `/membership?next=<current path>` for the current request (the Payment
+ * Shield's redirect, §18). The membership pages are exempt, so a guard on one
+ * of them never needs this; if one does, the target is plain /membership
+ * rather than the page itself.
+ */
 export async function membershipPathForCurrentRequest(): Promise<Route> {
-  return membershipPath(safeNextPath(await getCurrentPath()));
+  const current = safeNextPath(await getCurrentPath());
+  if (current && isMembershipPage(current)) return asRoute("/membership");
+  return membershipPath(current);
 }
 
 /** `/login?next=<current path>` for the current request. */

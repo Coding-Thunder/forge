@@ -69,6 +69,8 @@ export const ROUTE_ACCESS: readonly RouteAccess[] = [
   // Public pages (§24 "P").
   page("/", "anyone", "exempt"),
   page("/categories", "anyone", "exempt"),
+  page("/refund-policy", "anyone", "exempt"),
+  page("/shipping-policy", "anyone", "exempt"),
   page("/pricing", "anyone", "exempt"),
   page("/about", "anyone", "exempt"),
   page("/contact", "anyone", "exempt"),
@@ -173,9 +175,16 @@ export const ROUTE_ACCESS: readonly RouteAccess[] = [
 
 /**
  * Server actions that pass `membership: "exempt"` (§18), as `createAction`
- * names: "group.*" covers every action of a group. Name F7's membership
- * actions (checkout, verification, failure reporting, cancel, resume)
- * "membership.<verb>". Every other action requires membership.
+ * names: "group.*" covers every action of a group. Every other action
+ * requires membership. Names feature agents use:
+ * - "auth.<verb>" (A2), "notifications.<verb>" (A2), "contact.<verb>" (public form);
+ * - "onboarding.<verb>" for the setup wizard (F3);
+ * - "profile.<verb>", "portfolio.<verb>", "account.<verb>" and
+ *   "settings.<verb>" for profile, portfolio, account and settings pages (F3);
+ * - "membership.<verb>" for checkout, verification, failure reporting,
+ *   cancel and resume (F7), e.g. "membership.create_order",
+ *   "membership.verify_payment", "membership.report_failure",
+ *   "membership.cancel", "membership.resume".
  */
 export const MEMBERSHIP_EXEMPT_ACTIONS: readonly string[] = [
   "auth.*",
@@ -184,9 +193,27 @@ export const MEMBERSHIP_EXEMPT_ACTIONS: readonly string[] = [
   "profile.*",
   "portfolio.*",
   "account.*",
+  "settings.*",
   "membership.*",
   "contact.*",
 ];
+
+/**
+ * Actions anyone may call without signing in (`createPublicAction`): they
+ * skip every guard, including the Payment Shield, so only these names may
+ * use it. Everything a signed-in member does goes through `createAction`.
+ * F10's showcase sign-in is "demo.showcase_sign_in".
+ */
+export const PUBLIC_ACTIONS: readonly string[] = ["auth.*", "contact.*", "support_view.end", "demo.showcase_sign_in"];
+
+/**
+ * Route handlers that need no membership (§18 "Route handlers"), as
+ * ROUTE_ACCESS patterns. Uploads and file reads are exempt at the route and
+ * apply the Payment Shield per purpose and per file (src/server/storage).
+ */
+export const MEMBERSHIP_EXEMPT_API_ROUTES: readonly string[] = ROUTE_ACCESS.filter(
+  (entry) => entry.kind === "api" && entry.membership === "exempt",
+).map((entry) => entry.pattern);
 
 interface CompiledRoute {
   access: RouteAccess;
@@ -246,7 +273,16 @@ export function isMembershipExemptPath(pathname: string): boolean {
   return routeAccessFor(pathname)?.membership === "exempt";
 }
 
+function matchesActionRule(rule: string, name: string): boolean {
+  return rule.endsWith(".*") ? name.startsWith(rule.slice(0, -1)) && name.length > rule.length - 1 : name === rule;
+}
+
 /** Whether a `createAction` name is on the §18 allowlist (see MEMBERSHIP_EXEMPT_ACTIONS). */
 export function isMembershipExemptAction(name: string): boolean {
-  return MEMBERSHIP_EXEMPT_ACTIONS.some((rule) => (rule.endsWith(".*") ? name.startsWith(rule.slice(0, -1)) : name === rule));
+  return MEMBERSHIP_EXEMPT_ACTIONS.some((rule) => matchesActionRule(rule, name));
+}
+
+/** Whether an action name may use `createPublicAction` (see PUBLIC_ACTIONS). */
+export function isPublicAction(name: string): boolean {
+  return PUBLIC_ACTIONS.some((rule) => matchesActionRule(rule, name));
 }

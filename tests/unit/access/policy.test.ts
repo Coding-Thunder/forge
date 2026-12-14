@@ -4,12 +4,17 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { proxy } from "@/proxy";
 import {
+  MEMBERSHIP_EXEMPT_ACTIONS,
+  MEMBERSHIP_EXEMPT_API_ROUTES,
+  PUBLIC_ACTIONS,
   ROUTE_ACCESS,
   isMembershipExemptAction,
   isMembershipExemptPath,
+  isPublicAction,
   routeAccessFor,
   type RouteAccess,
 } from "@/server/access/policy";
+import { actionNameIn, exemptLiterals, exportedMethods, findCalls, membershipOptionsIn, stripComments } from "./source-scan";
 
 /**
  * The route policy must mirror docs/ARCHITECTURE.md §18 and §24, and the code
@@ -140,6 +145,35 @@ describe("ROUTE_ACCESS", () => {
       expect(byPattern.get(handler)?.membership, handler).toBe("exempt");
     }
   });
+
+  it("lists exactly the §18 action groups", () => {
+    const allowlist = section("Allowlist (membership exempt)", "Redirects (`postAuthRedirect`)");
+    const actionsLine = allowlist.split("\n").find((line) => line.startsWith("- Actions")) ?? "";
+    const [exemptPart = "", publicPart = ""] = actionsLine.split("Only `PUBLIC_ACTIONS`");
+    const documented = [...exemptPart.matchAll(/`([a-z_]+\.\*)`/g)].map((match) => match[1] ?? "");
+    expect(documented.length).toBeGreaterThan(5);
+    expect([...documented].sort()).toEqual([...MEMBERSHIP_EXEMPT_ACTIONS].sort());
+    const documentedPublic = [...publicPart.matchAll(/`([a-z_]+\.[a-z_*]+)`/g)].map((match) => match[1] ?? "");
+    expect([...documentedPublic].sort()).toEqual([...PUBLIC_ACTIONS].sort());
+  });
+
+  it("lists exactly the §18 route handlers", () => {
+    const allowlist = section("Allowlist (membership exempt)", "Redirects (`postAuthRedirect`)");
+    const handlersLine = allowlist.split("\n").find((line) => line.startsWith("- Route handlers:")) ?? "";
+    const globs = [...handlersLine.matchAll(/`(\/api\/[^`]+)`/g)].map((match) => match[1] ?? "");
+    const toRegex = (glob: string) =>
+      new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "§").replace(/\*/g, "[^/]+").replace(/§/g, ".+")}$`);
+    expect(globs.length).toBeGreaterThan(5);
+    for (const pattern of MEMBERSHIP_EXEMPT_API_ROUTES) {
+      expect(globs.filter((glob) => toRegex(glob).test(pattern)), `${pattern} is exempt but not in §18`).toHaveLength(1);
+    }
+    for (const glob of globs) {
+      expect(MEMBERSHIP_EXEMPT_API_ROUTES.some((pattern) => toRegex(glob).test(pattern)), `§18 lists ${glob}`).toBe(true);
+    }
+    for (const entry of ROUTE_ACCESS.filter((candidate) => candidate.kind === "api" && candidate.membership === "required")) {
+      expect(globs.some((glob) => toRegex(glob).test(entry.pattern)), entry.pattern).toBe(false);
+    }
+  });
 });
 
 describe("routeAccessFor", () => {
@@ -180,9 +214,26 @@ describe("isMembershipExemptAction", () => {
     expect(isMembershipExemptAction("auth.sign_in")).toBe(true);
     expect(isMembershipExemptAction("membership.create_order")).toBe(true);
     expect(isMembershipExemptAction("profile.update")).toBe(true);
+    expect(isMembershipExemptAction("settings.update_notifications")).toBe(true);
     expect(isMembershipExemptAction("proposals.submit")).toBe(false);
     expect(isMembershipExemptAction("authx.sign_in")).toBe(false);
     expect(isMembershipExemptAction("membership")).toBe(false);
+    expect(isMembershipExemptAction("membership.")).toBe(false);
+    expect(isMembershipExemptAction("jobs.profile.update")).toBe(false);
+  });
+});
+
+describe("isPublicAction", () => {
+  it("accepts only the sign-in family, the contact form, ending a support view and the showcase sign-in", () => {
+    expect(PUBLIC_ACTIONS.length).toBeGreaterThan(0);
+    expect(isPublicAction("auth.sign_in")).toBe(true);
+    expect(isPublicAction("contact.send")).toBe(true);
+    expect(isPublicAction("support_view.end")).toBe(true);
+    expect(isPublicAction("demo.showcase_sign_in")).toBe(true);
+    expect(isPublicAction("support_view.start")).toBe(false);
+    expect(isPublicAction("demo.reset")).toBe(false);
+    expect(isPublicAction("jobs.search")).toBe(false);
+    expect(isPublicAction("membership.create_order")).toBe(false);
   });
 });
 
@@ -205,9 +256,30 @@ function routeOf(file: string): string {
 const APP_FILES = walk(path.join(ROOT, "src/app"));
 const PAGES = APP_FILES.filter((file) => /[/\\]page\.tsx$/.test(file));
 const HANDLERS = APP_FILES.filter((file) => /[/\\]route\.ts$/.test(file));
-const EXEMPT_PATTERN = /membership:\s*"exempt"/;
-/** Layouts that check only the role (§18) or serve exempt pages only. */
-const EXEMPT_LAYOUTS = new Set(["/dashboard", "/client", "/onboarding"]);
+const GUARDS = ["requireViewer", "requireRole", "requirePermission", "requireActor", "requireApiViewer"] as const;
+const PAGE_GUARDS = ["requireViewer", "requireRole", "requirePermission"] as const;
+/** Area layouts that check only the role (§18); every page inside guards itself. */
+const ROLE_ONLY_LAYOUTS = new Set(["/dashboard", "/client"]);
+/** Modules that define the membership option rather than pass it. */
+const DEFINES_MEMBERSHIP_OPTION = new Set(["src/server/access/policy.ts", "src/server/auth/viewer.ts", "src/server/actions/_lib/action.ts"]);
+const SRC_FILES = walk(path.join(ROOT, "src")).filter((file) => /\.(ts|tsx)$/.test(file));
+
+function relativeOf(file: string): string {
+  return path.relative(ROOT, file).split(path.sep).join("/");
+}
+
+/** Why `file` may pass membership "exempt" to a guard, or null when it may not. */
+function exemptGuardAllowed(file: string): string | null {
+  const route = routeOf(file);
+  if (/[/\\]layout\.tsx$/.test(file)) {
+    if (ROLE_ONLY_LAYOUTS.has(route)) return "role-only area layout";
+    return byPattern.get(route)?.membership === "exempt" ? "layout of an exempt route" : null;
+  }
+  if (/[/\\](page\.tsx|route\.ts)$/.test(file) && file.startsWith(path.join(ROOT, "src/app"))) {
+    return byPattern.get(route)?.membership === "exempt" ? "exempt in ROUTE_ACCESS" : null;
+  }
+  return null;
+}
 
 describe("pages and route handlers", () => {
   it("are all listed in the policy", () => {
@@ -218,33 +290,105 @@ describe("pages and route handlers", () => {
     }
   });
 
-  it("pass membership \"exempt\" only where the policy allows it", () => {
-    for (const file of [...PAGES, ...HANDLERS]) {
-      if (!EXEMPT_PATTERN.test(readFileSync(file, "utf8"))) continue;
-      const route = routeOf(file);
-      expect(byPattern.get(route)?.membership, `${path.relative(ROOT, file)} passes membership "exempt"`).toBe("exempt");
+  it("call a page guard on every page that needs a signed-in account", () => {
+    for (const file of PAGES) {
+      const entry = byPattern.get(routeOf(file));
+      if (!entry || entry.audience === "anyone" || entry.audience === "development") continue;
+      const guards = findCalls(readFileSync(file, "utf8"), PAGE_GUARDS);
+      expect(guards.length, `${relativeOf(file)} must call requireViewer, requireRole or requirePermission`).toBeGreaterThan(0);
     }
-    for (const file of APP_FILES.filter((candidate) => /[/\\]layout\.tsx$/.test(candidate))) {
-      if (!EXEMPT_PATTERN.test(readFileSync(file, "utf8"))) continue;
-      expect(EXEMPT_LAYOUTS.has(routeOf(file)), `${path.relative(ROOT, file)} passes membership "exempt"`).toBe(true);
+  });
+
+  it("guard route handlers: mutations with requireActor and assertSameOrigin, member-only reads with a guard", () => {
+    for (const file of HANDLERS) {
+      const entry = byPattern.get(routeOf(file));
+      if (!entry || entry.audience === "system" || entry.pattern === "/api/auth/[...all]") continue;
+      const source = readFileSync(file, "utf8");
+      const methods = exportedMethods(source);
+      const calls = (names: readonly string[]) => findCalls(source, names).length;
+      if (methods.some((method) => ["POST", "PUT", "PATCH", "DELETE"].includes(method))) {
+        expect(calls(["requireActor"]), `${relativeOf(file)}: mutations need requireActor (read-only in support view)`).toBeGreaterThan(0);
+        expect(calls(["assertSameOrigin"]), `${relativeOf(file)}: mutations need assertSameOrigin`).toBeGreaterThan(0);
+      }
+      if (entry.membership === "required") {
+        expect(calls(["requireApiViewer", "requireActor"]), `${relativeOf(file)} is member-only`).toBeGreaterThan(0);
+      }
     }
   });
 });
 
-describe("server actions", () => {
-  it("pass membership \"exempt\" only when their name is allowlisted", () => {
-    const files = walk(path.join(ROOT, "src/server/actions")).filter((file) => file.endsWith(".ts"));
+describe("the membership option in code", () => {
+  it("appears as an \"exempt\" literal only as a guard's or an action's membership option", () => {
+    for (const file of SRC_FILES) {
+      const relative = relativeOf(file);
+      if (DEFINES_MEMBERSHIP_OPTION.has(relative)) continue;
+      const source = readFileSync(file, "utf8");
+      const literals = exemptLiterals(source);
+      if (literals.length === 0) continue;
+      for (const literal of literals) {
+        expect(literal.asMembershipOption, `${relative}: an "exempt" literal outside a membership option`).toBe(true);
+      }
+      const inCalls = [...findCalls(source, GUARDS), ...findCalls(source, ["createAction"])]
+        .flatMap((call) => membershipOptionsIn(call.args))
+        .filter((value) => value === "exempt").length;
+      expect(inCalls, `${relative}: membership "exempt" outside a guard call or createAction config`).toBe(literals.length);
+    }
+  });
+
+  it("is passed to guards only as a literal, and \"exempt\" only where the policy allows it", () => {
+    let exempted = 0;
+    for (const file of SRC_FILES) {
+      const relative = relativeOf(file);
+      if (DEFINES_MEMBERSHIP_OPTION.has(relative)) continue;
+      for (const call of findCalls(readFileSync(file, "utf8"), GUARDS)) {
+        const values = membershipOptionsIn(call.args);
+        expect(values, `${relative}: ${call.callee} gets a membership value the policy cannot check`).not.toContain("dynamic");
+        if (!values.includes("exempt")) continue;
+        exempted += 1;
+        expect(exemptGuardAllowed(file), `${relative}: ${call.callee} passes membership "exempt"`).not.toBeNull();
+      }
+    }
+    expect(exempted).toBeGreaterThan(0);
+  });
+
+  it("is passed to createAction only as a literal, and \"exempt\" only for allowlisted names", () => {
     let checked = 0;
-    for (const file of files) {
-      const chunks = readFileSync(file, "utf8").split(/\bcreate(?:Public)?Action\(\{/).slice(1);
-      for (const chunk of chunks) {
-        const name = /name:\s*"([^"]+)"/.exec(chunk)?.[1];
-        if (!name || !EXEMPT_PATTERN.test(chunk)) continue;
+    for (const file of SRC_FILES) {
+      const relative = relativeOf(file);
+      if (DEFINES_MEMBERSHIP_OPTION.has(relative)) continue;
+      for (const call of findCalls(readFileSync(file, "utf8"), ["createAction"])) {
+        const name = actionNameIn(call.args);
+        expect(name, `${relative}: createAction needs a literal name`).not.toBeNull();
+        const values = membershipOptionsIn(call.args);
+        expect(values, `${relative}: ${name} gets a membership value the policy cannot check`).not.toContain("dynamic");
+        if (!values.includes("exempt")) continue;
         checked += 1;
-        expect(isMembershipExemptAction(name), `${path.relative(ROOT, file)}: ${name} passes membership "exempt"`).toBe(true);
+        expect(isMembershipExemptAction(name ?? ""), `${relative}: ${name} passes membership "exempt"`).toBe(true);
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it("is never skipped through createPublicAction except for the public actions", () => {
+    let checked = 0;
+    for (const file of SRC_FILES) {
+      const relative = relativeOf(file);
+      if (DEFINES_MEMBERSHIP_OPTION.has(relative)) continue;
+      for (const call of findCalls(readFileSync(file, "utf8"), ["createPublicAction"])) {
+        checked += 1;
+        const name = actionNameIn(call.args);
+        expect(name, `${relative}: createPublicAction needs a literal name`).not.toBeNull();
+        expect(isPublicAction(name ?? ""), `${relative}: ${name} may not be a public action (PUBLIC_ACTIONS)`).toBe(true);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("keeps the wrappers themselves secure by default", () => {
+    const viewer = stripComments(readFileSync(path.join(ROOT, "src/server/auth/viewer.ts"), "utf8"));
+    expect(viewer).toMatch(/requirement === "exempt"\) return false/);
+    const action = stripComments(readFileSync(path.join(ROOT, "src/server/actions/_lib/action.ts"), "utf8"));
+    expect(action).toMatch(/membership: config\.membership/);
   });
 });
 

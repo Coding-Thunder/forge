@@ -5,7 +5,8 @@ import { TransactionModel, type TransactionAttrs, type TransactionDocument } fro
 import { UserModel } from "@/server/models/user";
 import { WebhookEventModel, type WebhookEventAttrs, type WebhookEventDocument } from "@/server/models/webhook-event";
 import { WithdrawalModel, type WithdrawalAttrs, type WithdrawalDocument } from "@/server/models/withdrawal";
-import { daysFromNow, nextFactoryId } from "./sequence";
+import { paidSubscriptionAttrs, refreshFixtureMembership, releaseFixtureSubscription } from "./membership";
+import { nextFactoryId } from "./sequence";
 import { createClientUser, createFreelancerUser } from "./users";
 
 /**
@@ -13,11 +14,14 @@ import { createClientUser, createFreelancerUser } from "./users";
  * (`order_test…`, `pay_test…`) and unique per file.
  */
 
-/** A CAPTURED Razorpay TEST subscription payment of ₹99. */
+/**
+ * A CAPTURED Razorpay TEST subscription payment of ₹99. Without `user`, the
+ * payer is a new client with no membership records of its own.
+ */
 export async function createTransaction(overrides: Partial<TransactionAttrs> = {}): Promise<TransactionDocument> {
   const n = nextFactoryId();
   const isDemo = overrides.isDemo ?? false;
-  const user = overrides.user ?? (await createClientUser({ isDemo }))._id;
+  const user = overrides.user ?? (await createClientUser({ isDemo, membership: "none" }))._id;
   return TransactionModel.create({
     user,
     kind: "SUBSCRIPTION_PAYMENT",
@@ -39,27 +43,17 @@ export async function createTransaction(overrides: Partial<TransactionAttrs> = {
  * An ACTIVE paid monthly membership in its first (introductory) period, funded
  * by a Razorpay TEST payment (`source` PAYMENT, `environment` TEST: counted in
  * tests, see `countedMembershipEnvironments()`). Real users may have only one
- * non-demo subscription.
+ * non-demo subscription: for a user made by `createUser()` (a member by
+ * default), this one replaces the subscription the factory stored. Without
+ * `user`, the subscriber is a new freelancer with no other membership records.
  */
 export async function createSubscription(overrides: Partial<SubscriptionAttrs> = {}): Promise<SubscriptionDocument> {
   const isDemo = overrides.isDemo ?? false;
-  const user = overrides.user ?? (await createFreelancerUser({ isDemo }))._id;
-  return SubscriptionModel.create({
-    user,
-    plan: "MONTHLY",
-    source: "PAYMENT",
-    environment: "TEST",
-    priceApplied: 7_900,
-    introApplied: true,
-    status: "ACTIVE",
-    currentPeriodStart: new Date(),
-    currentPeriodEnd: daysFromNow(30),
-    cancelAtPeriodEnd: false,
-    periodsPaid: 1,
-    introPeriodsUsed: 1,
-    isDemo,
-    ...overrides,
-  });
+  const user = overrides.user ?? (await createFreelancerUser({ isDemo, membership: "none" }))._id;
+  if (!isDemo) await releaseFixtureSubscription(user);
+  const subscription = await SubscriptionModel.create({ ...paidSubscriptionAttrs(user, isDemo), ...overrides });
+  await refreshFixtureMembership(user);
+  return subscription;
 }
 
 /** A PAID TEST invoice for a transaction (creates the transaction unless given). */

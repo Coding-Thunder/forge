@@ -75,7 +75,7 @@ export function TopBar({ area, viewer, lockedPaths = [], sampleNotifications }: 
           </Tooltip>
         ) : null}
         {config.notificationsHref ? <NotificationBell href={config.notificationsHref} sample={sampleNotifications} /> : null}
-        <UserMenu viewer={viewer} preview={preview} />
+        <UserMenu viewer={viewer} preview={preview} lockedPaths={lockedPaths} />
       </div>
     </header>
   );

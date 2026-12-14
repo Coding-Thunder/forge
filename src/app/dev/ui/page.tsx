@@ -57,6 +57,7 @@ import { UserAvatar, type UserAvatarSize } from "@/components/shared/user-avatar
 import { AnnouncementList } from "@/components/layout/announcement-list";
 import { DemoEnvironmentBar } from "@/components/layout/demo-environment-banner";
 import { EmailVerificationBanner } from "@/components/layout/email-verification-banner";
+import { MembershipBanner } from "@/components/layout/membership-banner";
 import { toRoute } from "@/components/layout/nav";
 import { SupportViewBar } from "@/components/layout/support-view-banner";
 import { PROPOSAL_STATUSES, PROPOSAL_STATUS_LABELS } from "@/lib/domain/enums";
@@ -66,7 +67,9 @@ import { cn } from "@/lib/utils";
 import { FormDemo } from "./_components/form-demo";
 import { ConfirmDialogDemo, ToastDemo } from "./_components/interactive-demos";
 import {
+  SAMPLE_MEMBERSHIP_STATES,
   SAMPLE_NON_MEMBER_VIEWER,
+  SAMPLE_NOW,
   SAMPLE_PROPOSALS,
   SAMPLE_RICH_TEXT,
   SAMPLE_SUPPORT_VIEWER,
@@ -631,7 +634,7 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
                   <ToneBadge tone="accent">Accent</ToneBadge>
                 </Row>
               </Specimen>
-              <Specimen label="Markers">
+              <Specimen label="Markers" note="DemoBadge is for admin pages only (§17); member-facing pages never mark items as demo">
                 <Row className="gap-2">
                   <DemoBadge />
                   <Badge variant="outline">
@@ -709,7 +712,6 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
                   label="Payments recorded"
                   value={<Money amount={425_000_000} compact />}
                   icon={WalletIcon}
-                  badge={<DemoBadge />}
                   href={toRoute("/client/payments")}
                 />
               </StatGrid>
@@ -748,7 +750,7 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
           </GuideSection>
 
           {/* Tables */}
-          <GuideSection id="tables" description="Lists are URL-driven: search, filters, sorting and the page number live in the query string, so the server renders the right rows and links can be shared. Try it on the sample proposals below.">
+          <GuideSection id="tables" description="Lists are URL-driven: search, filters, sorting and the page number live in the query string, so the server renders the right rows and links can be shared. Try it on the sample proposals below, shown as an admin table: the demo marker and the Hide demo filter appear in the admin console only (§17).">
             <div className="space-y-3">
               <FilterBar
                 search={{ placeholder: "Search freelancers or jobs", label: "Search sample proposals" }}
@@ -767,7 +769,7 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
                 columns={PROPOSAL_COLUMNS}
                 rows={rows}
                 getRowKey={(row) => row.id}
-                caption="Sample proposals"
+                caption="Sample proposals (admin view)"
                 mobile="cards"
                 isRowHighlighted={(row) => row.status === "SHORTLISTED"}
                 empty={
@@ -994,16 +996,34 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
           </GuideSection>
 
           {/* Banners */}
-          <GuideSection id="banners" description="Global banners sit above the page in this order: demo environment, support view, then email verification and announcements inside each layout. Previews below use sample viewers and their buttons are inert.">
+          <GuideSection id="banners" description="Global banners sit above the page in this order: demo environment, support view, then email verification, membership and announcements inside each layout. Previews below use sample viewers and their buttons are inert.">
             <div className="space-y-4">
-              <Specimen label="Demo environment" note="While demo mode is on" surface="bare" className="overflow-hidden rounded-lg border">
-                <DemoEnvironmentBar />
+              <Specimen label="Simulated marketplace" note="While demo mode is on; hidden for the rest of the visit when dismissed" surface="bare" className="overflow-hidden rounded-lg border">
+                <DemoEnvironmentBar preview />
               </Specimen>
               <Specimen label="Support view" note="Sample: an admin viewing Meera Nair" surface="bare" className="overflow-hidden rounded-lg">
                 <SupportViewBar viewer={SAMPLE_SUPPORT_VIEWER} preview />
               </Specimen>
               <Specimen label="Email verification" note="Sample viewer with an unverified address" surface="bare" className="overflow-hidden rounded-lg border">
                 <EmailVerificationBanner viewer={SAMPLE_UNVERIFIED_VIEWER} preview />
+              </Specimen>
+              {SAMPLE_MEMBERSHIP_STATES.map((state) => (
+                <Specimen
+                  key={state.label}
+                  label={`Membership: ${state.label.toLowerCase()}`}
+                  note="Freelancer and client areas (§18)"
+                  surface="bare"
+                  className="overflow-hidden rounded-lg border"
+                >
+                  <MembershipBanner
+                    viewer={{ ...SAMPLE_NON_MEMBER_VIEWER, role: state.role, membership: state.membership }}
+                    checkoutOpen
+                    now={SAMPLE_NOW}
+                  />
+                </Specimen>
+              ))}
+              <Specimen label="Membership: checkout not open yet" note="No membership while checkout is closed (§21)" surface="bare" className="overflow-hidden rounded-lg border">
+                <MembershipBanner viewer={SAMPLE_NON_MEMBER_VIEWER} checkoutOpen={false} now={SAMPLE_NOW} />
               </Specimen>
               <Specimen label="Announcements" note="Dismissible; dismissals are remembered in this browser" surface="bare" className="overflow-hidden rounded-lg border">
                 <AnnouncementList

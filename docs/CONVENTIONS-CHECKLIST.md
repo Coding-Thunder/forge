@@ -8,14 +8,37 @@ For the ten wave-2 agents. `docs/ARCHITECTURE.md` is the contract and wins over 
 - Every page and route handler you add must be in §24 **and** in `ROUTE_ACCESS` in `src/server/access/policy.ts`. `tests/unit/access/policy.test.ts` fails for any `page.tsx` or `route.ts` that is not listed. Do not edit `policy.ts`; ask for changes in your report.
 - Payment Shield (§18): every guard and every `createAction` requires membership unless told otherwise. Pass `membership: "exempt"` only where `policy.ts` says exempt:
   - pages: the public pages, `/onboarding`, `/membership`, `/membership/status`, `/dashboard/{profile,portfolio,settings,notifications,subscription}`, `/client/{notifications,payments,settings}`, `/invoices/[id]`;
-  - actions whose `name` starts with `auth.`, `notifications.`, `onboarding.`, `profile.`, `portfolio.`, `account.`, `membership.` or `contact.` (F7: name the membership actions `membership.<verb>`).
+  - actions whose `name` starts with `auth.`, `notifications.`, `onboarding.`, `profile.`, `portfolio.`, `account.`, `settings.`, `membership.` or `contact.` (`MEMBERSHIP_EXEMPT_ACTIONS`; F7: name the membership actions `membership.<verb>`, e.g. `membership.create_order`, `membership.verify_payment`, `membership.report_failure`, `membership.cancel`, `membership.resume`);
+  - route handlers marked exempt in `ROUTE_ACCESS` (`MEMBERSHIP_EXEMPT_API_ROUTES`).
 
-  The policy test scans `src/app` and `src/server/actions` for `membership: "exempt"` and fails anywhere else.
+  See "Payment Shield" below for what the policy test checks.
 - Server modules start with `import "server-only";`. Client components import isomorphic code (`@/lib/**`, `@/components/**`), server actions from `@/server/actions/*` and types (`import type`); never runtime code from any other `@/server/**` module.
 - Not allowed: `any`, `@ts-ignore`, TODO/FIXME, `console.*` (use `logger.info("domain.event", { ... })` from `@/server/logger`), commented-out code, placeholder text, `"use cache"`, `cacheLife`, `cacheTag`, `updateTag`, `export const instant` (Cache Components is off).
 - Money is integer paise; show it with `<Money>` or `<MoneyRange>`. DTOs carry ids as strings (`toId`) and dates as ISO strings (`toIso`).
-- Demo data (§17): public listings and searches spread `demoFilter(demoMode)`; every mutation calls `assertSameDataRealm(actor, entity)`; render `<DemoBadge />` beside every demo entity.
+- Demo data (§17): public listings and searches spread `demoFilter(demoMode)`; every mutation calls `assertSameDataRealm(actor, entity)`. The DemoEnvironmentBanner discloses the simulated marketplace on every page, so member-facing pages show **no** per-item demo badge and no technical labels (`isDemo`, batch ids). `<DemoBadge />` is for admin pages only. The only captions on member pages: "Sample review" on demo reviews, "Simulated" on demo amounts, "Sample profile" on demo profile pages, and the plain note that replaces a CTA a real account cannot use on a demo entity.
 - Databases: tests use the Vitest memory replica set only. Never open `.env.prod` or `.env.local`, never touch port 27017, and never weaken, bypass or mock the production-data guards (§27).
+
+## Payment Shield
+
+Membership is worked out on every request (`getMembership`, exposed as `viewer.membership`). It is never cached between requests or stored on the user.
+
+- Without membership access:
+  - pages (`requireViewer`, `requireRole`, `requirePermission`) redirect to `/membership?next=<current path>`, after the sign-in, onboarding and role or permission checks;
+  - actions (`createAction`) and route handlers (`requireActor`, `requireApiViewer`) fail with `MembershipRequiredError`: 402, code `MEMBERSHIP_REQUIRED`. `requireActor` checks, in order: signed in, support view (read only), onboarding, role, permission, membership, verified email;
+  - services that count usage call `assertCanSubmitProposal(actor)` or `assertCanOpenJob(actor)` from `@/server/billing/entitlements`. They throw `MembershipRequiredError` first, then `PlanLimitError`, and read the database themselves, so an old or forged actor cannot get through.
+- The area layouts (`/dashboard`, `/client`) check only the role, so every page calls its own guard.
+- Do not build membership prompts.
+  - The app shell already shows `MembershipBanner` (no membership, payment being confirmed, payment failed, ended, ending soon, cancelled) and locks member-only navigation.
+  - `handleActionResult` and `<FormRootError />` add a "Choose a plan" link to `/membership` for `MEMBERSHIP_REQUIRED`. For your own error UI, use `actionErrorLink(error, next?)` from `@/lib/forms`.
+  - A link to a member-only page shown to someone without access uses `membershipHref(path)` (§11).
+- `tests/unit/access/policy.test.ts` checks all of `src`:
+  - every `page.tsx` and `route.ts` is in `ROUTE_ACCESS`, which must match §24 and the §18 allowlist;
+  - every page that needs a signed-in account calls `requireViewer`, `requireRole` or `requirePermission` itself. A layout's guard does not count;
+  - mutating route handlers call `requireActor` and `assertSameOrigin`. Member-only route handlers call `requireApiViewer` or `requireActor`;
+  - an `"exempt"` string, in any quote style, appears only as the `membership` option of a guard call or a `createAction` config, and only where the policy allows it;
+  - `membership` and the action `name` are literals written in the call: no variables, spreads, conditionals or values built at runtime. Only the exact value `"exempt"` skips the check; anything else counts as required;
+  - `createPublicAction` is only for `PUBLIC_ACTIONS` (`auth.*`, `contact.*`, `support_view.end`, `demo.showcase_sign_in`).
+- Tests: factory users are members (§8). To test the shield, create the user with `membership: "none"` (or `"pending"`, `"failed"`, `"expired"`, `"refunded"`, `"revoked"`). Pages should then redirect to `/membership?next=...` and actions should return `MEMBERSHIP_REQUIRED`.
 
 ## 1. Protected page with loading and empty states
 
@@ -25,7 +48,6 @@ For the ten wave-2 agents. `docs/ARCHITECTURE.md` is the contract and wins over 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookmarkIcon } from "lucide-react";
-import { DemoBadge } from "@/components/shared/demo-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MoneyRange } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
@@ -66,7 +88,6 @@ export default async function SavedJobsPage({ searchParams }: PageProps<"/dashbo
                 <ItemContent>
                   <ItemTitle>
                     {job ? <Link href={`/jobs/${job.slug}`}>{job.title}</Link> : "This job is no longer available"}
-                    {job?.isDemo ? <DemoBadge /> : null}
                   </ItemTitle>
                   <ItemDescription>
                     {job ? <MoneyRange min={job.budgetMin} max={job.budgetMax} per={job.budgetType === "HOURLY" ? "hour" : undefined} /> : null}{" "}
@@ -294,9 +315,9 @@ export const withdrawProposalAction = createAction({
 ```
 
 - A `"use server"` file exports only actions. Names are `<domain>.<verb>` in snake_case (`proposals.withdraw`, `jobs.close`).
-- Options: `roles`, `permission`, `requireVerifiedEmail`, `allowIncompleteOnboarding`, `membership` (see "Before you start"), `rateLimit` (per actor), `successMessage`. Rate-limit proposals, messages, invitations, reports and payment orders.
+- Options: `roles`, `permission`, `requireVerifiedEmail`, `allowIncompleteOnboarding`, `membership` (see "Payment Shield"), `rateLimit` (per actor), `successMessage`. Rate-limit proposals, messages, invitations, reports and payment orders.
 - The handler calls services, then `revalidatePath(...)` for the pages that changed; no data logic in the action. Signed-out callers, support views and wrong roles never reach the handler.
-- Forms for signed-out visitors (contact) use `createPublicAction({ name, schema, rateLimit, handler: (input, { viewer, ip }) => ... })`.
+- Forms for signed-out visitors (contact) use `createPublicAction({ name, schema, rateLimit, handler: (input, { viewer, ip }) => ... })`. It skips every account check, so only the names in `PUBLIC_ACTIONS` may use it.
 
 ## 6. Client form
 
@@ -455,7 +476,13 @@ describe("withdrawProposal", () => {
 ```
 
 - Call `setupTestDatabase()` at the top level. It is the same function as `useTestDatabase`, which ESLint's hooks rule rejects at module level. Each file gets its own throwaway database, cleared after every test.
-- Factories are in `tests/factories` (`createActor`, `createUser`, `createJob`, `createProposal`, `createContract`, `createSubscription`, and more). `createActor({ role, membership })` returns `{ user, actor }`. CLIENT and FREELANCER actors are members by default; pass `membership: "none"` to test the Payment Shield.
+- Factories are in `tests/factories` (`createActor`, `createUser`, `createJob`, `createProposal`, `createContract`, `createSubscription`, and more). `createActor({ role, membership })` returns `{ user, actor }`.
+- Membership in factories (§18):
+  - `createUser`, `createClientUser`, `createFreelancerUser` and `createActor` give real CLIENT and FREELANCER accounts an ACTIVE paid membership: a TEST payment, 30 days.
+  - Pass `membership` for another state: `"none"`, `"pending"` (with a checkout transaction), `"failed"`, `"expired"`, `"refunded"`, `"revoked"` or `"complimentary"`. Admins are always STAFF; demo accounts are always DEMO.
+  - `createSubscription({ user, ...overrides })` replaces the subscription the factory made for that user. Never call `SubscriptionModel.create` for a factory user: only one real subscription per user is allowed.
+  - Without a `user`, `createSubscription` and `createTransaction` create a non-member to own the record.
+  - `createPasswordUser` in `tests/integration/auth/helpers.ts` also makes a member; pass `member: false` or `membership`.
 - `catchError(promise)` returns the thrown error and fails the test when nothing is thrown.
 - To test an action end to end, sign in for real with `createPasswordUser` and `signIn` from `tests/integration/auth/helpers.ts` (as in `action-wrapper.test.ts`). `tests/helpers/next.ts` has `expectRedirect`, `expectNotFound`, `setRequestHeaders` and `getRevalidatedPaths`.
 - Cover at least: the happy path, wrong role, non-owner, validation, state conflict and the demo realm (§25).

@@ -20,9 +20,9 @@ const echo = createAction({
   handler: async (input, { actor }) => ({ title: input.title, actorId: actor.id }),
 });
 
-/** Signs in a new account; members by default so the Payment Shield does not hide what a test is about. */
+/** Signs in a new account (CLIENT and FREELANCER accounts are members unless a test says otherwise). */
 async function signedIn(options: Parameters<typeof createPasswordUser>[0] = {}) {
-  const user = await createPasswordUser({ member: true, ...options });
+  const user = await createPasswordUser(options);
   await signIn(user.email);
   return user;
 }
@@ -91,10 +91,12 @@ describe("createAction", () => {
 
   it("requires finished onboarding unless the action allows otherwise", async () => {
     await signedIn({ role: null });
+    // Accounts without a role have no membership yet; onboarding actions are exempt (§18).
     const onboarding = createAction({
-      name: "tests.onboarding",
+      name: "onboarding.tests",
       schema: z.object({}),
       allowIncompleteOnboarding: true,
+      membership: "exempt",
       handler: async () => "ok",
     });
     expect(await echo({ title: "Logo design" })).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
@@ -159,7 +161,7 @@ describe("createAction", () => {
     if (!third.ok) expect(third.error.retryAfterSec).toBeGreaterThan(0);
 
     // Another user has their own budget.
-    const other = await createPasswordUser({ member: true });
+    const other = await createPasswordUser();
     await signIn(other.email);
     expect(await limited({})).toMatchObject({ ok: true });
     expect(user.userId).not.toBe(other.userId);

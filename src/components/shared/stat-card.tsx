@@ -21,7 +21,7 @@ export interface StatCardProps {
   hint?: React.ReactNode;
   icon?: LucideIcon;
   trend?: StatTrend;
-  /** Rendered next to the label, e.g. <DemoBadge /> or a "Test mode" badge. */
+  /** Rendered next to the label, e.g. a "Test mode" badge (admin pages may add a DemoBadge, §17). */
   badge?: React.ReactNode;
   /** Makes the whole card a link to the detailed view. */
   href?: Route;

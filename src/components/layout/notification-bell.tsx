@@ -10,7 +10,6 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { DemoBadge } from "@/components/shared/demo-badge";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { useViewer } from "@/components/layout/viewer-provider";
 import { markAllNotificationsReadAction, markNotificationsReadAction } from "@/server/actions/notifications";
@@ -208,7 +207,6 @@ export function NotificationBell({ href, sample }: NotificationBellProps) {
                         <span className={cn("line-clamp-2", item.readAt ? "text-foreground/80" : "font-medium text-foreground")}>
                           {item.title}
                         </span>
-                        {item.isDemo ? <DemoBadge className="shrink-0" /> : null}
                       </span>
                       {item.body ? <span className="line-clamp-2 block type-caption text-muted-foreground">{item.body}</span> : null}
                       <RelativeTime date={item.createdAt} className="block type-caption text-muted-foreground" />

@@ -347,7 +347,7 @@ describe("upload and file routes", () => {
   it("uploads for a signed-in user from the app's own origin", async () => {
     expect((await upload(uploadRequest(formWith(PNG_BYTES, "me.png", "AVATAR")))).status).toBe(401);
 
-    const user = await createPasswordUser();
+    const user = await createPasswordUser({ membership: "none" });
     await signIn(user.email);
     expect((await upload(uploadRequest(formWith(PNG_BYTES, "me.png", "AVATAR"), "https://evil.example"))).status).toBe(403);
     const bad = await upload(uploadRequest(formWith(PNG_BYTES, "me.png", "SELFIE")));

@@ -139,7 +139,7 @@ describe("getMembership", () => {
   });
 
   it("follows the latest checkout: PENDING for a day, FAILED when it failed", async () => {
-    const user = await createFreelancerUser();
+    const user = await createFreelancerUser({ membership: "none" });
     const now = new Date();
     const open = await createTransaction({ user: user._id, status: "PENDING", createdAt: new Date(now.getTime() - 2 * HOUR) });
     expect(await getMembership(subjectOf(user), now)).toMatchObject({
@@ -158,7 +158,7 @@ describe("getMembership", () => {
   });
 
   it("ignores demo checkouts and other kinds of payment", async () => {
-    const user = await createClientUser();
+    const user = await createClientUser({ membership: "none" });
     await createTransaction({ user: user._id, status: "PENDING", isDemo: true });
     await createTransaction({ user: user._id, status: "PENDING", kind: "MILESTONE_PAYMENT" });
     expect(await getMembership(subjectOf(user))).toEqual(NO_MEMBERSHIP);
@@ -191,7 +191,7 @@ describe("proposal usage", () => {
 describe("getEntitlements", () => {
   it("combines the membership with member limits and current usage", async () => {
     await createPlatformSettings({ plans: { member: { freelancerProposalsPerMonth: 40, clientOpenJobs: 5 } } });
-    const freelancer = await createFreelancerUser();
+    const freelancer = await createFreelancerUser({ membership: "none" });
     await createProposal({ freelancer: freelancer._id });
     expect(await getEntitlements(freelancer._id.toHexString())).toEqual({
       ...NO_MEMBERSHIP,
@@ -209,7 +209,7 @@ describe("getEntitlements", () => {
 describe("limits", () => {
   it("checks membership first, then the monthly proposal allowance", async () => {
     await createPlatformSettings({ plans: { member: { freelancerProposalsPerMonth: 2 } } });
-    const freelancer = await createFreelancerUser();
+    const freelancer = await createFreelancerUser({ membership: "none" });
     const actor = actorFromUser(freelancer);
     expect(await catchError(assertCanSubmitProposal(actor))).toBeInstanceOf(MembershipRequiredError);
 
@@ -225,7 +225,7 @@ describe("limits", () => {
 
   it("checks membership first, then the open job limit", async () => {
     await createPlatformSettings({ plans: { member: { clientOpenJobs: 2 } } });
-    const client = await createClientUser();
+    const client = await createClientUser({ membership: "none" });
     const actor = actorFromUser(client);
     expect(await catchError(assertCanOpenJob(actor))).toBeInstanceOf(MembershipRequiredError);
 

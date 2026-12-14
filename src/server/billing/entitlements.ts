@@ -1,8 +1,9 @@
 import "server-only";
-import { env, razorpayConfig } from "@/lib/env";
+import { env } from "@/lib/env";
 import type { PlanLimits } from "@/lib/domain/platform-settings";
 import {
   MEMBERSHIP_STATUSES,
+  SUBSCRIPTION_PLANS,
   SUBSCRIPTION_SOURCES,
   type MembershipStatus,
   type PaymentEnvironment,
@@ -31,10 +32,12 @@ import { getPlatformSettings } from "@/server/services/settings";
  * - DEMO: demo accounts (`user.isDemo`, which sign-up can never set). Never
  *   derived from settings and never granted to a real account.
  * - ACTIVE: a subscription with `isDemo` false, status ACTIVE,
- *   `currentPeriodEnd` in the future, `source` PAYMENT or COMPLIMENTARY and
- *   an `environment` this process counts (see `countedMembershipEnvironments`:
+ *   `currentPeriodEnd` in the future, `source` PAYMENT (with a TEST or LIVE
+ *   `environment`: a verified Razorpay payment) or COMPLIMENTARY, and an
+ *   `environment` this process counts (see `countedMembershipEnvironments`:
  *   test and live payments never mix). Subscriptions without a recognised
- *   `source` never grant access.
+ *   `source`, and records without an explicit `isDemo: false`, never grant
+ *   access.
  * - Otherwise PENDING (an open checkout: a SUBSCRIPTION_PAYMENT transaction in
  *   CREATED/PENDING less than 24 hours old, in the current payment
  *   environment), FAILED (the latest such checkout failed), EXPIRED (a period
@@ -109,16 +112,32 @@ function membershipWithoutSubscription(status: MembershipStatus, hasAccess: bool
 /** The membership of someone who has never paid (also used for unknown users). */
 export const NO_MEMBERSHIP: Readonly<Membership> = Object.freeze(membershipWithoutSubscription("NONE", false));
 
-function membershipSource(doc: object): MembershipSource | null {
-  const value = "source" in doc ? doc.source : undefined;
-  return value === "PAYMENT" || value === "COMPLIMENTARY" ? value : null;
+/**
+ * The source that lets a subscription count, or null. PAYMENT counts only
+ * with a TEST or LIVE environment (a Razorpay payment); NONE is for
+ * complimentary memberships.
+ */
+function membershipSource(doc: { source?: unknown; environment?: unknown }): MembershipSource | null {
+  if (doc.source === "COMPLIMENTARY") return "COMPLIMENTARY";
+  if (doc.source === "PAYMENT" && (doc.environment === "TEST" || doc.environment === "LIVE")) return "PAYMENT";
+  return null;
 }
 
-/** Razorpay mode of this process (TEST or LIVE keys), or null when payments are not configured. */
+function knownPlan(value: unknown): SubscriptionPlan | null {
+  return (SUBSCRIPTION_PLANS as readonly unknown[]).includes(value) ? (value as SubscriptionPlan) : null;
+}
+
+/**
+ * Razorpay mode of the keys this process holds (TEST or LIVE), or null
+ * without keys. Live keys make it LIVE even where this process does not use
+ * them for payments (development, tests, local production builds; see
+ * `razorpayState()`): test payments never count next to live keys (§18).
+ */
 export function currentPaymentEnvironment(): Extract<PaymentEnvironment, "TEST" | "LIVE"> | null {
-  const config = razorpayConfig();
-  if (!config) return null;
-  return config.mode === "live" ? "LIVE" : "TEST";
+  const keyId = env().RAZORPAY_KEY_ID;
+  if (keyId?.startsWith("rzp_live_")) return "LIVE";
+  if (keyId?.startsWith("rzp_test_")) return "TEST";
+  return null;
 }
 
 /**
@@ -165,7 +184,7 @@ export async function getMembership(user: MembershipSubject, now: Date = new Dat
   const [subscriptions, latestCheckout] = await Promise.all([
     SubscriptionModel.find({
       user: user.id,
-      isDemo: { $ne: true },
+      isDemo: false,
       environment: { $in: countedMembershipEnvironments() },
     })
       .sort({ currentPeriodEnd: -1, createdAt: -1 })
@@ -174,7 +193,7 @@ export async function getMembership(user: MembershipSubject, now: Date = new Dat
     TransactionModel.findOne({
       user: user.id,
       kind: "SUBSCRIPTION_PAYMENT",
-      isDemo: { $ne: true },
+      isDemo: false,
       environment: { $in: checkoutEnvironments() },
     })
       .sort({ createdAt: -1 })
@@ -210,7 +229,7 @@ export async function getMembership(user: MembershipSubject, now: Date = new Dat
   return {
     status,
     hasAccess: status === "ACTIVE",
-    plan: shown?.doc.plan ?? null,
+    plan: shown ? knownPlan(shown.doc.plan) : null,
     source: shown?.source ?? null,
     subscriptionId: shown ? shown.doc._id.toHexString() : null,
     periodEnd: toIsoOrNull(periodEnd),

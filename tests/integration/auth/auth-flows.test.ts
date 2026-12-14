@@ -186,8 +186,8 @@ describe("sign-in", () => {
   });
 
   it("sends clients and freelancers without a membership to /membership first", async () => {
-    const freelancer = await createPasswordUser({ role: "FREELANCER" });
-    const client = await createPasswordUser({ role: "CLIENT" });
+    const freelancer = await createPasswordUser({ role: "FREELANCER", membership: "none" });
+    const client = await createPasswordUser({ role: "CLIENT", membership: "expired" });
     requestFrom("198.51.100.2");
     expect(await signInAction({ email: freelancer.email, password: TEST_PASSWORD })).toEqual({
       ok: true,
@@ -262,7 +262,7 @@ describe("sessions", () => {
       role: "CLIENT",
       email: user.email,
       supportView: null,
-      membership: { status: "NONE", hasAccess: false },
+      membership: { status: "ACTIVE", hasAccess: true },
     });
 
     requestFrom("198.51.100.20");

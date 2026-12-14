@@ -24,7 +24,7 @@ export interface PageHeaderProps {
   /** Buttons or links aligned to the right on wide screens. */
   actions?: React.ReactNode;
   breadcrumbs?: BreadcrumbEntry[];
-  /** Small row under the description: status badges, Demo badge, dates. */
+  /** Small row under the description: status badges and dates (admin pages may add a DemoBadge, §17). */
   meta?: React.ReactNode;
   /** Short label above the title, e.g. the area or the entity type. */
   eyebrow?: React.ReactNode;

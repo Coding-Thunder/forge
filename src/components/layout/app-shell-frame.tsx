@@ -16,6 +16,8 @@ export interface AppShellFrameProps {
   viewer: ClientViewer;
   /** Member-only nav paths the viewer cannot open yet (from `lockedNavPaths`, §18). */
   lockedPaths?: readonly string[];
+  /** New checkouts can start (`isPaymentsConfigured()`, §21); the sidebar's membership card adapts. Defaults to false. */
+  checkoutOpen?: boolean;
   defaultSidebarOpen?: boolean;
   /** Banners rendered under the top bar (email verification, announcements). */
   banners?: React.ReactNode;
@@ -39,6 +41,7 @@ export function AppShellFrame({
   area,
   viewer,
   lockedPaths = [],
+  checkoutOpen = false,
   defaultSidebarOpen = true,
   banners,
   bounded = false,
@@ -54,7 +57,7 @@ export function AppShellFrame({
       data-area={area}
       className={cn("relative min-h-0 flex-1", bounded && "h-[40rem] flex-none overflow-hidden rounded-lg border shadow-sm", className)}
     >
-      <AppSidebar area={area} viewer={viewer} lockedPaths={lockedPaths} activePath={activePath} />
+      <AppSidebar area={area} viewer={viewer} lockedPaths={lockedPaths} activePath={activePath} checkoutOpen={checkoutOpen} />
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <TopBar area={area} viewer={viewer} lockedPaths={lockedPaths} sampleNotifications={sampleNotifications} />
         {banners}

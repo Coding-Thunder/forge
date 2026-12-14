@@ -6,6 +6,7 @@ import {
   BookmarkIcon,
   BriefcaseBusinessIcon,
   ChartLineIcon,
+  CompassIcon,
   CreditCardIcon,
   FileTextIcon,
   FlagIcon,
@@ -73,6 +74,7 @@ export const PATHS = {
   verifyEmail: "/verify-email",
   onboarding: "/onboarding",
   membership: "/membership",
+  membershipStatus: "/membership/status",
   unauthorized: "/unauthorized",
   freelancer: {
     home: "/dashboard",
@@ -451,6 +453,24 @@ export function navPathsOf(config: AreaNavConfig): string[] {
   const paths = navItemsOf(config).map((item) => String(item.href));
   if (config.primaryAction) paths.push(String(config.primaryAction.href));
   return paths;
+}
+
+/**
+ * The account links of the user menu for a viewer: "Continue account setup"
+ * before onboarding is finished, otherwise the area's account links plus a
+ * freelancer's public profile (a member-only page, §18). Shells lock the
+ * member-only ones with `lockedNavPaths()` like any other link.
+ */
+export function userMenuLinks(viewer: { role: Role | null; username: string | null; onboardingComplete: boolean }): NavLink[] {
+  const area = areaForRole(viewer.role);
+  if (!area || !viewer.onboardingComplete) {
+    return [{ title: "Continue account setup", href: r(PATHS.onboarding), icon: CompassIcon }];
+  }
+  const links = [...AREA_NAV[area].accountLinks];
+  if (area === "freelancer" && viewer.username) {
+    links.splice(1, 0, { title: "Public profile", href: r(`${PATHS.freelancers}/${encodeURIComponent(viewer.username)}`), icon: UserRoundIcon });
+  }
+  return links;
 }
 
 /** The shell area a role belongs to, or null (no role yet). */

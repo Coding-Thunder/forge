@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import type { FieldValues } from "react-hook-form";
-import { applyActionError, type ActionErrorTarget, type ActionResultLike } from "@/lib/forms";
+import { actionErrorLink, applyActionError, type ActionErrorTarget, type ActionResultLike } from "@/lib/forms";
 
 export interface ActionFeedbackOptions<TData, TFieldValues extends FieldValues> {
   /** The form to put field errors on. */
@@ -9,9 +9,17 @@ export interface ActionFeedbackOptions<TData, TFieldValues extends FieldValues> 
   success?: string | ((data: TData) => string) | false;
 }
 
+/** The current page, for the membership link's `next` (client only). */
+function currentPath(): string | null {
+  if (typeof window === "undefined") return null;
+  return `${window.location.pathname}${window.location.search}`;
+}
+
 /**
  * Standard client handling of a server action result: success toast, or
- * field errors on the form plus an error toast. Returns true on success.
+ * field errors on the form plus an error toast. A MEMBERSHIP_REQUIRED error
+ * (§18) gets a "Choose a plan" action that opens /membership. Returns true
+ * on success.
  *
  *   const result = await submitProposalAction(values);
  *   if (handleActionResult(result, { form, success: "Proposal sent" })) router.push(...);
@@ -27,6 +35,12 @@ export function handleActionResult<TData, TFieldValues extends FieldValues = Fie
     return true;
   }
   const applied = options.form ? applyActionError(options.form, result.error) : null;
-  toast.error(applied?.message ?? result.error.message);
+  const link = actionErrorLink(result.error, currentPath());
+  const message = applied?.message ?? result.error.message;
+  if (link) {
+    toast.error(message, { action: { label: link.label, onClick: () => window.location.assign(link.href) } });
+  } else {
+    toast.error(message);
+  }
   return false;
 }

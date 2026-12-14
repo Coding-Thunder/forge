@@ -12,12 +12,13 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { AppShellFrame } from "@/components/layout/app-shell-frame";
 import { AnnouncementList } from "@/components/layout/announcement-list";
 import type { ClientViewer } from "@/components/layout/client-viewer";
-import { AREA_NAV, navPathsOf, toRoute, type AppArea } from "@/components/layout/nav";
+import { AREA_NAV, navPathsOf, toRoute, userMenuLinks, type AppArea } from "@/components/layout/nav";
 import { lockedNavPaths } from "@/components/layout/nav-locks";
+import { MembershipBanner } from "@/components/layout/membership-banner";
 import type { NotificationSummaryView } from "@/components/layout/notification-bell";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { MEMBERSHIP_STATUS_LABELS, ROLE_LABELS } from "@/lib/domain/enums";
-import { SAMPLE_PROPOSALS, SAMPLE_VIEWERS, STYLE_GUIDE_PATH, type SampleProposal } from "./samples";
+import { SAMPLE_NOW, SAMPLE_PROPOSALS, SAMPLE_VIEWERS, STYLE_GUIDE_PATH, type SampleProposal } from "./samples";
 
 export const SHELL_AREAS: readonly AppArea[] = ["freelancer", "client", "admin"];
 
@@ -61,19 +62,26 @@ export const SAMPLE_NOTIFICATIONS: NotificationSummaryView = {
   ],
 };
 
-const columns: DataTableColumn<SampleProposal>[] = [
-  {
-    id: "freelancer",
-    header: "Freelancer",
-    mobile: "title",
-    cell: (row) => (
-      <span className="flex items-center gap-2">
-        <UserAvatar name={row.freelancer} seed={row.id} size="sm" />
-        <span className="font-medium">{row.freelancer}</span>
-        {row.isDemo ? <DemoBadge /> : null}
-      </span>
-    ),
-  },
+/** Sample proposal columns. Demo markers are for staff only (§17): the admin console shows them, member areas never do. */
+function proposalColumns(area: AppArea): DataTableColumn<SampleProposal>[] {
+  return [
+    {
+      id: "freelancer",
+      header: "Freelancer",
+      mobile: "title",
+      cell: (row) => (
+        <span className="flex items-center gap-2">
+          <UserAvatar name={row.freelancer} seed={row.id} size="sm" />
+          <span className="font-medium">{row.freelancer}</span>
+          {area === "admin" && row.isDemo ? <DemoBadge /> : null}
+        </span>
+      ),
+    },
+    ...SHARED_COLUMNS,
+  ];
+}
+
+const SHARED_COLUMNS: DataTableColumn<SampleProposal>[] = [
   { id: "job", header: "Job", className: "max-w-64 truncate", cell: (row) => row.job },
   { id: "bid", header: "Bid", align: "right", cell: (row) => <Money amount={row.bid} /> },
   { id: "status", header: "Status", cell: (row) => <StatusBadge kind="proposal" status={row.status} /> },
@@ -137,7 +145,7 @@ function SampleContent({ area }: { area: AppArea }) {
       </StatGrid>
       <Section title={content.tableTitle} variant="card" flush>
         <DataTable
-          columns={columns}
+          columns={proposalColumns(area)}
           rows={SAMPLE_PROPOSALS.slice(0, 4)}
           getRowKey={(row) => row.id}
           mobile="cards"
@@ -207,13 +215,15 @@ export function ShellPreview({ area, viewer = SAMPLE_VIEWERS[area], activePath =
       <AppShellFrame
         area={area}
         viewer={viewer}
-        lockedPaths={lockedNavPaths(viewer, navPathsOf(AREA_NAV[area]))}
+        lockedPaths={lockedNavPaths(viewer, [...navPathsOf(AREA_NAV[area]), ...userMenuLinks(viewer).map((link) => String(link.href))])}
+        checkoutOpen
         bounded={bounded}
         sampleNotifications={SAMPLE_NOTIFICATIONS}
         activePath={activePath}
         banners={
           <>
             <SampleViewerNotice area={area} viewer={viewer} bounded={bounded} />
+            <MembershipBanner viewer={viewer} checkoutOpen now={SAMPLE_NOW} />
             {area === "client" ? (
               <AnnouncementList
                 items={[

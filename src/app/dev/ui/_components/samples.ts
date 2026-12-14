@@ -31,6 +31,7 @@ const NO_SAMPLE_MEMBERSHIP: ClientMembership = {
   periodEnd: null,
   cancelAtPeriodEnd: false,
   renewalDueSoon: false,
+  pendingTransactionId: null,
 };
 
 export const SAMPLE_VIEWERS: Record<AppArea, ClientViewer> = {
@@ -49,6 +50,7 @@ export const SAMPLE_VIEWERS: Record<AppArea, ClientViewer> = {
       periodEnd: "2027-01-10T18:30:00.000Z",
       cancelAtPeriodEnd: false,
       renewalDueSoon: false,
+      pendingTransactionId: null,
     },
   },
   client: {
@@ -66,6 +68,7 @@ export const SAMPLE_VIEWERS: Record<AppArea, ClientViewer> = {
       periodEnd: "2026-12-13T18:30:00.000Z",
       cancelAtPeriodEnd: false,
       renewalDueSoon: true,
+      pendingTransactionId: null,
     },
   },
   admin: {
@@ -105,6 +108,51 @@ export const SAMPLE_SUPPORT_VIEWER: ClientViewer = {
 };
 
 export const SAMPLE_UNVERIFIED_VIEWER: ClientViewer = { ...SAMPLE_VIEWERS.client, emailVerified: false };
+
+/** "Today" for the membership banner samples, so their dates read consistently. */
+export const SAMPLE_NOW = new Date("2026-12-11T09:30:00.000Z");
+
+/** Every state of the shells' membership banner (§18), for the style guide. */
+export const SAMPLE_MEMBERSHIP_STATES: { label: string; role: "CLIENT" | "FREELANCER"; membership: ClientMembership }[] = [
+  { label: "No membership", role: "FREELANCER", membership: NO_SAMPLE_MEMBERSHIP },
+  {
+    label: "Payment pending",
+    role: "CLIENT",
+    membership: { ...NO_SAMPLE_MEMBERSHIP, status: "PENDING", pendingTransactionId: "000000000000000000000020" },
+  },
+  { label: "Payment failed", role: "FREELANCER", membership: { ...NO_SAMPLE_MEMBERSHIP, status: "FAILED" } },
+  {
+    label: "Membership ended",
+    role: "CLIENT",
+    membership: { ...NO_SAMPLE_MEMBERSHIP, status: "EXPIRED", plan: "MONTHLY", source: "PAYMENT", periodEnd: "2026-12-01T18:30:00.000Z" },
+  },
+  {
+    label: "Ends within 3 days",
+    role: "FREELANCER",
+    membership: {
+      ...NO_SAMPLE_MEMBERSHIP,
+      status: "ACTIVE",
+      hasAccess: true,
+      plan: "MONTHLY",
+      source: "PAYMENT",
+      periodEnd: "2026-12-13T18:30:00.000Z",
+      renewalDueSoon: true,
+    },
+  },
+  {
+    label: "Cancelled, active until the period ends",
+    role: "CLIENT",
+    membership: {
+      ...NO_SAMPLE_MEMBERSHIP,
+      status: "ACTIVE",
+      hasAccess: true,
+      plan: "ANNUAL",
+      source: "PAYMENT",
+      periodEnd: "2027-03-31T18:30:00.000Z",
+      cancelAtPeriodEnd: true,
+    },
+  },
+];
 
 export interface SampleProposal {
   id: string;

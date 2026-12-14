@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CompassIcon, EyeOffIcon, LayoutDashboardIcon, LogOutIcon, UserRoundIcon } from "lucide-react";
+import { EyeOffIcon, LayoutDashboardIcon, LockIcon, LogOutIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,7 @@ import {
 import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import type { ClientViewer } from "@/components/layout/client-viewer";
-import { AREA_NAV, PATHS, areaForRole, dashboardHrefFor, toRoute, type NavLink } from "@/components/layout/nav";
+import { dashboardHrefFor, membershipHref, userMenuLinks } from "@/components/layout/nav";
 import { useEndSupportView, useSignOut } from "@/components/layout/session-actions";
 import { ROLE_LABELS } from "@/lib/domain/enums";
 
@@ -26,25 +26,22 @@ export interface UserMenuProps {
   showDashboardLink?: boolean;
   /** Static preview (style guide): the menu opens but sign out is disabled. */
   preview?: boolean;
-}
-
-function menuLinks(viewer: ClientViewer): NavLink[] {
-  const area = areaForRole(viewer.role);
-  if (!area || !viewer.onboardingComplete) {
-    return [{ title: "Continue account setup", href: toRoute(PATHS.onboarding), icon: CompassIcon }];
-  }
-  const links = [...AREA_NAV[area].accountLinks];
-  if (area === "freelancer" && viewer.username) {
-    links.splice(1, 0, { title: "Public profile", href: toRoute(`/freelancers/${viewer.username}`), icon: UserRoundIcon });
-  }
-  return links;
+  /**
+   * Member-only paths the viewer cannot open yet (from `lockedNavPaths`, §18):
+   * those links show a lock and lead to /membership?next=<path>.
+   */
+  lockedPaths?: readonly string[];
 }
 
 /** Avatar button with account links and sign out (or "End support view" during a support view). */
-export function UserMenu({ viewer, showDashboardLink = false, preview = false }: UserMenuProps) {
+export function UserMenu({ viewer, showDashboardLink = false, preview = false, lockedPaths = [] }: UserMenuProps) {
   const { signOut, isPending: signingOut } = useSignOut();
   const { endSupportView, isPending: ending } = useEndSupportView();
-  const links = menuLinks(viewer);
+  const locked = new Set(lockedPaths);
+  const links = userMenuLinks(viewer).map((link) => {
+    const isLocked = locked.has(String(link.href));
+    return { ...link, locked: isLocked, href: isLocked ? membershipHref(String(link.href)) : link.href };
+  });
 
   return (
     <DropdownMenu>
@@ -85,7 +82,13 @@ export function UserMenu({ viewer, showDashboardLink = false, preview = false }:
             <DropdownMenuItem key={link.title} asChild>
               <Link href={link.href}>
                 <link.icon aria-hidden />
-                {link.title}
+                <span className="flex-1">{link.title}</span>
+                {link.locked ? (
+                  <>
+                    <LockIcon className="text-muted-foreground" aria-hidden />
+                    <span className="sr-only">(members only)</span>
+                  </>
+                ) : null}
               </Link>
             </DropdownMenuItem>
           ))}

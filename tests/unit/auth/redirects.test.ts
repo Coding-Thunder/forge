@@ -42,6 +42,19 @@ describe("safeNextPath", () => {
   ])("refuses %s", (input) => {
     expect(safeNextPath(input)).toBeNull();
   });
+
+  // Dot segments are resolved before the checks: "/.//x" becomes "//x", which a
+  // browser treats as a link to another site.
+  it.each([
+    "/.//evil.example",
+    "/..//evil.example",
+    "/a/..//evil.example/path?x=1",
+    "/%2e%2e//evil.example",
+    "/jobs/%2E%2E/%2E%2E//evil.example",
+    "/./\\evil.example",
+  ])("refuses %s, which resolves to another origin", (input) => {
+    expect(safeNextPath(input)).toBeNull();
+  });
 });
 
 describe("homePathForRole", () => {
@@ -88,6 +101,24 @@ describe("postAuthRedirect", () => {
     expect(postAuthRedirect(member("CLIENT"), "https://evil.example")).toBe("/client/dashboard");
     expect(postAuthRedirect(member("FREELANCER"), null)).toBe("/dashboard");
     expect(postAuthRedirect(member("ADMIN"))).toBe("/admin");
+    expect(postAuthRedirect(member("CLIENT"), "/.//evil.example")).toBe("/client/dashboard");
+    expect(postAuthRedirect(nonMember("FREELANCER"), "/..//evil.example")).toBe("/membership");
+  });
+
+  it("does not nest the membership page inside itself", () => {
+    expect(postAuthRedirect(nonMember("CLIENT"), "/membership")).toBe("/membership");
+    expect(postAuthRedirect(nonMember("FREELANCER"), "/membership/status?tx=65f0c0ffee0000000000abcd")).toBe(
+      "/membership/status?tx=65f0c0ffee0000000000abcd",
+    );
+    expect(postAuthRedirect(nonMember("CLIENT"), "/membership?next=%2Fclient%2Fjobs")).toBe("/membership?next=%2Fclient%2Fjobs");
+  });
+
+  it("sends staff to the console and members to their dashboards", () => {
+    expect(postAuthRedirect({ role: "SUPER_ADMIN", onboardingComplete: true, membership: { hasAccess: true } })).toBe("/admin");
+    expect(postAuthRedirect(member("FREELANCER"))).toBe("/dashboard");
+    expect(postAuthRedirect(member("CLIENT"))).toBe("/client/dashboard");
+    // A role-less account always finishes onboarding first, whatever its membership says.
+    expect(postAuthRedirect({ role: null, onboardingComplete: false, membership: { hasAccess: true } }, "/admin")).toBe("/onboarding");
   });
 });
 
@@ -106,5 +137,16 @@ describe("current request path", () => {
     expect(await membershipPathForCurrentRequest()).toBe("/membership");
     setRequestHeaders({ [PATHNAME_HEADER]: "https://evil.example" });
     expect(await loginPathForCurrentRequest()).toBe("/login");
+    setRequestHeaders({ [PATHNAME_HEADER]: "/.//evil.example" });
+    expect(await loginPathForCurrentRequest()).toBe("/login");
+    expect(await membershipPathForCurrentRequest()).toBe("/membership");
+  });
+
+  it.each([
+    ["/membership", "?next=%2Fclient%2Fjobs"],
+    ["/membership/status", "?tx=65f0c0ffee0000000000abcd"],
+  ])("never points the shield's redirect on %s%s back at itself or nests it", async (pathname, search) => {
+    setRequestHeaders({ [PATHNAME_HEADER]: pathname, [SEARCH_HEADER]: search });
+    expect(await membershipPathForCurrentRequest()).toBe("/membership");
   });
 });

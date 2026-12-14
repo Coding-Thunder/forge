@@ -4,7 +4,7 @@ import { Logo } from "@/components/brand/logo";
 import { Container } from "@/components/shared/container";
 import type { ClientViewer } from "@/components/layout/client-viewer";
 import { MobileNav } from "@/components/layout/mobile-nav";
-import { PATHS, PUBLIC_NAV, dashboardHrefFor, dashboardLabelFor, resolveNavLinks, toRoute } from "@/components/layout/nav";
+import { PATHS, PUBLIC_NAV, dashboardHrefFor, dashboardLabelFor, resolveNavLinks, toRoute, userMenuLinks } from "@/components/layout/nav";
 import { lockedNavPaths } from "@/components/layout/nav-locks";
 import { PublicNavLinks } from "@/components/layout/public-nav-links";
 import { UserMenu } from "@/components/layout/user-menu";
@@ -33,7 +33,14 @@ export function PublicHeader({ viewer }: { viewer: ClientViewer | null }) {
               <Button asChild variant="outline" className="hidden sm:inline-flex">
                 <Link href={dashboardHrefFor(viewer)}>{dashboardLabelFor(viewer)}</Link>
               </Button>
-              <UserMenu viewer={viewer} showDashboardLink />
+              <UserMenu
+                viewer={viewer}
+                showDashboardLink
+                lockedPaths={lockedNavPaths(
+                  viewer,
+                  userMenuLinks(viewer).map((link) => String(link.href)),
+                )}
+              />
             </>
           ) : (
             <>

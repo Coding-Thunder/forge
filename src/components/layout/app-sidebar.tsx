@@ -18,95 +18,15 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { LogoMark, Wordmark } from "@/components/brand/logo";
-import type { ClientMembership, ClientViewer } from "@/components/layout/client-viewer";
+import type { ClientViewer } from "@/components/layout/client-viewer";
+import { membershipSidebarSummary, membershipStatusHref } from "@/components/layout/membership-banner-content";
 import { AREA_NAV, PATHS, isNavItemActive, membershipHref, toRoute, type AppArea } from "@/components/layout/nav";
-import { SUBSCRIPTION_PLAN_LABELS } from "@/lib/domain/enums";
-import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const ACTIVE_INDICATOR =
   "relative data-active:font-medium data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-r-full data-active:before:bg-primary";
 
-interface MembershipSummary {
-  title: string;
-  detail: string;
-  action: string;
-  /** Highlighted (ember) when the viewer can use the marketplace. */
-  active: boolean;
-  /** Where `action` leads: the area's membership page or /membership. */
-  target: "manage" | "join";
-}
-
-function membershipSummary(membership: ClientMembership, area: "freelancer" | "client"): MembershipSummary {
-  const periodEnd = membership.periodEnd ? formatDate(membership.periodEnd) : null;
-  const what = area === "freelancer" ? "find work and send proposals" : "post jobs and hire";
-  switch (membership.status) {
-    case "ACTIVE":
-      return {
-        title: membership.plan ? SUBSCRIPTION_PLAN_LABELS[membership.plan] : "FORGE membership",
-        detail: periodEnd
-          ? membership.cancelAtPeriodEnd
-            ? `Cancelled. Access until ${periodEnd}.`
-            : membership.renewalDueSoon
-              ? `Ends ${periodEnd}. Renew to keep access; nothing is charged automatically.`
-              : `Active until ${periodEnd}.`
-          : "Active.",
-        action: membership.renewalDueSoon && !membership.cancelAtPeriodEnd ? "Renew membership" : "Manage membership",
-        active: true,
-        target: "manage",
-      };
-    case "DEMO":
-      return {
-        title: "Demo account",
-        detail: "Works with demo data only. No payments are taken.",
-        action: "About membership",
-        active: true,
-        target: "join",
-      };
-    case "PENDING":
-      return {
-        title: "Payment pending",
-        detail: "We are confirming your payment with Razorpay.",
-        action: "Check status",
-        active: false,
-        target: "join",
-      };
-    case "FAILED":
-      return {
-        title: "Payment failed",
-        detail: "Your last payment did not go through. No money was taken for it.",
-        action: "Try again",
-        active: false,
-        target: "join",
-      };
-    case "EXPIRED":
-      return {
-        title: "Membership ended",
-        detail: periodEnd ? `Ended ${periodEnd}. Renew to ${what} again.` : `Renew to ${what} again.`,
-        action: "Renew membership",
-        active: false,
-        target: "join",
-      };
-    case "STAFF":
-      return {
-        title: "Staff account",
-        detail: "Staff accounts do not need a membership.",
-        action: "About membership",
-        active: true,
-        target: "join",
-      };
-    case "NONE":
-      return {
-        title: "No membership yet",
-        detail: `Members can ${what}. Monthly and annual plans, no automatic charges.`,
-        action: "Become a member",
-        active: false,
-        target: "join",
-      };
-  }
-}
-
-function MembershipFooter({ area, viewer }: { area: AppArea; viewer: ClientViewer }) {
+function MembershipFooter({ area, viewer, checkoutOpen }: { area: AppArea; viewer: ClientViewer; checkoutOpen: boolean }) {
   const { setOpenMobile } = useSidebar();
   if (area === "admin") {
     return (
@@ -122,9 +42,14 @@ function MembershipFooter({ area, viewer }: { area: AppArea; viewer: ClientViewe
       </SidebarMenu>
     );
   }
-  const summary = membershipSummary(viewer.membership, area);
+  const summary = membershipSidebarSummary(viewer.membership, area, { checkoutOpen });
   const manageHref = toRoute(area === "freelancer" ? PATHS.freelancer.subscription : PATHS.client.payments);
-  const href = summary.target === "manage" ? manageHref : toRoute(PATHS.membership);
+  const href =
+    summary.target === "manage"
+      ? manageHref
+      : summary.target === "status"
+        ? membershipStatusHref(viewer.membership.pendingTransactionId)
+        : toRoute(PATHS.membership);
   return (
     <>
       <div className="rounded-lg border bg-card p-3 shadow-2xs group-data-[collapsible=icon]:hidden">
@@ -169,13 +94,18 @@ export interface AppSidebarProps {
   lockedPaths?: readonly string[];
   /** Overrides the current path for highlighting (style guide previews). */
   activePath?: string;
+  /**
+   * New checkouts can start (`isPaymentsConfigured()`, §21). While false the
+   * membership card never asks to pay, retry or renew. Defaults to false.
+   */
+  checkoutOpen?: boolean;
 }
 
 /**
  * Area navigation: logo, primary action, grouped links, membership summary.
  * Collapses to icons; a sheet on mobile.
  */
-export function AppSidebar({ area, viewer, lockedPaths = [], activePath }: AppSidebarProps) {
+export function AppSidebar({ area, viewer, lockedPaths = [], activePath, checkoutOpen = false }: AppSidebarProps) {
   const currentPath = usePathname();
   const pathname = activePath ?? currentPath;
   const { setOpenMobile } = useSidebar();
@@ -259,7 +189,7 @@ export function AppSidebar({ area, viewer, lockedPaths = [], activePath }: AppSi
         ))}
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
-        <MembershipFooter area={area} viewer={viewer} />
+        <MembershipFooter area={area} viewer={viewer} checkoutOpen={checkoutOpen} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
