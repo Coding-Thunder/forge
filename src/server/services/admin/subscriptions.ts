@@ -1,0 +1,144 @@
+import "server-only";
+import type { QueryFilter } from "mongoose";
+import {
+  PAYMENT_ENVIRONMENTS,
+  SUBSCRIPTION_PLANS,
+  SUBSCRIPTION_STATUSES,
+  type PaymentEnvironment,
+  type SubscriptionEndedReason,
+  type SubscriptionPlan,
+  type SubscriptionSource,
+  type SubscriptionStatus,
+} from "@/lib/domain/enums";
+import type { PageParams, Paginated } from "@/lib/pagination";
+import { SUBSCRIPTION_ENDING_WINDOWS } from "@/lib/validation/admin";
+import { searchParamEnum, type SearchParamsRecord } from "@/lib/validation/common";
+import { connectDB } from "@/server/db/connect";
+import { toIso, toIsoOrNull } from "@/server/db/dto";
+import { paginateModel } from "@/server/db/pagination";
+import { SubscriptionModel, type SubscriptionAttrs } from "@/server/models/subscription";
+import { assertAdminPermission, loadUserRefs, userRefOrMissing, type AdminUserRefDTO, type AdminViewer } from "./shared";
+
+/**
+ * Membership records for the admin console (F8, admin.subscriptions.manage).
+ * Read-only: grants and revocations happen on the member's user page through
+ * F7's membership service. Demo memberships are a separate "Demo" source and
+ * never mix with real ones.
+ */
+
+/** Paid, complimentary, or the labelled demo records. */
+export const SUBSCRIPTION_SOURCE_FILTERS = ["PAYMENT", "COMPLIMENTARY", "DEMO"] as const;
+export type SubscriptionSourceFilter = (typeof SUBSCRIPTION_SOURCE_FILTERS)[number];
+
+export interface AdminSubscriptionFilters {
+  status?: SubscriptionStatus;
+  plan?: SubscriptionPlan;
+  source?: SubscriptionSourceFilter;
+  environment?: PaymentEnvironment;
+  /** Active memberships whose period ends within this many days. */
+  endingWithinDays?: number;
+}
+
+export function parseAdminSubscriptionFilters(query: SearchParamsRecord): AdminSubscriptionFilters {
+  const ending = searchParamEnum(query.ending, SUBSCRIPTION_ENDING_WINDOWS);
+  return {
+    status: searchParamEnum(query.status, SUBSCRIPTION_STATUSES),
+    plan: searchParamEnum(query.plan, SUBSCRIPTION_PLANS),
+    source: searchParamEnum(query.source, SUBSCRIPTION_SOURCE_FILTERS),
+    environment: searchParamEnum(query.environment, PAYMENT_ENVIRONMENTS),
+    endingWithinDays: ending ? Number(ending) : undefined,
+  };
+}
+
+export interface AdminSubscriptionListItemDTO {
+  id: string;
+  user: AdminUserRefDTO | null;
+  plan: SubscriptionPlan;
+  source: SubscriptionSource;
+  environment: PaymentEnvironment;
+  status: SubscriptionStatus;
+  endedReason: SubscriptionEndedReason | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  periodsPaid: number;
+  priceApplied: number;
+  grantNote: string | null;
+  /** ACTIVE with a period end still in the future. */
+  running: boolean;
+  isDemo: boolean;
+  createdAt: string;
+}
+
+export async function listAdminSubscriptions(
+  viewer: AdminViewer,
+  filters: AdminSubscriptionFilters,
+  params: PageParams,
+  now: Date = new Date(),
+): Promise<Paginated<AdminSubscriptionListItemDTO>> {
+  assertAdminPermission(viewer, "admin.subscriptions.manage");
+  await connectDB();
+  const query: QueryFilter<SubscriptionAttrs> = { isDemo: filters.source === "DEMO" };
+  if (filters.source === "PAYMENT" || filters.source === "COMPLIMENTARY") query.source = filters.source;
+  if (filters.status) query.status = filters.status;
+  if (filters.plan) query.plan = filters.plan;
+  if (filters.environment) query.environment = filters.environment;
+  if (filters.endingWithinDays) {
+    query.status = "ACTIVE";
+    query.currentPeriodEnd = { $gt: now, $lte: new Date(now.getTime() + filters.endingWithinDays * 24 * 60 * 60 * 1000) };
+  }
+  const page = await paginateModel(SubscriptionModel, query, {
+    params,
+    sort: filters.endingWithinDays ? { currentPeriodEnd: 1 } : { updatedAt: -1 },
+    map: (subscription) => subscription,
+  });
+  const users = await loadUserRefs(page.items.map((subscription) => subscription.user));
+  return {
+    ...page,
+    items: page.items.map((subscription) => ({
+      id: subscription._id.toHexString(),
+      user: userRefOrMissing(users, subscription.user),
+      plan: subscription.plan,
+      source: subscription.source,
+      environment: subscription.environment,
+      status: subscription.status,
+      endedReason: subscription.endedReason ?? null,
+      currentPeriodEnd: toIsoOrNull(subscription.currentPeriodEnd),
+      cancelAtPeriodEnd: Boolean(subscription.cancelAtPeriodEnd),
+      periodsPaid: subscription.periodsPaid ?? 0,
+      priceApplied: subscription.priceApplied ?? 0,
+      grantNote: subscription.grantNote ?? null,
+      running:
+        subscription.status === "ACTIVE" &&
+        subscription.currentPeriodEnd instanceof Date &&
+        subscription.currentPeriodEnd > now,
+      isDemo: Boolean(subscription.isDemo),
+      createdAt: toIso(subscription.createdAt),
+    })),
+  };
+}
+
+export interface ActiveMembersSummaryDTO {
+  plans: Array<{ plan: SubscriptionPlan; paidLive: number; paidTest: number; complimentary: number }>;
+  total: number;
+}
+
+/** Running real memberships by plan: paid (live / test kept apart) and complimentary. */
+export async function getActiveMembersSummary(viewer: AdminViewer, now: Date = new Date()): Promise<ActiveMembersSummaryDTO> {
+  assertAdminPermission(viewer, "admin.subscriptions.manage");
+  await connectDB();
+  const rows = await SubscriptionModel.aggregate<{ _id: { plan: string; source: string; environment: string }; count: number }>([
+    { $match: { isDemo: false, status: "ACTIVE", currentPeriodEnd: { $gt: now } } },
+    { $group: { _id: { plan: "$plan", source: "$source", environment: "$environment" }, count: { $sum: 1 } } },
+  ]);
+  const plans = SUBSCRIPTION_PLANS.map((plan) => {
+    const entry = { plan, paidLive: 0, paidTest: 0, complimentary: 0 };
+    for (const row of rows) {
+      if (row._id.plan !== plan) continue;
+      if (row._id.source === "COMPLIMENTARY") entry.complimentary += row.count;
+      else if (row._id.environment === "LIVE") entry.paidLive += row.count;
+      else if (row._id.environment === "TEST") entry.paidTest += row.count;
+    }
+    return entry;
+  });
+  return { plans, total: rows.reduce((sum, row) => sum + row.count, 0) };
+}
