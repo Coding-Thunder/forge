@@ -137,11 +137,6 @@ const refundSchema = z.object({
 });
 export type RazorpayRefund = z.infer<typeof refundSchema>;
 
-const orderCollectionSchema = z.object({
-  count: z.number().int().optional(),
-  items: z.array(z.unknown()),
-});
-
 const errorBodySchema = z.object({
   error: z.object({
     code: z.string().nullish(),
@@ -333,11 +328,6 @@ async function createRefund(
   );
 }
 
-/** GET /v1/orders?count=1: a read-only call that proves the keys are accepted (used by `pnpm razorpay:check`). */
-async function probeCredentials(config?: RazorpayConfig | null): Promise<void> {
-  await request({ method: "GET", path: "/v1/orders?count=1", route: "/v1/orders?count=1", config }, orderCollectionSchema);
-}
-
 /** The Razorpay REST calls. Services use this object so tests can replace single calls. */
 export const razorpayApi = {
   createOrder,
@@ -346,7 +336,6 @@ export const razorpayApi = {
   fetchPayment,
   capturePayment,
   createRefund,
-  probeCredentials,
 };
 
 /* ---------- Signatures ---------- */
