@@ -9,7 +9,14 @@ import { toId } from "@/server/db/dto";
 import { FreelancerProfileModel, type FreelancerProfileAttrs } from "@/server/models/freelancer-profile";
 import { UserModel } from "@/server/models/user";
 import { demoFilter, getDemoVisibility } from "@/server/services/settings/demo";
-import { boundedLimit, boundedPageParams, resolveTaxonomyFilters, taxonomyLookup, type ResolvedTaxonomyFilters } from "./listing";
+import {
+  boundedLimit,
+  boundedPageParams,
+  listedMemberStages,
+  resolveTaxonomyFilters,
+  taxonomyLookup,
+  type ResolvedTaxonomyFilters,
+} from "./listing";
 import { RATING_CONFIDENCE, safeImageUrl, textOrNull } from "./mappers";
 import type { FreelancerCardDTO } from "./types";
 
@@ -17,8 +24,9 @@ import type { FreelancerCardDTO } from "./types";
  * Freelancer directory and featured freelancers (docs/ARCHITECTURE.md §8,
  * §17, §18, §22). Only PUBLIC profiles of active, non-deleted FREELANCER
  * accounts with a headline and an hourly rate are listed, with demo
- * visibility applied. Ranking uses ratings and profile completeness only:
- * there is no paid boost.
+ * visibility applied, and real freelancers only while their membership gives
+ * access (`listedMemberStages`). Ranking uses ratings and profile
+ * completeness only: there is no paid boost.
  */
 
 /** Skills shown on a freelancer card (§22: at most 6). */
@@ -50,6 +58,11 @@ function accountStages(): PipelineStage[] {
     },
     { $unwind: "$account" },
   ];
+}
+
+/** Account checks, then the membership rule (§18): the stages every directory query runs after its profile match. */
+function listingStages(): PipelineStage[] {
+  return [...accountStages(), ...listedMemberStages()];
 }
 
 /** The rating pulled towards zero while there are few reviews (same formula as `weightedRating`). */
@@ -174,7 +187,7 @@ export async function searchFreelancers(_viewer: Viewer | null, query: Freelance
   const [result] = await FreelancerProfileModel.aggregate<{ items: RawFreelancerCard[]; total: { count: number }[] }>([
     { $match: filter },
     ...(q ? [{ $addFields: { score: { $meta: "textScore" } } } satisfies PipelineStage] : []),
-    ...accountStages(),
+    ...listingStages(),
     { $addFields: { weightedRating: WEIGHTED_RATING_EXPRESSION } },
     { $sort: sort },
     {
@@ -200,7 +213,7 @@ export async function listFeaturedFreelancers(limit: number): Promise<Freelancer
   await connectDB();
   const raw = await FreelancerProfileModel.aggregate<RawFreelancerCard>([
     { $match: directoryProfileFilter(demoMode) },
-    ...accountStages(),
+    ...listingStages(),
     { $addFields: { weightedRating: WEIGHTED_RATING_EXPRESSION } },
     { $sort: { weightedRating: -1, ratingCount: -1, "account.profileCompletion": -1, _id: 1 } },
     { $limit: size },
@@ -210,16 +223,21 @@ export async function listFeaturedFreelancers(limit: number): Promise<Freelancer
 }
 
 /**
- * Countries of listed freelancers, for the directory's country filter.
+ * Countries of listed freelancers (the same listing rules as the directory),
+ * for the directory's country filter.
  * Spellings that differ only in case are merged (the capitalised one is
  * kept, since code-point order puts upper case first).
  */
 export async function listFreelancerCountries(): Promise<string[]> {
   const { demoMode } = await getDemoVisibility();
   await connectDB();
-  const values = await FreelancerProfileModel.distinct("location.country", directoryProfileFilter(demoMode));
-  const spellings = values
-    .flatMap((value) => (typeof value === "string" && value.trim() ? [value.trim()] : []))
+  const groups = await FreelancerProfileModel.aggregate<{ _id: unknown }>([
+    { $match: { ...directoryProfileFilter(demoMode), "location.country": { $type: "string", $gt: "" } } },
+    ...listingStages(),
+    { $group: { _id: "$location.country" } },
+  ]);
+  const spellings = groups
+    .flatMap((group) => (typeof group._id === "string" && group._id.trim() ? [group._id.trim()] : []))
     .sort();
   const seen = new Map<string, string>();
   for (const country of spellings) {

@@ -14,6 +14,8 @@ import { connectDB } from "@/server/db/connect";
 import { toId, toIsoOrNull, toObjectId } from "@/server/db/dto";
 import { ClientProfileModel } from "@/server/models/client-profile";
 import { JobModel, type JobAttrs } from "@/server/models/job";
+import { activeMembershipQuery } from "@/server/billing/entitlements";
+import { SubscriptionModel } from "@/server/models/subscription";
 import { UserModel } from "@/server/models/user";
 import { demoFilter } from "@/server/services/settings/demo";
 import { getCategoryById, getCategoryBySlug, getSkillsByIds, listCategories, listSkills } from "@/server/services/taxonomy";
@@ -30,6 +32,30 @@ import type { JobCardDTO, TaxonomyRefDTO } from "./types";
  */
 
 export type JobFilter = QueryFilter<JobAttrs>;
+
+/**
+ * The freelancer listing rule (§18), in one place: a real freelancer's
+ * profile is listed (directory and its search, category and country filters,
+ * featured freelancers, a client's invite search) only while their membership
+ * gives access (`activeMembershipQuery`); demo freelancers have DEMO access
+ * and follow demo mode instead. Their profile page still opens by direct
+ * link. Pipeline stages for `freelancerProfiles` (reads `user` and `isDemo`).
+ */
+export function listedMemberStages(now: Date = new Date()): PipelineStage[] {
+  return [
+    {
+      $lookup: {
+        from: SubscriptionModel.collection.collectionName,
+        localField: "user",
+        foreignField: "user",
+        as: "listingMembership",
+        pipeline: [{ $match: activeMembershipQuery(now) }, { $limit: 1 }, { $project: { _id: 1 } }],
+      },
+    },
+    { $match: { $or: [{ isDemo: true }, { "listingMembership.0": { $exists: true } }] } },
+    { $unset: "listingMembership" },
+  ];
+}
 
 /** §8 public listing rules without the demo rule: OPEN, PUBLIC, not removed by moderation, not deleted. */
 export function publicJobBaseFilter(): JobFilter {

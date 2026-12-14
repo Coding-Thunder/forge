@@ -14,6 +14,7 @@ import { JobModel, type JobAttrs } from "@/server/models/job";
 import { JobInvitationModel } from "@/server/models/job-invitation";
 import { ProposalModel } from "@/server/models/proposal";
 import { UserModel } from "@/server/models/user";
+import { listedMemberStages } from "@/server/services/marketplace/listing";
 import { getCategoryById, getSkillsByIds, listCategories, listSkills } from "@/server/services/taxonomy";
 import { EDITABLE_JOB_STATUSES, toFileRefDTO } from "./shared";
 import type {
@@ -240,8 +241,9 @@ export interface InviteCandidatesResult {
 
 /**
  * Freelancers the viewer can invite to their job: public, active freelancer
- * profiles in the job's data realm, matching the search text (name, username
- * or headline) or, without one, sharing at least one of the job's skills.
+ * profiles in the job's data realm, of members (`listedMemberStages`),
+ * matching the search text (name, username or headline) or, without one,
+ * sharing at least one of the job's skills.
  * Ranked by skills in common, then rating.
  */
 export async function searchInviteCandidates(
@@ -277,6 +279,8 @@ export async function searchInviteCandidates(
       },
     },
     { $unwind: "$account" },
+    // Real freelancers only while their membership gives access, like the directory (§18).
+    ...listedMemberStages(),
     ...(regex
       ? [{ $match: { $or: [{ headline: regex }, { "account.fullName": regex }, { "account.username": regex }] } }]
       : []),

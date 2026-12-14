@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type * as React from "react";
 import { ExternalLinkIcon, InfoIcon } from "lucide-react";
-import { toRoute } from "@/components/layout/nav";
+import { membershipHref, toRoute } from "@/components/layout/nav";
 import { CompletionChecklist } from "@/components/profile/completion-checklist";
 import {
   AboutSectionForm,
@@ -78,6 +78,19 @@ export default async function FreelancerProfilePage() {
         <Alert variant="info" className="mb-6">
           <InfoIcon aria-hidden />
           <AlertDescription>This is a sample account in FORGE&apos;s simulated marketplace, so its profile can&apos;t be changed.</AlertDescription>
+        </Alert>
+      ) : !viewer.membership.hasAccess ? (
+        <Alert variant="info" className="mb-6">
+          <InfoIcon aria-hidden />
+          <AlertDescription>
+            <p>
+              Your profile isn&apos;t listed in the freelancer directory, search or featured freelancers while you don&apos;t have an
+              active membership. Anyone with a direct link to it can still open it.{" "}
+              <Link href={membershipHref("/dashboard/profile")} className="font-medium underline underline-offset-2">
+                Become a member
+              </Link>
+            </p>
+          </AlertDescription>
         </Alert>
       ) : null}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">

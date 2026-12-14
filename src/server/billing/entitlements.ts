@@ -1,5 +1,5 @@
 import "server-only";
-import { Types } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
 import { env } from "@/lib/env";
 import type { PlanLimits } from "@/lib/domain/platform-settings";
 import {
@@ -18,7 +18,7 @@ import { isObjectIdString, toIsoOrNull } from "@/server/db/dto";
 import { ForbiddenError, MembershipRequiredError, PlanLimitError } from "@/server/errors";
 import { JobModel } from "@/server/models/job";
 import { ProposalModel } from "@/server/models/proposal";
-import { SubscriptionModel } from "@/server/models/subscription";
+import { SubscriptionModel, type SubscriptionAttrs } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
 import { UserModel } from "@/server/models/user";
 import { getPlatformSettings } from "@/server/services/settings";
@@ -155,6 +155,23 @@ export function countedMembershipEnvironments(): PaymentEnvironment[] {
   const settings = env();
   const realProduction = settings.NODE_ENV === "production" && !settings.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION;
   return realProduction ? ["LIVE", "NONE"] : ["TEST", "LIVE", "NONE"];
+}
+
+/**
+ * The ACTIVE rule of `getMembership` as a query on `subscriptions`: a real
+ * subscription that is ACTIVE, whose period has not ended at `now`, in a
+ * counted environment, with a source that counts (complimentary, or a TEST or
+ * LIVE Razorpay payment). The directory lists real freelancers only while one
+ * exists (`listedMemberStages`, §18).
+ */
+export function activeMembershipQuery(now: Date = new Date()): QueryFilter<SubscriptionAttrs> {
+  return {
+    isDemo: false,
+    status: "ACTIVE",
+    currentPeriodEnd: { $gt: now },
+    environment: { $in: countedMembershipEnvironments() },
+    $or: [{ source: "COMPLIMENTARY" }, { source: "PAYMENT", environment: { $in: ["TEST", "LIVE"] } }],
+  };
 }
 
 /** Checkout transactions that decide PENDING/FAILED: the current environment only (or every counted paid one without keys). */
