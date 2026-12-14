@@ -19,7 +19,7 @@ The suite runs the production build (`next start`) against a dedicated database,
 | Harness unit tests (Vitest) | `pnpm vitest run tests/unit/e2e-harness --maxWorkers=2` |
 | HTML report | `pnpm exec playwright show-report` (in `playwright-report/`) |
 
-JSON results are written to `test-results/e2e-results.json`. Traces and screenshots of failures are in `test-results/e2e-artifacts/`.
+JSON results are written to `test-results/e2e-results.json`. Traces and screenshots of failures are in `test-results/e2e-artifacts/`. The latest recorded full runs, with counts per spec file and project, are in [RESULTS.md](RESULTS.md).
 
 | Variable | Effect |
 | --- | --- |
@@ -38,7 +38,7 @@ JSON results are written to `test-results/e2e-results.json`. Traces and screensh
    - `scripts/db-init.ts` and `scripts/bootstrap-admin.ts` run next. The bootstrap creates the fixture super admin, `E2E_SUPER_ADMIN` in `support/constants.ts`.
    - `.data/e2e-uploads` is emptied.
    - In every mode, the simulator is reset and pointed at `http://127.0.0.1:3200/api/webhooks/razorpay`.
-3. **App** (the `webServer` of the `app-server` project): `tests/e2e/support/start-app.ts` runs `next start -H 127.0.0.1 -p 3200`. It starts after the reset. Its preflight test, `tests/e2e/app.setup.ts`, checks the health endpoint, the super admin and the simulator.
+3. **App** (the `webServer` of the `app-server` project): `tests/e2e/support/start-app.ts` runs `next start -H 127.0.0.1 -p 3200`. It starts after the reset. Its preflight test, `tests/e2e/app.setup.ts`, checks the health endpoint, the super admin and the simulator; `tests/e2e/staff.setup.ts` then signs the bootstrapped super admin in once and saves the session to `.auth/super-admin.json` (git-ignored) for `createStaffAccount`.
 4. **desktop** and **mobile** run every `*.spec.ts`. Both depend on `app-server`, so a failed preflight skips them with a clear message.
 
 The setup refuses with a clear message when MongoDB is down ("run `pnpm db:dev`"), when the build is missing, or when a guard refuses the target.
@@ -99,12 +99,27 @@ test.describe("freelancer journey", { tag: ["@journey-freelancer", "@smoke"] }, 
 - **`support/flows/auth.ts`**:
   - `register`, `chooseRole`, `registerWithRole`, `verifyEmailViaOutbox`, `signIn`, `signOut`, `hasSessionCookie`;
   - all locators live in `authUi` (role and label locators only).
-  - They follow `/register`, `/login` and the onboarding role step as specified in docs/ARCHITECTURE.md, and are **not yet verified against F3's pages**. Adjust `authUi` if the copy differs.
+  - The wizard, journey and Payment Shield specs run them against the real pages.
   - `harness/auth-flows.spec.ts` exercises the helpers' locators and waits against small mock pages; keep it passing when you change them.
+- **UI flows** (`support/flows/`), role and label locators only:
+  - `onboarding.ts`: one helper per wizard step for both roles, and `newAccountAtMembershipStep` (registered, verified, at step 9, unpaid);
+  - `payments.ts`: plan cards and the simulator's Checkout (`openCheckout`, `chooseCheckoutOutcome`, `payForMembership`), `membershipPricing(db)` and `rupees(paise)`;
+  - `member.ts`: `createMember(page, db, account)`, a paying member on the dashboard in one call;
+  - `jobs.ts`, `contracts.ts`, `messages.ts`: post a job, search with filters (sidebar from 1024 px, the Filters sheet below), apply, hire with milestones, deliver, approve, record and confirm a payment made outside FORGE, and message (`sendMessage` waits for the "Sent" receipt, not only the optimistic copy);
+  - `shield.ts`: the unpaid states (`createUnpaidAccount`), cancelling, refunds and the maintenance cron;
+  - `ui.ts`: pickers, selects, file choosers, field errors, DataTable rows and cells (a table from 768 px, cards below) and confirm dialogs;
+  - `activity.ts`: real marketplace activity for the admin specs (`createMemberPair`, `postAndApply`, `messageApplicant`, `hireApplicant`, `payMilestoneOffPlatform`, `openDispute`, `reportJob`);
+  - `admin.ts`: the console (`openAdminArea` through the sidebar or the phone's navigation sheet, `searchList`, `filterList`, `findRowOnPages`), staff accounts made the way FORGE makes them (`createStaffAccount`: register, verify, promoted with "Change role" by the bootstrapped super admin, then signed in), `suspendUser`/`reactivateUser`, `moderateJob`, `startSupportView`/`endSupportView`, `filterAuditLog`, `saveSettings` and `settingsFormInput`.
+- **`support/parties.ts`**: `openParty(browser, testInfo, pageHealthMonitor, { storageState })`, another person in the same test (own context, the project's device, the test's client IP and page-health watch); close them with `closeParties` in a `finally`.
+- **`support/server-actions.ts`**: `callServerAction` and `expectActionRefused(page, { file, name, path, input })` post a server action the way the browser does (its id comes from the production build's `.next/server/server-reference-manifest.json`), so a spec proves the SERVER refuses a mutation even when the UI hides the control.
+- **`support/layout.ts`**: `expectNoHorizontalOverflow(page, where)` (soft: names the elements that stick out), `VIEWPORTS` (360, 768 and 1440 px) and `expectLoadingSkeleton` (holds the navigation request back and checks the route's loading.tsx skeleton).
+- **`db` extras** (`support/db.ts`): `countDocuments`, `idsOf`, `demoRecordCounts`, `userIdByEmail`, `supportSessionsFor`, and `withLock(name, "shared" | "exclusive", run)`, a cross-worker reader-writer lease for the few specs that change platform-wide state: `platform-settings` (any spec that saves the settings) and `demo-data` (the demo-safety spec writes; crawls read).
+- **`support/policy.ts`** loads `src/server/access/policy.ts`, so the Payment Shield specs check every member-only page and route handler the policy lists.
+- **`support/marketplace.ts`**: a worker-scoped, read-only sample (a paying client's job with a private attachment and a paying freelancer's proposal) for checks that need someone else's content.
 - **`support/crawler.ts`**:
   - `crawl(page, { start: "/", baseURL, maxPages })` does a breadth-first, same-origin crawl over `a[href]`;
   - it skips `/api/`, `/_next/`, `mailto:`, `tel:`, `javascript:`, hash-only links, sign-out/logout links, `download` links and file links;
-  - it records each page's final status, redirects, console errors and page errors;
+  - it records each page's final status, redirects, console errors, page errors and FORGE's not-found or error screens served with HTTP 200 (streamed pages keep the status they started with);
   - `expectCrawlHealthy(report, { allowedStatuses, allowedConsoleErrors, ignoreUrls })` fails with every problem listed.
   Pass the `baseURL` fixture. Crawl as each role: sign in first; the crawler reuses the page's cookies.
 - **`support/webhook-receiver.ts`**: a throwaway local HTTP receiver, for tests of webhook delivery itself.
@@ -133,16 +148,39 @@ Payment Shield recipes. Check pages, API routes and actions for each state.
 | Cancelled | The cancel action in the UI. Access lasts until the period end. |
 | Refunded | `sim.refundPayment(paymentId)`: a `refund.processed` webhook follows. |
 
+Milestone payments: contracts copy the platform's milestone payment mode when the offer is sent, and forge_e2e uses `OFF_PLATFORM` (the client records each payment, the freelancer confirms it). Do not switch the shared setting during a run: contracts that other tests create at the same time would switch too. To pay milestones through FORGE, call `db.setContractPaymentMode(contractId, "RAZORPAY")` right after `sendOffer`; the milestone card then offers **Pay ₹… with Razorpay** once the milestone is approved.
+
 For direct API calls, use `page.request`: it shares the browser's cookies and the `X-Forwarded-For` header. Mutating route handlers check `assertSameOrigin`, so send `Origin: http://127.0.0.1:3200`. Then the test exercises the membership guard (402) rather than the origin check (403).
+
+## Specs
+
+| Spec | Tags | Covers |
+| --- | --- | --- |
+| `journeys/wizard.spec.ts` | `@wizard` | Both roles: every step with its validation errors, Back and Continue, progress kept after signing out and in, the profile preview, prices and terms from the platform settings, and each Checkout outcome (success, failure and retry, pending, invalid signature). |
+| `journeys/freelancer.spec.ts` | `@journey-freelancer`, `@smoke` | Registration to earnings: wizard, payment, dashboard, job search with filters, proposal, notifications, messages, contract offer, milestone delivery, earnings and payment history. The client works in a second browser context. |
+| `journeys/client.spec.ts` | `@journey-client`, `@smoke` (the full journey) | Registration to spending: wizard with logo and hiring preferences, annual plan payment, dashboard, publishing, editing, pausing and reopening a job, two proposals from paid freelancers (each in its own browser context), notifications and emails, comparing, applicant profile, shortlist and private note, declining one, hiring, the offer, milestone review with a change request, settling each milestone in the configured milestone payment mode, messages, completing the contract, reviews both ways, and spending and invoices (membership receipts apart from project payments). A second test pays a milestone through FORGE on a contract set to Razorpay mode: a failed attempt with Try again, the payment from Payments and billing, the freelancer's notification, email and earnings, and the milestone's own invoice and receipt. |
+| `payment-shield/unpaid-access.spec.ts` | `@payment-shield` | Both roles in ten unpaid states: every member-only page and route handler from the policy, the exempt pages, and signed-out visitors. |
+| `payment-shield/activation.spec.ts` | `@payment-shield` | One activation, payment, invoice and receipt per payment; duplicate and replayed webhooks; forged webhooks. |
+| `payment-shield/lifecycle.spec.ts` | `@payment-shield` | Expiry by the maintenance cron, and a cancelled membership that keeps access until the period end. |
+| `journeys/admin.spec.ts` | `@journey-admin` | The bootstrapped super admin promotes a new account to ADMIN, who signs in and works through the console on real activity (two paying members, a hire, a milestone paid outside FORGE, a dispute, a report): overview and analytics in production and demo scopes, users (search, inspect, suspend with a reason, reactivate), jobs (flag, remove, restore with reasons), applications, contracts, payments (live, test-mode and off-platform records apart), subscriptions, disputes (under review, note, resolution), reports, a support view that hides message content, and the audit log listing every action. A second test: an ADMIN is refused settings changes, role changes (also its own), payout details and membership grants, in the UI and by the server. |
+| `journeys/super-admin.spec.ts` | `@journey-admin`, `@journey-super-admin` | A new SUPER_ADMIN opens every area of the console, inspects a paying client, starts a read-only support view with a reason, browses the client's pages (and messages) under the banner while the server refuses member actions, admin actions and uploads, ends it, finds the `support_view.*` events in the audit log, then changes the clients' open-job limit, sees it on /pricing and changes it back. |
+| `smoke/demo-safety.spec.ts` | `@smoke`, `@demo-safety` | `scripts/demo.ts seed` (a small batch with the showcase accounts) against forge_e2e, then /admin/demo-data generates one more batch, runs the integrity checks and resets everything after the typed confirmation. Real users, memberships, payment records and other real records are counted before and after (a paying member's records stay identical). A showcase account is refused checkout and never holds a paid membership or a processed payment. |
+| `smoke/crawler.spec.ts` | `@smoke`, `@crawler` | Link crawls of the public site signed out, and of the app as a paid freelancer, a paid client and a super admin: no broken links, no 5xx, no console or page errors, no broken images, scripts or styles, no not-found or error screens, and signed-in links never bounce to /login or /unauthorized. |
+| `smoke/responsive.spec.ts` | `@smoke`, `@responsive` | Key pages of each role (public, paid freelancer, paid client, super admin) at 360, 768 and 1440 px: no horizontal overflow, the navigation opens on a phone (the public menu, the app's navigation sheet), empty states for new accounts, each area's loading skeleton, and the not-found state (with the way back) for unknown addresses, missing records and malformed ids. |
+
+The section 27 refusal paths (a database marked production, a non-local database) are covered by the Vitest integration tests in `tests/integration/db` and `tests/integration/demo/guards.test.ts`, not by E2E specs.
+
+Accounts that never paid cannot finish setup (step 9 needs a payment), so member-only pages send them to `/onboarding` and member-only route handlers answer 403 `FORBIDDEN`. Accounts whose membership lapsed (expired, cancelled after the period end, refunded) go to `/membership?next=<path>` and get 402 `MEMBERSHIP_REQUIRED`.
 
 ## Conventions
 
 - **One account per test**, from `newAccount`, and no shared state between tests. `fullyParallel` is on, so any test may run beside any other. Use `test.describe.configure({ mode: "serial" })` only inside one journey.
-- **Tags**: `@journey-freelancer`, `@journey-client`, `@journey-admin`, `@wizard`, `@payment-shield`, `@smoke`. The harness self-tests use `@harness`.
+- **Tags**: `@journey-freelancer`, `@journey-client`, `@journey-admin` (with `@journey-super-admin` on the super admin journey), `@wizard`, `@payment-shield`, `@smoke` (with `@demo-safety`, `@crawler` and `@responsive` on the smoke specs). The harness self-tests use `@harness`.
+- **Shared platform state**: specs that save the platform settings hold `db.withLock("platform-settings", "exclusive", …)` while they do, and restore what they changed; demo data is written only by `smoke/demo-safety.spec.ts`, under the `demo-data` lock (crawls take it shared).
 - **`test.step`** for every user-visible stage of a journey.
 - **Both projects**: every spec runs on desktop and mobile. Use `test.skip(({ isMobile }) => isMobile, "reason")` only with a written reason.
 - **Locators**: roles and labels (`getByRole`, `getByLabel`), never CSS classes. No `waitForTimeout`; wait for a locator, a URL, `expect.poll`, or the `db` and `sim` waits.
-- Admin specs use `E2E_SUPER_ADMIN` (`support/constants.ts`). The app allows only 8 sign-ins per email per 15 minutes (`auth.sign_in:email:*`). So sign the super admin in once, in a setup project that saves `storageState` to `.auth/` (git-ignored), and reuse it. Or create further admins through the admin UI.
+- Admin specs use `E2E_SUPER_ADMIN` (`support/constants.ts`). The app allows only 8 sign-ins per email per 15 minutes (`auth.sign_in:email:*`), so `staff.setup.ts` signs the super admin in once per run and saves its session (`SUPER_ADMIN_STATE`). Specs never use that account to act in the console themselves: `createStaffAccount` uses it only to promote a new account of the test's own, which then signs in through /login.
 
 ## Safety rules
 
@@ -157,7 +195,6 @@ For direct API calls, use `page.request`: it shares the browser's cookies and th
 
 ## Known gaps
 
-- The auth flows are written against the specified routes and labels; they run for the first time once F3's pages exist.
 - The simulator does not cover:
   - `callback_url`/redirect Checkout;
   - automatic webhook retries (replay them by hand);

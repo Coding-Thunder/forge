@@ -1,4 +1,4 @@
-// What: Vitest tests of the E2E helper modules that need no browser: unique accounts and client IPs, email link extraction, crawler skip rules and problem reports, page-health allowlists, polling, signature helpers.
+// What: Vitest tests of the E2E helper modules that need no browser: unique accounts and client IPs, email link extraction, crawler skip rules and problem reports, page-health allowlists, server action responses, polling, signature helpers.
 // Inputs: pure functions from tests/e2e/support and tests/e2e/razorpay-sim.
 // Outputs: assertions only.
 import { createHmac } from "node:crypto";
@@ -18,6 +18,7 @@ import { E2E_EMAIL_DOMAIN, isE2eAccountEmail } from "../../e2e/support/constants
 import { crawlProblems, expectCrawlHealthy, normaliseUrl, skipReason, type CrawlReport, type LinkCandidate } from "../../e2e/support/crawler";
 import { extractEmailLinks } from "../../e2e/support/db";
 import { matchesPattern, PageHealthMonitor } from "../../e2e/support/page-health";
+import { parseActionResponse } from "../../e2e/support/server-actions";
 import { waitFor } from "../../e2e/support/wait";
 
 afterEach(() => {
@@ -149,6 +150,10 @@ describe("crawler rules", () => {
       `${origin}/noisy: console/page error: TypeError: x is undefined`,
     ]);
     expect(() => expectCrawlHealthy({ ...report, pages: [] })).toThrow(/visited no pages/);
+
+    // A streamed page keeps HTTP 200 when it renders the not-found or error screen.
+    const soft: CrawlReport = { ...report, pages: [page("/jobs/gone", { softError: "We could not find that page" }), page("/fine", { softError: null })] };
+    expect(crawlProblems(soft)).toEqual([`${origin}/jobs/gone: shows "We could not find that page" with HTTP 200 (final URL ${origin}/jobs/gone) (linked from ${origin}/)`]);
   });
 });
 
@@ -165,6 +170,17 @@ describe("page health", () => {
     expect(monitor.report().clientErrors).toHaveLength(1);
     expect(matchesPattern("abc", "xxabcxx")).toBe(true);
     expect(matchesPattern(/^abc$/, "xxabcxx")).toBe(false);
+  });
+});
+
+describe("server action responses", () => {
+  it("finds the ActionResult in its own RSC row or inlined in row 0, and nothing else", () => {
+    const refused = { ok: false, error: { code: "FORBIDDEN", message: "You do not have access to this." } };
+    expect(parseActionResponse(`0:{"a":"$@1","f":"","b":"build"}\n1:${JSON.stringify(refused)}\n`)).toEqual(refused);
+    expect(parseActionResponse(`0:{"a":{"ok":true,"data":{"id":"x"}},"f":"","b":"build"}\n`)).toEqual({ ok: true, data: { id: "x" } });
+    // Rows that only look similar: an error row, a result without a code, plain text.
+    expect(parseActionResponse(`0:{"a":"$@1"}\n1:E{"digest":"123"}\n2:{"ok":false,"error":{"message":"no code"}}\nnot a row`)).toBeNull();
+    expect(parseActionResponse("")).toBeNull();
   });
 });
 

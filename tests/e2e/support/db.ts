@@ -1,12 +1,88 @@
-// What: read/update helpers on the E2E database (forge_e2e) for Playwright specs: users, the email outbox (verification links), subscriptions, transactions, webhook events, audit logs.
+// What: read/update helpers on the E2E database (forge_e2e) for Playwright specs: users, the email outbox (verification links), subscriptions, a contract's payment mode, transactions, webhook events, audit logs, record counts (real and demo), and cross-test locks for the few specs that change platform-wide state.
 // Inputs: the E2E MongoDB URI and database name; any other target is refused before a connection is opened. Writes also require the "development" marker.
 // Outputs: plain documents from forge_e2e (MongoDB driver types); helpers that wait for asynchronous writes such as emails.
-import { MongoClient, ObjectId, type Collection, type Db, type Document, type Filter } from "mongodb";
+import { randomBytes } from "node:crypto";
+import { MongoClient, MongoServerError, ObjectId, type Collection, type Db, type Document, type Filter } from "mongodb";
 import { E2E_DB_NAME, E2E_MONGODB_URI } from "./constants";
 import { e2eTargetProblem } from "./env";
 import { waitFor, type WaitOptions } from "./wait";
 
 export type IdLike = string | ObjectId;
+
+/**
+ * Collections that can hold demo records (src/server/seed/collections.ts,
+ * DEMO_COLLECTIONS). The demo-safety spec counts them before and after a reset.
+ */
+export const DEMO_CAPABLE_COLLECTIONS = [
+  "users",
+  "freelancerProfiles",
+  "clientProfiles",
+  "portfolioProjects",
+  "jobs",
+  "proposals",
+  "jobInvitations",
+  "savedJobs",
+  "contracts",
+  "milestones",
+  "reviews",
+  "conversations",
+  "messages",
+  "notifications",
+  "subscriptions",
+  "transactions",
+  "disputes",
+  "reports",
+  "invoices",
+  "withdrawals",
+  "files",
+] as const;
+
+/**
+ * Cross-test locks (collection `e2eLocks`, dropped with the rest of forge_e2e
+ * by every run's reset). A lock is a reader-writer lease:
+ *
+ * - "shared" holders run side by side (a crawler that must not see demo data
+ *   appear or disappear under it);
+ * - an "exclusive" holder runs alone (the demo-safety spec seeding and
+ *   resetting demo data, or a spec saving platform settings). It takes the
+ *   writer slot first, which stops new shared holders, then waits for the
+ *   current ones to finish.
+ *
+ * Every holder has a lease (`expiresAt`); a holder whose test died is
+ * dropped once its lease runs out, so a crash never blocks the run for long.
+ */
+export type LockMode = "shared" | "exclusive";
+
+export interface LockOptions {
+  /** How long the lock may be held before others may take it over (default 6 minutes). */
+  leaseMs?: number;
+  /** How long to wait for the lock (default 8 minutes). */
+  timeoutMs?: number;
+  /** Who holds it (for the timeout message), e.g. the test title. */
+  holder?: string;
+}
+
+interface LockHolder {
+  owner: string;
+  holder: string;
+  expiresAt: Date;
+}
+
+interface LockRecord {
+  _id: string;
+  writer?: (LockHolder & { active: boolean }) | null;
+  readers?: LockHolder[];
+}
+
+const LOCKS_COLLECTION = "e2eLocks";
+
+function isDuplicateKey(error: unknown): boolean {
+  return error instanceof MongoServerError && error.code === 11000;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export interface UserRecord extends Document {
   _id: ObjectId;
@@ -303,6 +379,21 @@ export class E2EDatabase {
     return this.setSubscriptionPeriodEnd(userId, new Date(Date.now() + ms));
   }
 
+  // Contracts --------------------------------------------------------------------------
+
+  /**
+   * Sets how one contract's milestones are paid. The app copies the platform's
+   * milestone payment mode onto a contract when the offer is sent and never
+   * changes it. Switching the shared setting mid-run would also switch the
+   * contracts other tests create at the same time, so a spec that needs the
+   * other mode sets it on its own contract right after the offer.
+   */
+  async setContractPaymentMode(contractId: IdLike, mode: "OFF_PLATFORM" | "RAZORPAY"): Promise<void> {
+    const contracts = await this.writable("contracts");
+    const result = await contracts.updateOne({ _id: toObjectId(contractId) }, { $set: { paymentMode: mode, updatedAt: new Date() } });
+    if (result.matchedCount !== 1) throw new Error(`setContractPaymentMode: no contract ${String(contractId)}`);
+  }
+
   // Webhooks, notifications, audit, settings ----------------------------------------------
 
   async webhookEvents(filter: { eventId?: string; event?: string } = {}): Promise<Document[]> {
@@ -331,5 +422,110 @@ export class E2EDatabase {
    */
   async platformSettings(): Promise<Document | null> {
     return (await this.collection("platformSettings")).findOne({ key: "global" });
+  }
+
+  // Counts and record snapshots ---------------------------------------------------------
+
+  async countDocuments(name: string, filter: Filter<Document> = {}): Promise<number> {
+    return (await this.collection(name)).countDocuments(filter);
+  }
+
+  /** Ids (hex) of the documents of `name` that match `filter`, sorted. */
+  async idsOf(name: string, filter: Filter<Document> = {}): Promise<string[]> {
+    const rows = await (await this.collection(name)).find(filter, { projection: { _id: 1 } }).toArray();
+    return rows.map((row) => String(row._id)).sort();
+  }
+
+  /** Demo records (`isDemo: true`) per demo-capable collection. */
+  async demoRecordCounts(): Promise<Record<(typeof DEMO_CAPABLE_COLLECTIONS)[number], number>> {
+    const entries = await Promise.all(
+      DEMO_CAPABLE_COLLECTIONS.map(async (name) => [name, await this.countDocuments(name, { isDemo: true })] as const),
+    );
+    return Object.fromEntries(entries) as Record<(typeof DEMO_CAPABLE_COLLECTIONS)[number], number>;
+  }
+
+  async userIdByEmail(email: string): Promise<string> {
+    const user = await this.findUserByEmail(email);
+    if (!user) throw new Error(`No user ${email} in forge_e2e`);
+    return user._id.toHexString();
+  }
+
+  async supportSessionsFor(adminId: IdLike): Promise<Document[]> {
+    return (await this.collection("supportSessions")).find({ admin: toObjectId(adminId) }).sort({ startedAt: -1, _id: -1 }).toArray();
+  }
+
+  // Cross-test locks (see LockMode) -------------------------------------------------------
+
+  /** Runs `run` while holding the lock `name` in `mode`, then releases it (also when `run` throws). */
+  async withLock<T>(name: string, mode: LockMode, run: () => Promise<T>, options: LockOptions = {}): Promise<T> {
+    const release = await this.acquireLock(name, mode, options);
+    try {
+      return await run();
+    } finally {
+      await release();
+    }
+  }
+
+  /** Waits for the lock `name` in `mode`; resolves with a function that releases it. */
+  async acquireLock(name: string, mode: LockMode, options: LockOptions = {}): Promise<() => Promise<void>> {
+    const locks = await this.writable<LockRecord>(LOCKS_COLLECTION);
+    const leaseMs = options.leaseMs ?? 6 * 60_000;
+    const timeoutMs = options.timeoutMs ?? 8 * 60_000;
+    const owner = `${process.pid}-${randomBytes(6).toString("hex")}`;
+    const holder = options.holder ?? owner;
+    const deadline = Date.now() + timeoutMs;
+    const lease = (): LockHolder => ({ owner, holder, expiresAt: new Date(Date.now() + leaseMs) });
+
+    // Creates the lock document when it does not exist yet (racing creators: one wins, the others see E11000).
+    try {
+      await locks.insertOne({ _id: name, writer: null, readers: [] });
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+    }
+
+    let writerSlot = false;
+    for (;;) {
+      const now = new Date();
+      // Drop holders whose lease ran out (their test died without releasing).
+      await locks.updateOne({ _id: name }, { $pull: { readers: { expiresAt: { $lte: now } } } });
+      await locks.updateOne({ _id: name, "writer.expiresAt": { $lte: now } }, { $set: { writer: null } });
+
+      if (mode === "shared") {
+        const joined = await locks.updateOne({ _id: name, writer: null }, { $push: { readers: lease() } });
+        if (joined.modifiedCount === 1) {
+          return async () => {
+            await locks.updateOne({ _id: name }, { $pull: { readers: { owner } } });
+          };
+        }
+      } else {
+        if (!writerSlot) {
+          // Taking the writer slot stops new shared holders; current ones finish first.
+          const claimed = await locks.updateOne({ _id: name, writer: null }, { $set: { writer: { ...lease(), active: false } } });
+          writerSlot = claimed.modifiedCount === 1;
+        } else {
+          // Keep the claim alive while waiting.
+          await locks.updateOne({ _id: name, "writer.owner": owner }, { $set: { "writer.expiresAt": lease().expiresAt } });
+        }
+        if (writerSlot) {
+          const current = await locks.findOne({ _id: name });
+          if (current?.writer?.owner !== owner) {
+            writerSlot = false; // The claim expired and someone else took the slot.
+          } else if ((current.readers ?? []).length === 0) {
+            await locks.updateOne({ _id: name, "writer.owner": owner }, { $set: { "writer.active": true } });
+            return async () => {
+              await locks.updateOne({ _id: name, "writer.owner": owner }, { $set: { writer: null } });
+            };
+          }
+        }
+      }
+
+      if (Date.now() >= deadline) {
+        if (writerSlot) await locks.updateOne({ _id: name, "writer.owner": owner }, { $set: { writer: null } });
+        const current = await locks.findOne({ _id: name });
+        const holders = [current?.writer?.holder, ...(current?.readers ?? []).map((reader) => reader.holder)].filter(Boolean);
+        throw new Error(`Timed out after ${timeoutMs} ms waiting for the E2E lock "${name}" (${mode}). Held by: ${holders.join("; ") || "nobody"}.`);
+      }
+      await sleep(400);
+    }
   }
 }

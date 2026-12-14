@@ -1,6 +1,6 @@
-// What: a breadth-first, same-origin link crawler for E2E specs: visits a[href] links, records each page's final status, redirects, console errors and page errors.
+// What: a breadth-first, same-origin link crawler for E2E specs: visits a[href] links, records each page's final status, redirects, console errors, page errors and FORGE's not-found or error screens served with HTTP 200 (streamed pages keep the status they started with).
 // Inputs: a Playwright page (signed in or not), start paths, a page limit and optional skip rules; skips /api/, mailto:, tel:, javascript:, hash-only, sign-out/logout and download links.
-// Outputs: a CrawlReport, crawlProblems(report) and expectCrawlHealthy(report) (throws listing broken links, failed loads, console and page errors).
+// Outputs: a CrawlReport, crawlProblems(report) and expectCrawlHealthy(report) (throws listing broken links, failed loads, error screens, console and page errors).
 import type { Page, Request, Response } from "@playwright/test";
 import { matchesPattern, type Pattern } from "./page-health";
 
@@ -17,7 +17,22 @@ export interface CrawlOptions {
   skip?: (url: URL) => string | null;
   waitUntil?: "load" | "domcontentloaded" | "networkidle";
   navigationTimeoutMs?: number;
+  /** Headings of not-found and error screens (default SOFT_ERROR_TITLES): a page showing one is broken whatever its status. */
+  softErrorTitles?: readonly string[];
 }
+
+/**
+ * FORGE's not-found and error screens (src/app/not-found.tsx, error.tsx,
+ * global-error.tsx and the area error boundaries' RouteError). A page with a
+ * loading.tsx starts streaming with HTTP 200, so a missing record or a server
+ * error in it shows one of these with status 200.
+ */
+export const SOFT_ERROR_TITLES = [
+  "We could not find that page",
+  "Something went wrong",
+  "FORGE is having trouble right now",
+  "This page could not be loaded",
+] as const;
 
 export interface RedirectHop {
   from: string;
@@ -39,6 +54,8 @@ export interface CrawledPage {
   depth: number;
   linksFound: number;
   error: string | null;
+  /** The not-found or error screen the page showed (one of `softErrorTitles`), if any. */
+  softError?: string | null;
 }
 
 export interface CrawlReport {
@@ -184,6 +201,11 @@ export async function crawl(page: Page, options: CrawlOptions): Promise<CrawlRep
             download: anchor.hasAttribute("download"),
           })),
         );
+        entry.softError = await page.evaluate((titles) => {
+          // Status screens title their page with an h1; area error boundaries render an alert inside the shell.
+          const texts = Array.from(document.querySelectorAll("h1, [role=alert] p")).map((element) => (element.textContent ?? "").replace(/\s+/g, " ").trim());
+          return texts.find((text) => titles.includes(text)) ?? null;
+        }, [...(options.softErrorTitles ?? SOFT_ERROR_TITLES)]);
       } catch (error) {
         entry.error = error instanceof Error ? error.message.split("\n")[0] ?? error.message : String(error);
       }
@@ -229,7 +251,7 @@ export interface CrawlExpectations {
   ignoreUrls?: Pattern[];
 }
 
-/** Human-readable problems: broken links (final status >= 400), failed navigations, console errors, page errors. */
+/** Human-readable problems: broken links (final status >= 400, or a not-found or error screen), failed navigations, console errors, page errors. */
 export function crawlProblems(report: CrawlReport, expectations: CrawlExpectations = {}): string[] {
   const allowedStatuses = new Set(expectations.allowedStatuses ?? []);
   const allowedConsole = expectations.allowedConsoleErrors ?? [];
@@ -242,6 +264,8 @@ export function crawlProblems(report: CrawlReport, expectations: CrawlExpectatio
     else if (entry.status === null) problems.push(`${entry.url}: no document response${from}`);
     else if (entry.status >= 400 && !allowedStatuses.has(entry.status)) {
       problems.push(`${entry.url}: HTTP ${entry.status} (final URL ${entry.finalUrl})${from}`);
+    } else if (entry.softError) {
+      problems.push(`${entry.url}: shows "${entry.softError}" with HTTP ${entry.status} (final URL ${entry.finalUrl})${from}`);
     }
     for (const message of [...entry.consoleErrors, ...entry.pageErrors]) {
       if (!allowedConsole.some((pattern) => matchesPattern(pattern, message))) problems.push(`${entry.url}: console/page error: ${message}`);

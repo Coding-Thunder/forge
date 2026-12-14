@@ -98,7 +98,8 @@ export default defineConfig({
       : [
           {
             name: "app-server",
-            testMatch: /app\.setup\.ts$/,
+            // app.setup.ts checks the app, forge_e2e and the simulator; staff.setup.ts saves the fixture super admin's session.
+            testMatch: /(app|staff)\.setup\.ts$/,
             webServer: appServer,
             use: { ...desktop },
           },

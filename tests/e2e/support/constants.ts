@@ -49,6 +49,20 @@ export const E2E_SUPER_ADMIN = {
   password: "forge-e2e-admin-fixture-password-0001",
 } as const;
 
+/**
+ * The showcase (sample account) password the demo-safety spec gives
+ * `scripts/demo.ts seed` (DEMO_SHOWCASE_PASSWORD, at least 12 characters) so
+ * the seed creates the two labelled showcase accounts in forge_e2e. A fixture
+ * like the others: it never protects anything real.
+ */
+export const E2E_DEMO_SHOWCASE_PASSWORD = "forge-e2e-showcase-fixture-0001";
+
+/** The showcase accounts the demo seed creates (src/server/seed/build/assemble.ts SHOWCASE_EMAILS). */
+export const E2E_SHOWCASE_EMAILS = {
+  FREELANCER: "showcase.freelancer@demo.forge.invalid",
+  CLIENT: "showcase.client@demo.forge.invalid",
+} as const;
+
 /** Local upload storage for the E2E server, relative to the project root (cleared by the global setup). */
 export const E2E_UPLOADS_DIR = ".data/e2e-uploads";
 
