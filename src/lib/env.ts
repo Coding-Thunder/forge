@@ -55,6 +55,14 @@ const schema = z
     RAZORPAY_KEY_ID: z.string().min(1).optional(),
     RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+    /**
+     * Live mode (§21): with live keys (rzp_live_) new checkouts open only when
+     * this is true, in a real production deployment. Set it after the domain,
+     * merchant activation and the webhook are confirmed. Live keys are ignored
+     * by every other process (development, tests, local production builds), so
+     * no real payment can start outside production.
+     */
+    RAZORPAY_LIVE_CHECKOUT_ENABLED: z.stringbool().default(false),
     // Test-harness overrides (Playwright Razorpay simulator). Refused in real
     // production and with live keys; see docs/ARCHITECTURE.md §21.
     RAZORPAY_API_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -198,11 +206,46 @@ export interface RazorpayConfig {
   apiBaseUrl: string;
   /** Checkout script URL loaded by the browser. */
   checkoutUrl: string;
+  /**
+   * Whether NEW checkouts (orders) may be created. Always true with test keys;
+   * with live keys only when RAZORPAY_LIVE_CHECKOUT_ENABLED is true. Verifying
+   * existing payments and processing webhooks do not depend on it.
+   */
+  checkoutOpen: boolean;
 }
 
-/** Razorpay credentials, or null when payments are not configured. */
-export function razorpayConfig(): RazorpayConfig | null {
-  const e = env();
+/**
+ * Why payments are or are not available in this process:
+ * - "not-configured": no keys;
+ * - "live-keys-ignored": live keys outside a real production deployment
+ *   (development, tests, local production builds never use live keys);
+ * - "checkout-closed": live keys in production, RAZORPAY_LIVE_CHECKOUT_ENABLED not set;
+ * - "ready": checkout can open.
+ */
+export type RazorpayState = "not-configured" | "live-keys-ignored" | "checkout-closed" | "ready";
+
+/** A real production deployment (not a local production build used for testing). */
+export function isRealProductionEnv(e: ServerEnv): boolean {
+  return e.NODE_ENV === "production" && !e.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION;
+}
+
+function hasRazorpayKeys(e: ServerEnv): boolean {
+  return Boolean(e.RAZORPAY_KEY_ID && e.RAZORPAY_KEY_SECRET && e.RAZORPAY_WEBHOOK_SECRET);
+}
+
+/** Pure form of `razorpayState()` for a parsed environment. */
+export function razorpayStateFor(e: ServerEnv): RazorpayState {
+  if (!hasRazorpayKeys(e)) return "not-configured";
+  const live = e.RAZORPAY_KEY_ID?.startsWith("rzp_live_") ?? false;
+  if (!live) return "ready";
+  if (!isRealProductionEnv(e)) return "live-keys-ignored";
+  return e.RAZORPAY_LIVE_CHECKOUT_ENABLED ? "ready" : "checkout-closed";
+}
+
+/** Pure form of `razorpayConfig()` for a parsed environment. */
+export function razorpayConfigFor(e: ServerEnv): RazorpayConfig | null {
+  const state = razorpayStateFor(e);
+  if (state === "not-configured" || state === "live-keys-ignored") return null;
   if (!e.RAZORPAY_KEY_ID || !e.RAZORPAY_KEY_SECRET || !e.RAZORPAY_WEBHOOK_SECRET) return null;
   return {
     keyId: e.RAZORPAY_KEY_ID,
@@ -211,11 +254,29 @@ export function razorpayConfig(): RazorpayConfig | null {
     mode: e.RAZORPAY_KEY_ID.startsWith("rzp_live_") ? "live" : "test",
     apiBaseUrl: (e.RAZORPAY_API_BASE_URL ?? RAZORPAY_DEFAULT_API_BASE_URL).replace(/\/+$/, ""),
     checkoutUrl: e.RAZORPAY_CHECKOUT_URL ?? RAZORPAY_DEFAULT_CHECKOUT_URL,
+    checkoutOpen: state === "ready",
   };
 }
 
+/** Why payments are or are not available in this process (no secrets). */
+export function razorpayState(): RazorpayState {
+  return razorpayStateFor(env());
+}
+
+/**
+ * Razorpay credentials for verifying payments and webhooks, or null when this
+ * process must not use Razorpay (no keys, or live keys outside production).
+ */
+export function razorpayConfig(): RazorpayConfig | null {
+  return razorpayConfigFor(env());
+}
+
+/**
+ * True when NEW checkouts may start (§21). Every order-creating path and every
+ * purchase button checks this; false shows "Checkout is not open yet".
+ */
 export function isPaymentsConfigured(): boolean {
-  return razorpayConfig() !== null;
+  return razorpayConfig()?.checkoutOpen === true;
 }
 
 /** Absolute URL for an app path, based on APP_URL. */

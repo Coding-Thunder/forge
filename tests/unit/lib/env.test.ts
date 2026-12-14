@@ -4,6 +4,8 @@ import {
   parseEnv,
   RAZORPAY_DEFAULT_API_BASE_URL,
   RAZORPAY_DEFAULT_CHECKOUT_URL,
+  razorpayConfigFor,
+  razorpayStateFor,
 } from "@/lib/env";
 
 const base = {
@@ -77,5 +79,61 @@ describe("Razorpay simulator overrides", () => {
   it("are not needed: defaults point at Razorpay", () => {
     expect(RAZORPAY_DEFAULT_API_BASE_URL).toBe("https://api.razorpay.com");
     expect(RAZORPAY_DEFAULT_CHECKOUT_URL).toBe("https://checkout.razorpay.com/v1/checkout.js");
+  });
+});
+
+const liveKeys = {
+  RAZORPAY_KEY_ID: "rzp_live_fixture000000",
+  RAZORPAY_KEY_SECRET: "fixture-live-key-secret",
+  RAZORPAY_WEBHOOK_SECRET: "fixture-live-webhook-secret",
+};
+
+describe("Razorpay live mode (§21)", () => {
+  it("is not configured without keys", () => {
+    const e = parseEnv(base);
+    expect(razorpayStateFor(e)).toBe("not-configured");
+    expect(razorpayConfigFor(e)).toBeNull();
+  });
+
+  it("opens checkout with test keys in development", () => {
+    const config = razorpayConfigFor(parseEnv({ ...base, ...testKeys }));
+    expect(config?.mode).toBe("test");
+    expect(config?.checkoutOpen).toBe(true);
+  });
+
+  it("ignores live keys in development, so no real payment can start there", () => {
+    const e = parseEnv({ ...base, ...liveKeys, RAZORPAY_LIVE_CHECKOUT_ENABLED: "true" });
+    expect(razorpayStateFor(e)).toBe("live-keys-ignored");
+    expect(razorpayConfigFor(e)).toBeNull();
+  });
+
+  it("ignores live keys in a local production build used for testing", () => {
+    const e = parseEnv({
+      ...productionBase,
+      ...liveKeys,
+      RAZORPAY_LIVE_CHECKOUT_ENABLED: "true",
+      FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: "true",
+    });
+    expect(razorpayStateFor(e)).toBe("live-keys-ignored");
+    expect(razorpayConfigFor(e)).toBeNull();
+  });
+
+  it("keeps live checkout closed in production until it is enabled, while verification keys stay available", () => {
+    const e = parseEnv({ ...productionBase, ...liveKeys });
+    expect(razorpayStateFor(e)).toBe("checkout-closed");
+    const config = razorpayConfigFor(e);
+    expect(config?.mode).toBe("live");
+    expect(config?.checkoutOpen).toBe(false);
+    expect(config?.apiBaseUrl).toBe(RAZORPAY_DEFAULT_API_BASE_URL);
+  });
+
+  it("opens live checkout in production only when RAZORPAY_LIVE_CHECKOUT_ENABLED is true", () => {
+    const e = parseEnv({ ...productionBase, ...liveKeys, RAZORPAY_LIVE_CHECKOUT_ENABLED: "true" });
+    expect(razorpayStateFor(e)).toBe("ready");
+    expect(razorpayConfigFor(e)?.checkoutOpen).toBe(true);
+  });
+
+  it("never points live keys at the simulator", () => {
+    expect(problemsOf({ ...productionBase, ...liveKeys, ...simulator })).not.toEqual([]);
   });
 });

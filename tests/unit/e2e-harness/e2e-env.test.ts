@@ -99,6 +99,7 @@ describe("E2E app environment", () => {
       mode: "test",
       apiBaseUrl: SIM_URL,
       checkoutUrl: `${SIM_URL}/v1/checkout.js`,
+      checkoutOpen: true,
     });
   });
 

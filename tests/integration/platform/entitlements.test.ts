@@ -88,6 +88,18 @@ describe("getMembership", () => {
   });
 
   it("never mixes payment environments with the wrong keys", async () => {
+    // Live keys are honoured only by a real production deployment (§21), so
+    // this case runs with a production environment.
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION", "false");
+    vi.stubEnv("APP_URL", "https://forge.example.test");
+    vi.stubEnv("EMAIL_TRANSPORT", "resend");
+    vi.stubEnv("RESEND_API_KEY", "re_fixture_not_a_key");
+    vi.stubEnv("STORAGE_DRIVER", "s3");
+    vi.stubEnv("S3_BUCKET", "forge-fixture");
+    vi.stubEnv("S3_ACCESS_KEY", "fixture-access-key");
+    vi.stubEnv("S3_SECRET_KEY", "fixture-secret-key");
+    vi.stubEnv("CRON_SECRET", "forge-fixture-cron-secret-000001");
     vi.stubEnv("RAZORPAY_KEY_ID", "rzp_live_entitlements");
     vi.stubEnv("RAZORPAY_KEY_SECRET", "live-secret-for-tests");
     vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "live-webhook-secret-for-tests");
