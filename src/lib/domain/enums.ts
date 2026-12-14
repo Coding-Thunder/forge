@@ -33,10 +33,6 @@ export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
   DEACTIVATED: "Deactivated",
 };
 
-export const PLANS = ["FREE", "PREMIUM"] as const;
-export type Plan = (typeof PLANS)[number];
-export const PLAN_LABELS: Record<Plan, string> = { FREE: "Free", PREMIUM: "Premium" };
-
 // Profiles -----------------------------------------------------------------
 
 export const EXPERIENCE_LEVELS = ["ENTRY", "INTERMEDIATE", "EXPERT"] as const;
@@ -328,21 +324,62 @@ export const PAYMENT_ENVIRONMENT_LABELS: Record<PaymentEnvironment, string> = {
   NONE: "Not processed",
 };
 
+/**
+ * FORGE membership (docs/ARCHITECTURE.md §18): one membership with two
+ * billing periods. There is no free tier and no "Pro"/"Premium" level.
+ */
 export const SUBSCRIPTION_PLANS = ["MONTHLY", "ANNUAL"] as const;
 export type SubscriptionPlan = (typeof SUBSCRIPTION_PLANS)[number];
 export const SUBSCRIPTION_PLAN_LABELS: Record<SubscriptionPlan, string> = {
-  MONTHLY: "Premium monthly",
-  ANNUAL: "Premium annual",
+  MONTHLY: "Monthly membership",
+  ANNUAL: "Annual membership",
 };
 
-export const SUBSCRIPTION_STATUSES = ["PENDING", "ACTIVE", "CANCELLED", "EXPIRED", "FAILED"] as const;
+/**
+ * Stored status of a membership record (§8). PENDING/FAILED: created at the
+ * first checkout and never activated; ACTIVE: a paid or granted period is
+ * running; EXPIRED: ended, refunded or revoked (`endedReason` says which).
+ * Cancelling only sets `cancelAtPeriodEnd`; it is not a status.
+ */
+export const SUBSCRIPTION_STATUSES = ["PENDING", "ACTIVE", "EXPIRED", "FAILED"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
   PENDING: "Awaiting payment",
   ACTIVE: "Active",
-  CANCELLED: "Cancelled",
-  EXPIRED: "Expired",
+  EXPIRED: "Ended",
   FAILED: "Payment failed",
+};
+
+/** What funded a membership: a server-verified payment or a Super Admin grant (never revenue). */
+export const SUBSCRIPTION_SOURCES = ["PAYMENT", "COMPLIMENTARY"] as const;
+export type SubscriptionSource = (typeof SUBSCRIPTION_SOURCES)[number];
+export const SUBSCRIPTION_SOURCE_LABELS: Record<SubscriptionSource, string> = {
+  PAYMENT: "Paid",
+  COMPLIMENTARY: "Complimentary",
+};
+
+export const SUBSCRIPTION_ENDED_REASONS = ["EXPIRED", "REFUNDED", "REVOKED"] as const;
+export type SubscriptionEndedReason = (typeof SUBSCRIPTION_ENDED_REASONS)[number];
+export const SUBSCRIPTION_ENDED_REASON_LABELS: Record<SubscriptionEndedReason, string> = {
+  EXPIRED: "Paid period ended",
+  REFUNDED: "Refunded",
+  REVOKED: "Revoked by FORGE",
+};
+
+/**
+ * Membership status as computed for a user by `getMembership()` (§18).
+ * STAFF, DEMO and ACTIVE have access; the others do not.
+ */
+export const MEMBERSHIP_STATUSES = ["STAFF", "DEMO", "ACTIVE", "PENDING", "FAILED", "EXPIRED", "NONE"] as const;
+export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+export const MEMBERSHIP_STATUS_LABELS: Record<MembershipStatus, string> = {
+  STAFF: "Staff account",
+  DEMO: "Demo account",
+  ACTIVE: "Active",
+  PENDING: "Payment pending",
+  FAILED: "Payment failed",
+  EXPIRED: "Expired",
+  NONE: "No membership",
 };
 
 export const INVOICE_STATUSES = ["PAID", "VOID"] as const;
@@ -474,3 +511,70 @@ export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number];
 
 export const FILE_VISIBILITIES = ["PUBLIC", "PRIVATE"] as const;
 export type FileVisibility = (typeof FILE_VISIBILITIES)[number];
+
+// Added by the data layer (append-only) -------------------------------------
+
+export const CURRENCIES = ["INR"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+export const REVIEW_DIRECTION_LABELS: Record<ReviewDirection, string> = {
+  CLIENT_TO_FREELANCER: "Client's review of the freelancer",
+  FREELANCER_TO_CLIENT: "Freelancer's review of the client",
+};
+
+export const CONVERSATION_CONTEXT_TYPE_LABELS: Record<ConversationContextType, string> = {
+  PROPOSAL: "Proposal",
+  CONTRACT: "Contract",
+  INVITATION: "Invitation",
+  DIRECT: "Direct message",
+};
+
+/** USER messages have a sender; SYSTEM messages are posted by FORGE (sender null). */
+export const MESSAGE_KINDS = ["USER", "SYSTEM"] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+export const PAYMENT_PROVIDER_LABELS: Record<PaymentProvider, string> = {
+  RAZORPAY: "Razorpay",
+  OFF_PLATFORM: "Off-platform",
+  MANUAL: "Manual",
+};
+
+/** Invoices exist only for processed payments, so NONE is not an option. */
+export const INVOICE_ENVIRONMENTS = ["TEST", "LIVE"] as const;
+export type InvoiceEnvironment = (typeof INVOICE_ENVIRONMENTS)[number];
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  PAID: "Paid",
+  VOID: "Void",
+};
+
+export const WEBHOOK_PROVIDERS = ["RAZORPAY"] as const;
+export type WebhookProvider = (typeof WEBHOOK_PROVIDERS)[number];
+
+export const WEBHOOK_EVENT_STATUS_LABELS: Record<WebhookEventStatus, string> = {
+  PROCESSED: "Processed",
+  IGNORED: "Ignored",
+  FAILED: "Failed",
+};
+
+export const ANNOUNCEMENT_LEVEL_LABELS: Record<AnnouncementLevel, string> = {
+  INFO: "Information",
+  WARNING: "Warning",
+};
+
+export const DEMO_BATCH_STATUS_LABELS: Record<DemoBatchStatus, string> = {
+  SEEDING: "Seeding",
+  COMPLETE: "Complete",
+  FAILED: "Failed",
+  RESET: "Reset",
+};
+
+export const DEMO_BATCH_KIND_LABELS: Record<DemoBatchKind, string> = {
+  SEED: "Initial seed",
+  GENERATE: "Generated batch",
+};
+
+export const CONTACT_STATUS_LABELS: Record<ContactStatus, string> = {
+  NEW: "New",
+  HANDLED: "Handled",
+};

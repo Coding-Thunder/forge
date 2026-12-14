@@ -9,7 +9,21 @@ import { demoFields, registerModel, softDeleteFields, type DemoAttrs, type SoftD
  * Better Auth writes `fullName` (its `name` field, mapped), `email`,
  * `emailVerified`, `avatar` (its `image` field, mapped), `createdAt`,
  * `updatedAt` and the additional fields `role`, `status`, `isDemo`,
- * `username`. Password hashes live in the `accounts` collection, never here.
+ * `username` (all four `input: false`, so sign-up can never set them).
+ * Better Auth inserts through the native driver, so Mongoose defaults do not
+ * apply to its inserts: the `user.create.after` hook in
+ * `src/server/auth/auth.ts` fills `onboarding`, `notificationPrefs` and the
+ * other application fields right after the sign-up transaction commits.
+ * Readers of lean documents should still tolerate a missing nested field.
+ *
+ * Password hashes live in the `accounts` collection, never here.
+ *
+ * `isShowcase` marks the few labelled demo accounts that may sign in (only
+ * while `features.showcaseLogins` is on). It is set by
+ * `createCredentialUser({ isDemo: true, ... })` and nothing else.
+ *
+ * Deletion policy: users are soft-deleted (`deletedAt`); a soft-deleted user
+ * cannot sign in and is treated as signed out by `getViewer()`.
  *
  * Owner: A2 (auth and platform core).
  */
@@ -20,6 +34,13 @@ export interface NotificationPrefs {
   emailContracts: boolean;
   emailMarketing: boolean;
 }
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  emailMessages: true,
+  emailProposals: true,
+  emailContracts: true,
+  emailMarketing: false,
+};
 
 export interface UserAttrs extends DemoAttrs, SoftDeleteAttrs, TimestampAttrs {
   fullName: string;
@@ -36,6 +57,7 @@ export interface UserAttrs extends DemoAttrs, SoftDeleteAttrs, TimestampAttrs {
   subscription?: Types.ObjectId | null;
   onboarding: { step: number; completedAt?: Date | null };
   notificationPrefs: NotificationPrefs;
+  isShowcase: boolean;
 }
 
 export type UserDocument = HydratedDocument<UserAttrs>;
@@ -59,11 +81,12 @@ const userSchema = new Schema<UserAttrs>(
       completedAt: { type: Date, default: null },
     },
     notificationPrefs: {
-      emailMessages: { type: Boolean, default: true },
-      emailProposals: { type: Boolean, default: true },
-      emailContracts: { type: Boolean, default: true },
-      emailMarketing: { type: Boolean, default: false },
+      emailMessages: { type: Boolean, default: DEFAULT_NOTIFICATION_PREFS.emailMessages },
+      emailProposals: { type: Boolean, default: DEFAULT_NOTIFICATION_PREFS.emailProposals },
+      emailContracts: { type: Boolean, default: DEFAULT_NOTIFICATION_PREFS.emailContracts },
+      emailMarketing: { type: Boolean, default: DEFAULT_NOTIFICATION_PREFS.emailMarketing },
     },
+    isShowcase: { type: Boolean, default: false },
     ...demoFields,
     ...softDeleteFields,
   },
