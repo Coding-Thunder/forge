@@ -55,6 +55,10 @@ const schema = z
     RAZORPAY_KEY_ID: z.string().min(1).optional(),
     RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+    // Test-harness overrides (Playwright Razorpay simulator). Refused in real
+    // production and with live keys; see docs/ARCHITECTURE.md §21.
+    RAZORPAY_API_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    RAZORPAY_CHECKOUT_URL: z.url({ protocol: /^https?$/ }).optional(),
 
     // Demo environment
     DEMO_SEED: z.coerce.number().int().default(20261211),
@@ -85,6 +89,17 @@ const schema = z
     }
     if (value.RAZORPAY_KEY_ID && !/^rzp_(test|live)_/.test(value.RAZORPAY_KEY_ID)) {
       issue("RAZORPAY_KEY_ID", "must start with rzp_test_ or rzp_live_");
+    }
+    // The Razorpay endpoint overrides exist only for the local Playwright
+    // simulator: never in a real production process, never with live keys.
+    for (const name of ["RAZORPAY_API_BASE_URL", "RAZORPAY_CHECKOUT_URL"] as const) {
+      if (!value[name]) continue;
+      if (value.NODE_ENV === "production" && !value.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) {
+        issue(name, "must not be set in production (test-harness override only)");
+      }
+      if (value.RAZORPAY_KEY_ID?.startsWith("rzp_live_")) {
+        issue(name, "can only be used with test keys (rzp_test_)");
+      }
     }
 
     // Email transport requirements.
@@ -171,11 +186,18 @@ export function isProduction(): boolean {
 
 export type RazorpayMode = "test" | "live";
 
+export const RAZORPAY_DEFAULT_API_BASE_URL = "https://api.razorpay.com";
+export const RAZORPAY_DEFAULT_CHECKOUT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+
 export interface RazorpayConfig {
   keyId: string;
   keySecret: string;
   webhookSecret: string;
   mode: RazorpayMode;
+  /** REST base URL without a trailing slash; the real API unless the test simulator is configured. */
+  apiBaseUrl: string;
+  /** Checkout script URL loaded by the browser. */
+  checkoutUrl: string;
 }
 
 /** Razorpay credentials, or null when payments are not configured. */
@@ -187,6 +209,8 @@ export function razorpayConfig(): RazorpayConfig | null {
     keySecret: e.RAZORPAY_KEY_SECRET,
     webhookSecret: e.RAZORPAY_WEBHOOK_SECRET,
     mode: e.RAZORPAY_KEY_ID.startsWith("rzp_live_") ? "live" : "test",
+    apiBaseUrl: (e.RAZORPAY_API_BASE_URL ?? RAZORPAY_DEFAULT_API_BASE_URL).replace(/\/+$/, ""),
+    checkoutUrl: e.RAZORPAY_CHECKOUT_URL ?? RAZORPAY_DEFAULT_CHECKOUT_URL,
   };
 }
 

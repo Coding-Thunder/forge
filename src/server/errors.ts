@@ -15,6 +15,7 @@ export type ErrorCode =
   | "CONFLICT"
   | "RATE_LIMITED"
   | "PLAN_LIMIT"
+  | "MEMBERSHIP_REQUIRED"
   | "READ_ONLY"
   | "DEMO_RESTRICTED"
   | "EMAIL_NOT_VERIFIED"
@@ -144,6 +145,17 @@ export class PaymentVerificationError extends AppError {
   constructor(message = "We could not verify this payment. You have not been charged twice; contact support if money left your account.") {
     super("PAYMENT_VERIFICATION_FAILED", message, { status: 400 });
     this.name = "PaymentVerificationError";
+  }
+}
+
+/**
+ * The Payment Shield (docs/ARCHITECTURE.md §18): a CLIENT or FREELANCER
+ * without an active membership tried to use marketplace functionality.
+ */
+export class MembershipRequiredError extends AppError {
+  constructor(message = "An active FORGE membership is required for this. Choose a plan to continue.") {
+    super("MEMBERSHIP_REQUIRED", message, { status: 402 });
+    this.name = "MembershipRequiredError";
   }
 }
 
