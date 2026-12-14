@@ -42,5 +42,7 @@ const jobInvitationSchema = new Schema<JobInvitationAttrs>(
 jobInvitationSchema.index({ job: 1, freelancer: 1 }, { unique: true });
 jobInvitationSchema.index({ freelancer: 1, status: 1, createdAt: -1 });
 jobInvitationSchema.index({ client: 1, createdAt: -1 });
+// The maintenance cron's sweep of pending invitations past their expiry.
+jobInvitationSchema.index({ status: 1, expiresAt: 1 });
 
 export const JobInvitationModel = registerModel<JobInvitationAttrs>("JobInvitation", jobInvitationSchema);

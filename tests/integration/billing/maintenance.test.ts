@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/cron/maintenance/route";
 import { resetEnvCache } from "@/lib/env";
 import { deliverStaleQueuedEmails } from "@/server/email";
+import { JobInvitationModel } from "@/server/models/job-invitation";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
 import { runMaintenance } from "@/server/services/billing/maintenance";
-import { createActor, createSubscription, daysFromNow } from "../../factories";
+import { createActor, createJobInvitation, createSubscription, daysFromNow } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { TEST_CRON_SECRET } from "../../helpers/env";
 
@@ -46,9 +47,29 @@ describe("runMaintenance", () => {
   it("reports what each job changed, and a second run changes nothing", async () => {
     await seedDueWork();
     const report = await runMaintenance();
-    expect(report).toMatchObject({ expiredMemberships: 1, renewalReminders: 1, staleCheckouts: 1, failed: [] });
+    expect(report).toMatchObject({
+      expiredMemberships: 1,
+      renewalReminders: 1,
+      reconciledPayments: 0,
+      staleCheckouts: 1,
+      expiredInvitations: 0,
+      failed: [],
+    });
     expect(Date.parse(report.finishedAt)).toBeGreaterThanOrEqual(Date.parse(report.startedAt));
     expect(await runMaintenance()).toMatchObject({ expiredMemberships: 0, renewalReminders: 0, staleCheckouts: 0, failed: [] });
+  });
+
+  it("writes EXPIRED on pending job invitations past their expiry, and only on those", async () => {
+    const due = await createJobInvitation({ expiresAt: daysFromNow(-1) });
+    const open = await createJobInvitation({ expiresAt: daysFromNow(3) });
+    const answered = await createJobInvitation({ expiresAt: daysFromNow(-2), status: "DECLINED" });
+
+    const report = await runMaintenance();
+    expect(report).toMatchObject({ expiredInvitations: 1, failed: [] });
+    expect((await JobInvitationModel.findById(due._id).lean())?.status).toBe("EXPIRED");
+    expect((await JobInvitationModel.findById(open._id).lean())?.status).toBe("PENDING");
+    expect((await JobInvitationModel.findById(answered._id).lean())?.status).toBe("DECLINED");
+    expect((await runMaintenance()).expiredInvitations).toBe(0);
   });
 
   it("keeps going when one job fails and names it", async () => {
