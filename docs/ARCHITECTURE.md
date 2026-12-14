@@ -2,7 +2,7 @@
 
 This document is the binding contract for everyone writing code in this repository, including parallel coding agents. If code and this document disagree, fix the code or raise the conflict; do not silently diverge. Sections marked **Interface** are signatures other modules rely on: implement them exactly.
 
-FORGE ("Build. Connect. Earn.") is a freelance marketplace: clients post jobs, freelancers send proposals, clients hire, both sides work through contracts and milestones, message each other, and can subscribe to a premium plan. Admins run the marketplace. A large, clearly labelled demo dataset makes the launch environment feel populated without ever being presented as real activity.
+FORGE ("Build. Connect. Earn.") is a freelance marketplace: clients post jobs, freelancers send proposals, clients hire, both sides work through contracts and milestones, message each other. A paid FORGE membership (monthly or annual) is required before clients and freelancers use the marketplace (§18). Admins run the marketplace. A large, clearly labelled demo dataset makes the launch environment feel populated without ever being presented as real activity.
 
 ---
 
@@ -138,7 +138,7 @@ models `user.ts`, `audit-log.ts`, `notification.ts`, `support-session.ts`, `rate
 | F4 jobs, proposals, hiring | `(public)/jobs/[slug]/apply/**`, `src/app/dashboard/applications/**`, `src/app/dashboard/invitations/**`, `src/app/client/jobs/**`, `src/app/client/applications/**`, `src/components/jobs/**`, `src/components/proposals/**`, `src/server/services/jobs/**`, `src/server/services/proposals/**`, `src/server/services/invitations/**`, `src/server/actions/{jobs,proposals,invitations}.ts`, `src/lib/validation/{jobs,proposals,invitations}.ts`, `tests/**/{jobs,proposals}/**` |
 | F5 contracts and delivery | `src/app/dashboard/projects/**`, `src/app/client/contracts/**`, `src/components/contracts/**`, `src/components/reviews/**`, `src/components/disputes/**`, `src/components/reports/**`, `src/server/services/contracts/**`, `src/server/services/milestones/**`, `src/server/services/reviews/**`, `src/server/services/disputes/**`, `src/server/services/reports/**`, `src/server/actions/{contracts,milestones,reviews,disputes,reports}.ts`, `src/lib/validation/{contracts,milestones,reviews,disputes,reports}.ts`, `tests/**/{contracts,reviews,disputes}/**` |
 | F6 messaging and notifications | `src/app/dashboard/messages/**`, `src/app/client/messages/**`, `src/app/dashboard/notifications/**`, `src/app/client/notifications/**`, `src/app/api/conversations/**`, `src/app/api/messages/**`, `src/components/messages/**`, `src/components/notifications/**` (full page UI; the bell lives in `components/layout`), `src/server/services/messaging/**`, `src/server/actions/messages.ts`, `src/lib/validation/messages.ts`, `tests/**/messaging/**` |
-| F7 payments and billing | `src/app/dashboard/subscription/**`, `src/app/dashboard/earnings/**`, `src/app/client/payments/**`, `src/app/invoices/**`, `src/app/api/webhooks/razorpay/**`, `src/app/api/cron/**`, `src/components/billing/**`, `src/server/services/billing/**` (except `entitlements.ts`), `src/server/services/payments/**`, `src/server/payments/**`, `src/server/actions/{billing,payments,withdrawals}.ts`, `src/lib/validation/{billing,payments}.ts`, `scripts/maintenance.ts`, `tests/**/{billing,payments}/**`, `docs/RAZORPAY.md` |
+| F7 payments and billing | `src/app/membership/**`, `src/app/dashboard/subscription/**`, `src/app/dashboard/earnings/**`, `src/app/client/payments/**`, `src/app/invoices/**`, `src/app/api/webhooks/razorpay/**`, `src/app/api/cron/**`, `src/components/billing/**`, `src/server/services/billing/**` (except `entitlements.ts`), `src/server/services/payments/**`, `src/server/payments/**`, `src/server/actions/{billing,payments,withdrawals}.ts`, `src/lib/validation/{billing,payments}.ts`, `scripts/maintenance.ts`, `tests/**/{billing,payments}/**`, `docs/RAZORPAY.md` |
 | F8 admin console | `src/app/admin/**` (not the layout, not `admin/demo-data`), `src/components/admin/**`, `src/server/services/admin/**`, `src/server/services/analytics/**`, `src/server/services/taxonomy/admin.ts`, `src/server/services/announcements/admin.ts`, `src/server/actions/admin/**`, `src/lib/validation/admin.ts`, `tests/**/admin/**` |
 | F9 dashboards | `src/app/dashboard/page.tsx` (+ loading), `src/app/client/dashboard/**`, `src/components/dashboard/**`, `src/server/services/dashboards/**`, `tests/**/dashboards/**` |
 | F10 demo ecosystem | `src/server/seed/**`, `scripts/demo.ts`, `src/app/admin/demo-data/**`, `src/components/demo/**`, `src/server/actions/demo.ts`, `tests/**/demo/**`, `docs/DEMO-DATA.md` |
@@ -165,6 +165,7 @@ Models are created in wave 1. In wave 2 an agent may add fields or indexes to th
 | `LOCAL_STORAGE_DIR` | no | default `.data/uploads` |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_PUBLIC_URL`, `S3_FORCE_PATH_STYLE` | s3 | |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | no | all or none; absent = payments disabled (UI says so) |
+| `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL` | no | test-harness overrides for the Playwright Razorpay simulator only; refused in real production and with live keys (§21) |
 | `DEMO_SEED` | no | PRNG seed (default 20261211) |
 | `DEMO_SHOWCASE_PASSWORD` | no | enables the labelled showcase demo logins |
 | `LOG_LEVEL` | no | debug/info/warn/error |
@@ -222,11 +223,11 @@ Model names are PascalCase singular; collection names below. Types: `Id` = Objec
 - **conversations** (D): `participants: Id[]` (exactly 2), `participantKey` (sorted ids joined by ":" + context key; unique), `context: { type: "PROPOSAL"|"CONTRACT"|"INVITATION"|"DIRECT", job?: Id, proposal?: Id, contract?: Id }`, `lastMessage?: { body (≤ 140 preview), sender: Id, at }`, `lastMessageAt`, `reads: { user: Id, lastReadAt: Date }[]`, `unread: { user: Id, count: number }[]`. Index `{ participants, lastMessageAt: -1 }`.
 - **messages** (D): `conversation: Id`, `sender: Id`, `body` (≤ 5000, plain text), `attachments: FileRef[]`, `deletedAt?`. Index `{ conversation, createdAt: -1 }`.
 - **transactions** (D): `user: Id` (payer for payments, payee for payouts), `counterparty?: Id`, `kind: "SUBSCRIPTION_PAYMENT"|"MILESTONE_PAYMENT"|"MILESTONE_OFF_PLATFORM_RECORD"|"WITHDRAWAL_PAYOUT"|"REFUND"`, `amount` (paise), `currency`, `status: "CREATED"|"PENDING"|"CAPTURED"|"FAILED"|"REFUNDED"|"RECORDED"`, `provider: "RAZORPAY"|"OFF_PLATFORM"|"MANUAL"`, `environment: "TEST"|"LIVE"|"NONE"`, `razorpayOrderId?` (unique sparse), `razorpayPaymentId?` (unique sparse), `signatureVerifiedAt?`, `capturedAt?`, `failureReason?`, `refs: { subscription?, invoice?, contract?, milestone?, withdrawal? }`, `notes?`. Indexes `{ user, createdAt: -1 }`, `{ kind, status, environment, capturedAt }`.
-- **subscriptions** (D): `user: Id`, `plan: "MONTHLY"|"ANNUAL"`, `priceApplied` (paise), `introApplied: boolean`, `status: "PENDING"|"ACTIVE"|"CANCELLED"|"EXPIRED"|"FAILED"`, `currentPeriodStart?`, `currentPeriodEnd?`, `cancelAtPeriodEnd: boolean`, `cancelledAt?`, `periodsPaid: number`, `introPeriodsUsed: number`, `lastTransaction?: Id`. Index `{ user, status }`, `{ status, currentPeriodEnd }`.
+- **subscriptions** (D), the membership record (§18): at most ONE non-demo document per user (unique partial index `{ user }` where `isDemo: false`). `user: Id`, `plan: "MONTHLY"|"ANNUAL"` (the plan of the latest period), `source: "PAYMENT"|"COMPLIMENTARY"`, `environment: "TEST"|"LIVE"|"NONE"` (Razorpay mode of the payments that funded it; NONE for complimentary), `priceApplied` (paise, latest period), `introApplied: boolean`, `status: "PENDING"|"ACTIVE"|"EXPIRED"|"FAILED"` (PENDING/FAILED: created at the first checkout and never activated; ACTIVE: a period is running; EXPIRED: ended, refunded or revoked), `endedReason?: "EXPIRED"|"REFUNDED"|"REVOKED"`, `currentPeriodStart?`, `currentPeriodEnd?`, `cancelAtPeriodEnd: boolean` (cancellation = no reminders, access until the end), `cancelledAt?`, `periodsPaid: number`, `introPeriodsUsed: number`, `lastTransaction?: Id`, `grantedBy?: Id`, `grantNote?`, `revokedAt?`, `revokedBy?: Id`. Indexes `{ user, status }`, `{ status, currentPeriodEnd }`.
 - **invoices** (D): `number` (unique, `FORGE-YYYY-000001` via counters), `user: Id`, `transaction: Id` (unique), `subscription?: Id`, `contract?`, `milestone?`, `lineItems: { description, quantity, unitAmount, amount }[]`, `subtotal`, `tax`, `total`, `currency`, `taxLabel?`, `billingDetails: { name, email, companyName?, gstin?, address? }`, `seller: { name, address?, gstin? }` (snapshot from settings), `environment: "TEST"|"LIVE"`, `issuedAt`, `status: "PAID"|"VOID"`.
 - **withdrawals** (D): `freelancer: Id`, `amount`, `status: "REQUESTED"|"APPROVED"|"PAID"|"REJECTED"|"CANCELLED"`, `method: "UPI"|"BANK_TRANSFER"`, `payoutDetailsMasked: string` (e.g. `upi: ra***@okaxis`), `payoutDetailsEncrypted?: string` (AES-256-GCM with a key derived from BETTER_AUTH_SECRET; decrypted only for SUPER_ADMIN payout processing), `processedBy?`, `processedAt?`, `reference?`, `rejectionReason?`.
 - **webhookEvents**: `provider: "RAZORPAY"`, `eventId` (unique; Razorpay `x-razorpay-event-id`), `event`, `receivedAt`, `processedAt?`, `status: "PROCESSED"|"IGNORED"|"FAILED"`, `error?`, `payloadHash`.
-- **platformSettings**: single document `key: "global"`: `pricing: { currency: "INR", monthly: 9900, introMonthly: 7900, introPeriods: 2, annual: 79900 }`, `plans: { free: { freelancerProposalsPerMonth: 10, clientOpenJobs: 2 }, premium: { freelancerProposalsPerMonth: 60, clientOpenJobs: 20 } }`, `features: { demoMode: boolean (true), showcaseLogins: boolean (false), milestonePaymentsMode: "OFF_PLATFORM"|"RAZORPAY" ("OFF_PLATFORM"), withdrawalsEnabled: boolean (false), registrationsOpen: boolean (true) }`, `billing: { sellerName: "FORGE", sellerAddress?, gstin?, taxRatePercent: 0, pricesIncludeTax: true }`, `support: { email? }`, `updatedBy?: Id`, `version: number`.
+- **platformSettings**: single document `key: "global"`: `pricing: { currency: "INR", monthly: 9900, introMonthly: 7900, introPeriods: 2, annual: 79900 }`, `plans: { member: { freelancerProposalsPerMonth: 60, clientOpenJobs: 20 } }` (§18), `features: { demoMode: boolean (true), showcaseLogins: boolean (false), milestonePaymentsMode: "OFF_PLATFORM"|"RAZORPAY" ("OFF_PLATFORM"), withdrawalsEnabled: boolean (false), registrationsOpen: boolean (true) }`, `billing: { sellerName: "FORGE", sellerAddress?, gstin?, taxRatePercent: 0, pricesIncludeTax: true }`, `support: { email? }`, `updatedBy?: Id`, `version: number`.
 - **announcements**: `title`, `body`, `audience: "ALL"|"FREELANCERS"|"CLIENTS"`, `level: "INFO"|"WARNING"`, `startsAt`, `endsAt?`, `isActive`, `createdBy: Id`.
 - **demoMetadata**: `batchId` (unique), `seed`, `status: "SEEDING"|"COMPLETE"|"FAILED"|"RESET"`, `counts: Record<string, number>`, `startedAt`, `finishedAt?`, `createdBy?: Id`, `kind: "SEED"|"GENERATE"`, `error?`.
 - **counters**: `_id: string` (e.g. `invoice-2026`), `seq: number`. `nextSequence(name, session?)` in `src/server/services/counters.ts`.
@@ -322,22 +323,29 @@ export interface Viewer {
   isDemo: boolean;
   onboardingComplete: boolean;
   onboardingStep: number;
-  plan: "FREE" | "PREMIUM";
+  membership: Membership;        // §18; computed per request
   supportView: SupportViewInfo | null;
 }
 export type Actor = Viewer & { supportView: null };
 
 export const getViewer: () => Promise<Viewer | null>;            // React cache()d; never throws for "not signed in"
-export function requireViewer(opts?: { allowIncompleteOnboarding?: boolean }): Promise<Viewer>;
-  // not signed in → redirect("/login?next=<current path>") ; onboarding incomplete → redirect("/onboarding")
-export function requireRole(roles: Role | Role[], opts?: { allowIncompleteOnboarding?: boolean }): Promise<Viewer>;
+type MembershipRequirement = "required" | "exempt";            // §18; default "required"
+export function requireViewer(opts?: { allowIncompleteOnboarding?: boolean; membership?: MembershipRequirement }): Promise<Viewer>;
+  // not signed in → redirect("/login?next=<current path>"); onboarding incomplete → redirect("/onboarding");
+  // no membership access → redirect("/membership?next=<current path>")
+export function requireRole(roles: Role | Role[], opts?: { allowIncompleteOnboarding?: boolean; membership?: MembershipRequirement }): Promise<Viewer>;
   // wrong role → redirect("/unauthorized")
-export function requirePermission(permission: Permission): Promise<Viewer>;
+export function requirePermission(permission: Permission, opts?: { membership?: MembershipRequirement }): Promise<Viewer>;
 export function requireActor(opts?: {
   roles?: Role[]; permission?: Permission; requireVerifiedEmail?: boolean; allowIncompleteOnboarding?: boolean;
+  membership?: MembershipRequirement;
 }): Promise<Actor>;
   // For mutations (actions, route handlers). THROWS AppErrors instead of redirecting:
-  // UnauthenticatedError, ForbiddenError, EmailNotVerifiedError, ReadOnlyError (any support view).
+  // UnauthenticatedError, ReadOnlyError (any support view), ForbiddenError, MembershipRequiredError, EmailNotVerifiedError.
+export function requireApiViewer(opts?: {
+  roles?: Role[]; permission?: Permission; allowIncompleteOnboarding?: boolean; membership?: MembershipRequirement;
+}): Promise<Viewer>;
+  // For GET route handlers: like requireViewer but throws (401/403/402); support view allowed.
 ```
 
 - Pages: call `requireRole(...)`/`requireViewer()` at the top of **every protected page** (layouts also check, but a layout check alone is not enough).
@@ -377,6 +385,7 @@ export function createAction<S extends z.ZodType, T>(config: {
   permission?: Permission;
   requireVerifiedEmail?: boolean;
   allowIncompleteOnboarding?: boolean;
+  membership?: "required" | "exempt";                // §18 Payment Shield; default "required"
   rateLimit?: { limit: number; windowSec: number };  // keyed by actor id + name
   handler: (input: z.infer<S>, ctx: { actor: Actor }) => Promise<T>;
 }): (input: z.input<S>) => Promise<ActionResult<T>>;
@@ -430,26 +439,64 @@ export function createPublicAction<S extends z.ZodType, T>(config: {
 
 ---
 
-## 18. Plans and entitlements
+## 18. Membership and the Payment Shield
 
-- Plans: FREE (default) and PREMIUM (active subscription: MONTHLY or ANNUAL). Prices and limits live in `platformSettings` and are editable by SUPER_ADMIN.
-- Premium benefits (copy must match): freelancers get a higher monthly proposal limit, a "Pro" badge and higher placement in freelancer search; clients get more simultaneously open jobs and a "Pro" badge on their job posts. Nothing else is promised.
-- Entitlements (**Interface**, A2, `src/server/billing/entitlements.ts`):
+Owner decision (2026-12-11): a **paid membership is mandatory** before CLIENT and FREELANCER accounts use marketplace functionality. There is no free tier. This replaces the earlier FREE/PREMIUM model everywhere (no "Pro" badges, no search boost: every active participant is a member).
+
+**Plans.** MONTHLY and ANNUAL are the same "FORGE membership" with different billing periods. Prices and limits come from `platformSettings` (SUPER_ADMIN editable): `pricing.monthly` 9900 (₹99 a month), `pricing.introMonthly` 7900 for the first `pricing.introPeriods` (2) monthly payments, `pricing.annual` 79900 (₹799 a year). Memberships are **prepaid periods**: each verified payment adds one period (1 calendar month or 12 calendar months) from max(now, currentPeriodEnd). Nothing renews or charges automatically; a reminder goes out 3 days before the end. Cancelling stops reminders and keeps access until the paid period ends (`cancelAtPeriodEnd`); resuming undoes it. Refunds and SUPER_ADMIN revocations end access immediately.
+
+**Member limits** (`platformSettings.plans.member`, replacing `plans.free`/`plans.premium`): `freelancerProposalsPerMonth` (default 60) and `clientOpenJobs` (default 20). Months are Asia/Kolkata calendar months.
+
+**Membership status** (**Interface**, `src/server/billing/entitlements.ts`):
 
 ```ts
-export interface Entitlements {
-  plan: "FREE" | "PREMIUM";
+export type MembershipStatus = "STAFF" | "DEMO" | "ACTIVE" | "PENDING" | "FAILED" | "EXPIRED" | "NONE";
+export interface Membership {
+  status: MembershipStatus;
+  hasAccess: boolean;                     // STAFF, DEMO or ACTIVE
+  plan: SubscriptionPlan | null;          // MONTHLY | ANNUAL when a membership exists or existed
+  source: "PAYMENT" | "COMPLIMENTARY" | null;
   subscriptionId: string | null;
-  periodEnd: string | null;
+  periodEnd: string | null;               // ISO
+  cancelAtPeriodEnd: boolean;
+  renewalDueSoon: boolean;                // ACTIVE and periodEnd within 3 days
+  pendingTransactionId: string | null;    // PENDING: the open checkout transaction
+}
+export function getMembership(user: { id: string; role: Role | null; isDemo: boolean }, now?: Date): Promise<Membership>;
+export interface Entitlements extends Membership {
   proposalsPerMonth: number; proposalsUsedThisMonth: number;
   openJobsLimit: number; openJobsCount: number;
 }
 export function getEntitlements(userId: string): Promise<Entitlements>;
-export function getEffectivePlan(userId: string): Promise<"FREE" | "PREMIUM">;   // ACTIVE and currentPeriodEnd > now
-export function assertCanSubmitProposal(actor: Actor): Promise<void>;   // throws PlanLimitError
-export function assertCanOpenJob(actor: Actor): Promise<void>;          // throws PlanLimitError
+export function assertCanSubmitProposal(actor: Actor): Promise<void>;   // MembershipRequiredError, then PlanLimitError
+export function assertCanOpenJob(actor: Actor): Promise<void>;          // MembershipRequiredError, then PlanLimitError
 ```
-  Month boundaries use Asia/Kolkata calendar months.
+
+Rules:
+- ADMIN and SUPER_ADMIN → `STAFF` (exempt, never billed).
+- Demo accounts (`user.isDemo`, which sign-up can never set) → `DEMO`: access limited to the demo realm by `assertSameDataRealm`. DEMO is never derived from `features.demoMode` and never granted to a real account. Demo subscriptions (`isDemo: true`) never count for anyone.
+- Real accounts → `ACTIVE` only with a subscription where `isDemo` is false, `status` is ACTIVE, `currentPeriodEnd > now`, and `source` is `PAYMENT` (activated only by a server-verified captured Razorpay payment, §21) or `COMPLIMENTARY` (granted by a SUPER_ADMIN, audited, never revenue). Otherwise `PENDING` (an open checkout: a SUBSCRIPTION_PAYMENT transaction in CREATED/PENDING less than 24 hours old), `FAILED` (the latest checkout failed), `EXPIRED` (a period existed and ended, or was refunded or revoked) or `NONE`.
+- Test and live payments never mix: in a process with live Razorpay keys only `LIVE` and `NONE` (complimentary) memberships count; with test keys `TEST`, `LIVE` and `NONE` count. PENDING/FAILED look only at transactions of the current environment.
+- Computed from the database on every request (`getViewer` is cached per request only). Expiry is applied lazily on read and by the maintenance cron. Pending and failed payments never unlock anything; nothing on the client can grant access.
+
+**The Payment Shield: one mechanism, secure by default.**
+- Page guards `requireViewer`, `requireRole` and `requirePermission` take `membership?: "required" | "exempt"`, default **"required"**: a viewer without access is redirected to `/membership?next=<current path>`.
+- `requireActor` and `createAction` take the same option, default "required", and throw `MembershipRequiredError` (code `MEMBERSHIP_REQUIRED`, HTTP 402). Clients show its message with a link to /membership.
+- GET route handlers use `requireApiViewer(opts)` (`src/server/auth/viewer.ts`): the same options, throwing 401/403/402 instead of redirecting; support view allowed (reads only).
+- Area layouts (`dashboard`, `client`) check only the role (membership "exempt") so the exempt pages inside those areas still render; every page enforces its own requirement through its guard's default.
+- The allowlist and the full route-access table live in ONE module, `src/server/access/policy.ts` (`ROUTE_ACCESS`, `routeAccessFor(pathname)`, `isMembershipExemptPath(pathname)`), used by tests, by the nav (member-only items show a lock and link to /membership for viewers without access) and by the E2E crawler. Only routes and actions listed there pass `membership: "exempt"`.
+- Services never re-implement payment checks; the entitlement helpers above are the only place plan limits are computed.
+
+Allowlist (membership exempt) for signed-in CLIENT and FREELANCER accounts:
+- Pages: `/onboarding`, `/membership`, `/membership/status` (these three also allow incomplete onboarding), `/dashboard/profile`, `/dashboard/portfolio`, `/dashboard/settings`, `/dashboard/subscription`, `/dashboard/notifications`, `/client/settings`, `/client/payments`, `/client/notifications`, `/invoices/[id]`.
+- Actions: auth (A2), notifications (A2), onboarding (F3), profile, portfolio, account and settings (F3), membership checkout, verification, failure reporting, cancel and resume (F7), contact (public).
+- Route handlers: `/api/auth/**`, `/api/notifications/summary`, `/api/uploads` for AVATAR, COMPANY_LOGO and PORTFOLIO_IMAGE (other purposes require membership), `/api/files/**` (owners and admins always; other private reads require membership), `/api/health`, `/api/webhooks/razorpay` (signature), `/api/cron/*` (secret).
+- Everything else a CLIENT or FREELANCER can reach requires membership: `/explore`, `/jobs/**`, `/freelancers/**`, `/dashboard` (home), `/dashboard/{jobs,saved-jobs,applications,invitations,projects,earnings,messages}`, `/client/{dashboard,jobs,applications,contracts,messages}`, `/api/conversations/**` and every marketplace action.
+- Public without an account: `/`, `/pricing`, `/categories`, `/about`, `/contact`, `/terms`, `/privacy`, the auth pages, `/unauthorized`. Marketplace pages send signed-out visitors to `/login?next=<path>`.
+
+Redirects (`postAuthRedirect`): onboarding incomplete → `/onboarding`; CLIENT or FREELANCER without access → `/membership`; FREELANCER → `/dashboard`; CLIENT → `/client/dashboard`; ADMIN/SUPER_ADMIN → `/admin`.
+
+**Setup wizard and membership copy.** The 10-step wizard (F3) ends with the membership step: plan comparison, checkout, server verification and a success screen; then step 10 enters the platform. Copy states the value plainly (what members can do, limits from settings, prices, renewal: no automatic charges, reminder 3 days before the end, cancel any time, access until the end of the paid period) and shows annual value with real arithmetic from settings (12 × monthly − annual). Never fake scarcity, fabricated social proof, earnings claims, hidden charges or confusing cancellation terms. Email verification is required before checkout (receipts and every member interaction need a verified address); the wizard asks for it before the membership step.
 
 ---
 
@@ -504,6 +551,7 @@ export function assertCanReadFile(viewer: Viewer | null, fileId: string): Promis
 ```
 
 - Limits: AVATAR/COMPANY_LOGO 2 MB (jpeg/png/webp), PORTFOLIO_IMAGE 5 MB (jpeg/png/webp), attachments/deliverables/evidence 10 MB (pdf, png, jpeg, webp, docx, xlsx, pptx, zip, txt). MIME is sniffed from magic bytes.
+- Payment Shield (§18): uploading AVATAR, COMPANY_LOGO or PORTFOLIO_IMAGE needs only a signed-in account (onboarding uses them); every other purpose requires membership. Reading a PRIVATE file: owners and admins always; anyone else must have membership access and pass the context rule.
 - `POST /api/uploads` (multipart: `file`, `purpose`) → `{ file: FileRefDTO }`. Client component `<FileUpload purpose="…" onUploaded={(ref) => …} />` (B) wraps it.
 - `GET /api/files/[...key]` streams PRIVATE files after `assertCanReadFile` (owner, admins, and the parties of the related proposal/conversation/contract/dispute as recorded in the file's `context`) and serves PUBLIC files in the local driver. In S3 mode PUBLIC files use `S3_PUBLIC_URL`; PRIVATE files redirect to a 5-minute presigned URL after the check.
 - Services store `FileRef`s, and must verify an uploaded file belongs to the actor before attaching it (`file.owner === actor.id`).
@@ -511,6 +559,11 @@ export function assertCanReadFile(viewer: Viewer | null, fileId: string): Promis
 ---
 
 ## 21. Payments (overview; F7 owns the implementation)
+
+- Membership checkout (§18) is the main flow: `/membership` (and the wizard's membership step) → server creates the order → Razorpay Checkout → server verification → membership ACTIVE → success. `/membership/status?tx=<transactionId>` shows a checkout's state from the server (CREATED/PENDING: waiting, refreshes itself; CAPTURED: active, continue; FAILED: retry) for payments whose confirmation arrives later through the webhook.
+- Provider boundary `src/server/payments/razorpay.ts` talks to the Razorpay REST API with `fetch` at `razorpayConfig().apiBaseUrl` (Basic auth with the key id and secret): `POST /v1/orders`, `GET /v1/orders/{id}`, `GET /v1/payments/{id}`, `POST /v1/payments/{id}/capture`, `POST /v1/payments/{id}/refund`. The browser loads Checkout from `razorpayConfig().checkoutUrl` and uses its standard interface (`new Razorpay(options)`, `options.handler`, `options.modal.ondismiss`, `rzp.on("payment.failed", cb)`, `rzp.open()`).
+- `RAZORPAY_API_BASE_URL` and `RAZORPAY_CHECKOUT_URL` override those endpoints ONLY for the local Playwright **Razorpay simulator** (`tests/e2e/razorpay-sim`), which implements the same REST endpoints, Checkout interface, signatures and signed webhooks with test keys. Env validation refuses the overrides in a real production process and with live keys. The simulator never runs in production and no production code path fakes a payment.
+- Complimentary memberships: SUPER_ADMIN only (`grantComplimentaryMembership`), audited, `source: "COMPLIMENTARY"`, no transaction, never counted as revenue or payment volume.
 
 - Razorpay Orders API + Standard Checkout. Amounts are computed on the server from `platformSettings` (never from client input). Order creation records a `transactions` document (`CREATED`) with the order id; the browser opens Checkout with the returned `{ orderId, keyId, amount, currency, name, description, prefill }`.
 - Fulfilment happens only after server-side verification: HMAC-SHA256(`order_id|payment_id`, key secret) compared with `crypto.timingSafeEqual`, then a fetch of the payment from Razorpay confirming `status`, `amount`, `currency` and `order_id`. The webhook (`/api/webhooks/razorpay`) verifies `X-Razorpay-Signature` over the raw body with the webhook secret, dedupes on the event id in `webhookEvents`, and calls the same idempotent `fulfilOrder()`. Fulfilment is a conditional update from `CREATED|PENDING` to `CAPTURED`, so the browser callback and the webhook can race safely.
@@ -605,7 +658,7 @@ export interface FreelancerCardDTO {
 export function listLatestJobs(viewer: Viewer | null, limit: number): Promise<JobCardDTO[]>;    // public listing rules + demo visibility
 export function getRecommendedJobs(viewer: Viewer, limit: number): Promise<JobCardDTO[]>;      // skill/category match, excludes jobs already applied to
 // F2: src/server/services/marketplace/freelancers.ts
-export function listFeaturedFreelancers(limit: number): Promise<FreelancerCardDTO[]>;           // public profiles, rating-weighted, Pro boost, demo visibility
+export function listFeaturedFreelancers(limit: number): Promise<FreelancerCardDTO[]>;           // public profiles of members, rating-weighted, demo visibility (no paid boost, §18)
 // F2: src/server/services/profile/public.ts (moved from F3)
 export function getPublicFreelancerProfile(username: string, viewer: Viewer | null): Promise<PublicFreelancerProfileDTO | null>;
 
@@ -626,6 +679,23 @@ export function getFreelancerEarningsSummary(userId: string): Promise<{
 export function getClientSpendingSummary(userId: string): Promise<{
   paidOnPlatform: number; recordedOffPlatform: number; approvedUnpaid: number; isDemo: boolean;
 }>;
+// F7: src/server/services/billing/membership.ts (Payment Shield, §18; F3's wizard and F8's admin pages call these)
+export interface PlanOptionDTO {
+  plan: SubscriptionPlan; price: number; regularPrice: number; introApplies: boolean; introPeriodsLeft: number;
+  periodLabel: string; perMonthEquivalent: number; annualSavings: number | null;   // paise; savings vs 12 x monthly
+}
+export function getMembershipOverview(viewer: Viewer): Promise<{
+  membership: Membership; plans: PlanOptionDTO[]; paymentsConfigured: boolean; testMode: boolean;
+  history: { transactionId: string; amount: number; status: TransactionStatus; createdAt: string; invoiceId: string | null }[];
+}>;
+export function createMembershipOrder(actor: Actor, input: { plan: SubscriptionPlan }): Promise<CheckoutOrderDTO>;   // exempt; verified email; real accounts only
+export function verifyMembershipPayment(actor: Actor, input: { orderId: string; paymentId: string; signature: string }): Promise<{ status: "ACTIVE" | "PENDING"; transactionId: string }>;
+export function reportCheckoutFailure(actor: Actor, input: { orderId: string; reason: string }): Promise<void>;
+export function getCheckoutStatus(viewer: Viewer, transactionId: string): Promise<{ status: "PENDING" | "CAPTURED" | "FAILED"; membership: Membership }>;
+export function cancelMembership(actor: Actor): Promise<void>;     // cancelAtPeriodEnd
+export function resumeMembership(actor: Actor): Promise<void>;
+export function grantComplimentaryMembership(actor: Actor, userId: string, input: { months: number; reason: string }): Promise<void>;   // SUPER_ADMIN
+export function revokeMembership(actor: Actor, userId: string, input: { reason: string }): Promise<void>;                          // SUPER_ADMIN
 // F7: src/server/services/payments/refunds.ts
 export function refundTransaction(actor: Actor, transactionId: string, input: { reason: string }): Promise<void>;
   // admin.payments.manage; full refund of a CAPTURED Razorpay payment through the Refunds API; records a REFUND
@@ -639,7 +709,8 @@ Shared cross-domain components (wave 2). Consumers import these by path and prop
 | `ReportButton` (F5, `src/components/reports/report-button.tsx`) | client | `{ targetType: ReportTargetType; targetId: string; variant?: "icon" \| "text"; className?: string }` | Dialog with reason + details; calls `createReportAction`; signed-out viewers get a link to `/login?next=`; disabled in support view |
 | `InviteToJobButton` (F4, `src/components/jobs/invite-to-job-button.tsx`) | async server | `{ freelancerId: string; freelancerName: string; isDemo: boolean }` | Renders only for signed-in CLIENT viewers outside support view; dialog lists the client's OPEN jobs; calls `sendInvitationAction`; respects the demo realm rule |
 | `MessageButton` (F6, `src/components/messages/message-button.tsx`) | client | `{ userId: string; context: { type: ConversationContextType; jobId?: string; proposalId?: string; contractId?: string }; label?: string; variant?: "default" \| "outline" \| "secondary" \| "ghost"; className?: string }` | Calls `startConversationAction`, then navigates to the returned href |
-| `CheckoutButton` (F7, `src/components/billing/checkout-button.tsx`) | client | `{ plan: SubscriptionPlan; label?: string; disabled?: boolean; className?: string }` | Creates the order with a server action, opens Razorpay Checkout, verifies on the server, then refreshes; explains when payments are not configured |
+| `MembershipCheckout` (F7, `src/components/billing/membership-checkout.tsx`) | async server + client | `{ next: Route; context: "onboarding" \| "membership" }` | The plan comparison (from `getMembershipOverview`), benefits, transparent renewal terms and checkout for both roles; after server verification navigates to `next` (or to `/membership/status?tx=…&next=…` while confirmation is pending); explains when payments are not configured or the email is unverified. F3's wizard step 9 and `/membership` render it |
+| `CheckoutButton` (F7, `src/components/billing/checkout-button.tsx`) | client | `{ plan: SubscriptionPlan; next: Route; label?: string; disabled?: boolean; className?: string }` | Creates the order with a server action, opens Razorpay Checkout from the configured checkout URL, verifies on the server, then navigates to `next` or the status page |
 | `MilestonePayButton` (F7, `src/components/billing/milestone-pay-button.tsx`) | client | `{ milestoneId: string; amount: number; disabled?: boolean; className?: string }` | Same flow for a milestone in RAZORPAY payment mode |
 | `JobCard`, `FreelancerCard` (F2, `src/components/marketplace/job-card.tsx`, `freelancer-card.tsx`) | server-safe | `{ job: JobCardDTO; action?: ReactNode }`, `{ freelancer: FreelancerCardDTO; action?: ReactNode }` | Listing cards with DemoBadge/ProBadge; no client-only hooks |
 | `ShowcaseLoginPanel` (F10, `src/components/demo/showcase-login-panel.tsx`) | async server | none | Renders only when `features.showcaseLogins` is on and showcase accounts exist; buttons call `signInAsShowcaseAction({ account: "FREELANCER" \| "CLIENT" })` from `src/server/actions/demo.ts` |
@@ -664,41 +735,43 @@ Linking instead of importing UI: when a page needs another domain's screen, link
 
 ## 24. Routes
 
-Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELANCER, C = CLIENT, AD = ADMIN or SUPER_ADMIN, SA = SUPER_ADMIN only for some actions.
+Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELANCER, C = CLIENT, AD = ADMIN or SUPER_ADMIN, SA = SUPER_ADMIN only for some actions. **M = membership required (Payment Shield, §18); "x" = membership exempt.** `src/server/access/policy.ts` mirrors this table and is the source of truth for code and tests.
 
 | Route | Access | Owner | Purpose |
 |---|---|---|---|
 | `/` | P | F1 | Home |
-| `/explore` | P | F1 | Discovery hub: categories, trending skills, featured freelancers, latest jobs |
-| `/categories` | P | F1 | All categories with skills and open-job counts |
-| `/pricing` | P | F1 | Plans from settings, free vs premium, FAQ |
+| `/explore` | M | F1 | Discovery hub for members: categories, trending skills, featured freelancers, latest jobs |
+| `/categories` | P | F1 | All categories with skills and open-job counts (marketing overview; links into the member marketplace) |
+| `/pricing` | P | F1 | Membership plans from settings (monthly vs annual with real savings arithmetic), what membership unlocks, renewal and cancellation terms, FAQ |
 | `/about`, `/contact`, `/terms`, `/privacy` | P | F1 | Company pages; contact form; legal drafts marked for legal review |
-| `/jobs` | P | F2 | Search/filter/sort/paginate jobs |
-| `/jobs/[slug]` | P | F2 | Job detail, client info, related jobs, apply CTA, save |
-| `/jobs/[slug]/apply` | F | F4 | Proposal form |
-| `/freelancers`, `/freelancers/[username]` | P | F2 | Directory and public profile (portfolio, reviews, invite/message CTAs) |
+| `/jobs` | M | F2 | Search/filter/sort/paginate jobs |
+| `/jobs/[slug]` | M | F2 | Job detail, client info, related jobs, apply CTA, save |
+| `/jobs/[slug]/apply` | F, M | F4 | Proposal form |
+| `/freelancers`, `/freelancers/[username]` | M | F2 | Directory and member profile (portfolio, reviews, invite/message CTAs) |
 | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email` | P | F3 | Auth pages |
-| `/onboarding` | A | F3 | 10-step onboarding with saved progress |
-| `/dashboard` | F | F9 | Freelancer home |
-| `/dashboard/profile`, `/dashboard/portfolio`, `/dashboard/settings` | F | F3 | Profile, portfolio, account settings |
-| `/dashboard/jobs` | F | F2 | Find work: best matches, most recent, filters |
-| `/dashboard/saved-jobs` | F | F2 | Saved jobs |
-| `/dashboard/applications`, `/dashboard/applications/[id]` | F | F4 | My proposals |
-| `/dashboard/invitations` | F | F4 | Job invitations |
-| `/dashboard/projects`, `/dashboard/projects/[id]` | F | F5 | Contracts, milestones, offers |
-| `/dashboard/earnings` | F | F7 | Earnings, pending payments, withdrawals |
-| `/dashboard/messages` | F | F6 | Messaging (`?c=<conversationId>`) |
-| `/dashboard/notifications` | F | F6 | Notifications |
-| `/dashboard/subscription` | F | F7 | Plan, checkout, payment history, invoices |
-| `/client/dashboard` | C | F9 | Client home |
-| `/client/jobs`, `/client/jobs/create`, `/client/jobs/[id]`, `/client/jobs/[id]/edit` | C | F4 | Job management, applicants, compare, shortlist, reject, hire |
-| `/client/applications` | C | F4 | All applicants across jobs |
-| `/client/contracts`, `/client/contracts/new`, `/client/contracts/[id]` | C | F5 | Contracts, hire form, milestones, payments recording, reviews |
-| `/client/messages` | C | F6 | Messaging |
-| `/client/notifications` | C | F6 | Notifications |
-| `/client/payments` | C | F7 | Plan, checkout, payment history, invoices, milestone payments |
-| `/client/settings` | C | F3 | Company profile and account settings |
-| `/invoices/[id]` | owner/AD | F7 | Printable invoice |
+| `/onboarding` | A, x | F3 | 10-step setup wizard with saved progress; step 9 is membership checkout |
+| `/membership` | A, x | F7 | Plans, checkout and membership state; the Payment Shield's redirect target (`?next=`) |
+| `/membership/status` | A, x | F7 | Checkout status (`?tx=`): waiting, active, failed |
+| `/dashboard` | F, M | F9 | Freelancer home |
+| `/dashboard/profile`, `/dashboard/portfolio`, `/dashboard/settings` | F, x | F3 | Profile (with a preview of how others see it), portfolio, account settings |
+| `/dashboard/jobs` | F, M | F2 | Find work: best matches, most recent, filters |
+| `/dashboard/saved-jobs` | F, M | F2 | Saved jobs |
+| `/dashboard/applications`, `/dashboard/applications/[id]` | F, M | F4 | My proposals |
+| `/dashboard/invitations` | F, M | F4 | Job invitations |
+| `/dashboard/projects`, `/dashboard/projects/[id]` | F, M | F5 | Contracts, milestones, offers |
+| `/dashboard/earnings` | F, M | F7 | Earnings, pending payments, withdrawals |
+| `/dashboard/messages` | F, M | F6 | Messaging (`?c=<conversationId>`) |
+| `/dashboard/notifications` | F, x | F6 | Notifications |
+| `/dashboard/subscription` | F, x | F7 | Membership, renewal, cancel/resume, payment history, invoices |
+| `/client/dashboard` | C, M | F9 | Client home |
+| `/client/jobs`, `/client/jobs/create`, `/client/jobs/[id]`, `/client/jobs/[id]/edit` | C, M | F4 | Job management, applicants, compare, shortlist, reject, hire |
+| `/client/applications` | C, M | F4 | All applicants across jobs |
+| `/client/contracts`, `/client/contracts/new`, `/client/contracts/[id]` | C, M | F5 | Contracts, hire form, milestones, payments recording, reviews |
+| `/client/messages` | C, M | F6 | Messaging |
+| `/client/notifications` | C, x | F6 | Notifications |
+| `/client/payments` | C, x | F7 | Membership, payment history, invoices; milestone payments (members) |
+| `/client/settings` | C, x | F3 | Company profile (with a preview) and account settings |
+| `/invoices/[id]` | owner/AD, x | F7 | Printable invoice |
 | `/admin` | AD | F8 | Overview |
 | `/admin/users`, `/admin/users/[id]` | AD | F8 | Users; detail with support view, status, role (SA) |
 | `/admin/jobs`, `/admin/applications`, `/admin/contracts` | AD | F8 | Moderation and oversight |
@@ -716,7 +789,7 @@ Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELA
 
 API: `/api/auth/[...all]`, `/api/uploads`, `/api/files/[...key]`, `/api/notifications/summary`, `/api/conversations` (+ `/[id]/messages`), `/api/webhooks/razorpay`, `/api/cron/maintenance`, `/api/health`.
 
-SEO: every public page has `metadata` (title template `%s · FORGE`, description, canonical via `alternates.canonical`, Open Graph, Twitter card). Job and freelancer detail pages generate metadata from data and emit JSON-LD (`JobPosting`, `Person`/`ProfilePage`). `sitemap.ts` lists public pages plus open public jobs and public freelancer profiles (paginated with `generateSitemaps` if large); private areas are `noindex` and disallowed in `robots.ts`.
+SEO: every public page has `metadata` (title template `%s · FORGE`, description, canonical via `alternates.canonical`, Open Graph, Twitter card). Member-only pages (the marketplace, §18) are `noindex`, so `sitemap.ts` lists only the public pages; private and member areas are disallowed in `robots.ts`. Job and profile pages still generate titles and descriptions from data for members' tabs and shares.
 
 ---
 
@@ -725,7 +798,8 @@ SEO: every public page has `metadata` (title template `%s · FORGE`, description
 - `pnpm test` runs Vitest. Tests run against a throwaway MongoDB **replica set** started by `mongodb-memory-server` using the installed `mongod` binary (`MONGOMS_SYSTEM_BINARY`, auto-detected); each test file gets its own database. `server-only` is aliased to a shim; `next/headers`, `next/navigation` and `next/cache` are mocked in `tests/setup`.
 - Test services directly with actors built by factories (`tests/factories`). Test actions by mocking `@/server/auth/viewer` where needed. Name files `*.test.ts` under `tests/unit/<domain>` or `tests/integration/<domain>`.
 - Required coverage per domain is listed in each agent's assignment; at minimum: the happy path, authorization (wrong role, non-owner), validation failures, state-machine conflicts, and demo restrictions.
-- Playwright E2E (wave 3) runs against `next start` with `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` and the dedicated database `forge_e2e` on the dev MongoDB (127.0.0.1:27018). Global setup marks it as a development database and resets it through the guards (§27).
+- Playwright E2E runs against `next start` with `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` and the dedicated database `forge_e2e` on the dev MongoDB (127.0.0.1:27018). Global setup marks it as a development database and resets it through the guards (§27). Payments use Razorpay test keys pointed at the local Razorpay simulator (`tests/e2e/razorpay-sim`, §21) and fixture secrets; never production credentials or the production database. Projects: desktop (1440×900) and mobile (Pixel 7). Required specs: the freelancer, client and admin journeys, the setup wizard, the Payment Shield (unpaid, pending, failed, invalid signature, expired, cancelled, refunded users against pages AND direct API/action calls), role permissions, a link crawler (no broken links, no console errors) and empty/loading/error states.
+- Payment Shield unit and integration tests: every guard default, every exempt route/action, every membership status, demo separation, and direct action/route-handler calls by unpaid users.
 - Test setup refuses to run unless `MONGODB_URI` points at a loopback host, and `useTestDatabase` calls `assertSafeForDestructiveOperation()` before it clears or drops anything.
 
 ---
