@@ -55,7 +55,7 @@ function normaliseAddress(value: string): string {
 /**
  * Whether /dev/outbox may be shown: always in development and test; in a
  * production build only on a developer machine (FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION
- * with the outbox transport, e.g. end-to-end runs against `next start`).
+ * with the outbox transport, e.g. end-to-end runs against the local production build).
  */
 export function isDevOutboxEnabled(): boolean {
   const settings = env();

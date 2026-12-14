@@ -1,4 +1,4 @@
-// What: Playwright configuration for FORGE's E2E suite: desktop (1440x900) and mobile (Pixel 7) projects in the installed Google Chrome, the Razorpay simulator and the app (next start) as web servers.
+// What: Playwright configuration for FORGE's E2E suite: desktop (1440x900) and mobile (Pixel 7) projects in the installed Google Chrome, the Razorpay simulator and the app (the standalone production server, scripts/start.mjs) as web servers.
 // Inputs: E2E_WORKERS (default 2), E2E_SIM_ONLY=1 (simulator and tests/e2e/harness only, no app), E2E_REUSE_SERVER=1 (reuse running servers), E2E_SKIP_RESET=1 (see global setup), E2E_SERVER_LOGS=1 (pipe server stdout).
 // Outputs: list output, an HTML report in playwright-report/, JSON results in test-results/e2e-results.json, traces and screenshots of failures in test-results/e2e-artifacts/.
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
@@ -41,10 +41,12 @@ const simulatorServer: WebServer = {
 };
 
 /**
- * The app: `next start` on 127.0.0.1:3200 from an EXISTING production build
- * (start-app.ts refuses without .next/BUILD_ID and never builds), with the
- * hermetic environment of tests/e2e/support/env.ts. It is a project server of
- * "app-server", so it starts AFTER the global setup has reset forge_e2e.
+ * The app: the standalone production server, started the way production
+ * starts it (`node scripts/start.mjs -p 3200 -H 127.0.0.1`), from an EXISTING
+ * `pnpm build` (start-app.ts refuses a missing or stale .next/standalone and
+ * never builds), with the hermetic environment of tests/e2e/support/env.ts.
+ * It is a project server of "app-server", so it starts AFTER the global setup
+ * has reset forge_e2e.
  */
 const appServer: WebServer = {
   name: "forge-app",

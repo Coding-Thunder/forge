@@ -10,7 +10,7 @@
 export const E2E_MONGODB_URI = "mongodb://127.0.0.1:27018/forge_e2e?replicaSet=rs0";
 export const E2E_DB_NAME = "forge_e2e";
 
-/** The app under test (`next start` on loopback only). */
+/** The app under test (the standalone server, scripts/start.mjs, on loopback only). */
 export const E2E_APP_HOST = "127.0.0.1";
 export const E2E_APP_PORT = 3200;
 export const E2E_APP_URL = `http://${E2E_APP_HOST}:${E2E_APP_PORT}`;

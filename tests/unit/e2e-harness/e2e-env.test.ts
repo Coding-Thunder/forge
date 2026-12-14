@@ -1,4 +1,4 @@
-// What: Vitest tests of the E2E environment and its safety: every schema key is set, the env passes parseEnv and points Razorpay at the simulator, env files cannot override it under next start, and every harness entry point refuses a database other than forge_e2e.
+// What: Vitest tests of the E2E environment and its safety: every schema key is set, the env passes parseEnv and points Razorpay at the simulator, env files cannot override it when scripts/start.mjs or the standalone server loads them, and every harness entry point refuses a database other than forge_e2e.
 // Inputs: src/lib/env.ts (source and parseEnv), tests/e2e/support/env.ts, a temporary directory with fake env files, the reset-db script run with refused targets only (it exits before connecting).
 // Outputs: assertions; nothing touches a real database.
 import { spawnSync } from "node:child_process";
@@ -103,7 +103,7 @@ describe("E2E app environment", () => {
     });
   });
 
-  it("next start keeps the E2E values over every env file, including the empty ones", () => {
+  it("loading the env files (scripts/start.mjs, the standalone server) keeps the E2E values, including the empty ones", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "forge-e2e-envfiles-"));
     try {
       // Fake values only: what a developer's local files could hold.

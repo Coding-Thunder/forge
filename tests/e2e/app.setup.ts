@@ -1,4 +1,4 @@
-// What: the "app-server" setup project: its web server (next start, see playwright.config.ts) starts after the global setup; this preflight checks the app, the database and the simulator before any spec runs.
+// What: the "app-server" setup project: its web server (the standalone server via scripts/start.mjs, see playwright.config.ts) starts after the global setup; this preflight checks the app, the database and the simulator before any spec runs.
 // Inputs: the running app on 127.0.0.1:3200, forge_e2e prepared by the global setup, the Razorpay simulator.
 // Outputs: a passing setup test, or a failure that skips the desktop and mobile projects with a message saying what is missing.
 import { E2E_SUPER_ADMIN, SIM_URL } from "./support/constants";

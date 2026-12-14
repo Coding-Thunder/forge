@@ -1,5 +1,5 @@
-// What it does: starts the standalone production server (.next/standalone/server.js) the way `next start` behaves: same -p/--port and -H/--hostname flags, same env files (.env.production.local, .env.local, .env.production, .env; variables already set by the platform win).
-// Inputs: an existing `pnpm build`; optional -p/--port <port> and -H/--hostname <host>. Without -H it binds 0.0.0.0, because hosting platforms such as DigitalOcean App Platform set HOSTNAME to the container name. PORT comes from the flag, then the environment, then 3000.
+// What it does: starts the standalone production server (.next/standalone/server.js) the way `next start` behaves: same -p/--port and -H/--hostname flags, same env files (.env.production.local, .env.local, .env.production, .env; variables already set by the platform win), and a relative LOCAL_STORAGE_DIR still means a folder in the project root.
+// Inputs: an existing `pnpm build`; optional -p/--port <port> and -H/--hostname <host>. Without -H it binds 0.0.0.0, because container platforms often set HOSTNAME to the container's own name. PORT comes from the flag, then the environment, then 3000.
 // Outputs: runs the server in this process; exits 1 when the build is missing or an option is unknown.
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -44,6 +44,12 @@ try {
 } catch {
   // No Next.js install next to the build (for example a copied standalone folder): use the environment as it is.
 }
+
+// server.js changes into .next/standalone, which every build replaces. Keep local
+// uploads where `next start` keeps them: a relative LOCAL_STORAGE_DIR (default
+// .data/uploads, as in src/lib/env.ts) is resolved against the project root.
+const storageDir = process.env.LOCAL_STORAGE_DIR?.trim();
+process.env.LOCAL_STORAGE_DIR = path.resolve(root, storageDir || path.join(".data", "uploads"));
 
 if (port !== undefined) process.env.PORT = port;
 process.env.HOSTNAME = hostname ?? "0.0.0.0";

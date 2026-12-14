@@ -1,4 +1,4 @@
-// What: the hermetic environment for the E2E app server (`next start`) and the scripts the global setup runs: EVERY key of the src/lib/env.ts schema is set explicitly.
+// What: the hermetic environment for the E2E app server (the standalone server via scripts/start.mjs) and the scripts the global setup runs: EVERY key of the src/lib/env.ts schema is set explicitly.
 // Inputs: optional per-call overrides; from the parent environment only the allow-listed system variables (PATH, HOME, locale, temp dirs).
 // Outputs: E2E_APP_ENV (the app's variables), e2eProcessEnv() (a complete child-process environment), e2eTargetProblem() (the E2E database check).
 import type { ServerEnv } from "@/lib/env";
@@ -18,8 +18,10 @@ import {
 /**
  * Why every key is listed:
  *
- * `next start` loads `.env.production.local`, `.env.local`, `.env.production`
- * and `.env` (node_modules/@next/env, `loadEnvConfig` → `processEnv`), but a
+ * scripts/start.mjs (like `next start`) loads `.env.production.local`,
+ * `.env.local`, `.env.production` and `.env` from the project root, and the
+ * standalone server loads the `.env` copied into .next/standalone
+ * (node_modules/@next/env, `loadEnvConfig` → `processEnv`), but a
  * value from a file is applied only when the key is `undefined` in the
  * environment the process started with. A key that is present wins, and that
  * includes the empty string (`typeof "" !== "undefined"`; `replaceProcessEnv`
@@ -118,7 +120,7 @@ export const INHERITED_SYSTEM_VARIABLES = [
 export type E2eChildEnv = Record<string, string> & { NODE_ENV: "production" };
 
 /**
- * A complete environment for a child process of the harness (`next start`,
+ * A complete environment for a child process of the harness (scripts/start.mjs,
  * reset-db.ts, db-init.ts, bootstrap-admin.ts): allow-listed system variables,
  * telemetry off, then every app variable from E2E_APP_ENV, then `extra`
  * (for example ADMIN_BOOTSTRAP_PASSWORD for the bootstrap script).
@@ -137,7 +139,7 @@ export function e2eProcessEnv(
     NEXT_TELEMETRY_DISABLED: "1",
     ...E2E_APP_ENV,
     ...extra,
-    // next start serves the production build; nothing may change that.
+    // The standalone server runs the production build; nothing may change that.
     NODE_ENV: E2E_APP_ENV.NODE_ENV,
   };
   const problem = e2eTargetProblem(result.MONGODB_URI, result.MONGODB_DB_NAME);

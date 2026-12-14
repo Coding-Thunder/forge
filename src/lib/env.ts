@@ -96,7 +96,7 @@ const schema = z
       .optional(),
     /**
      * ONLY for running a production build on a developer machine (for example
-     * the Playwright suite against `next start`). Allows the dev email outbox,
+     * the Playwright suite against the standalone server). Allows the dev email outbox,
      * local file storage and http APP_URL in production. Never set it in a
      * real deployment.
      */

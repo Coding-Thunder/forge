@@ -1,5 +1,5 @@
 // What: calls a Next.js server action straight from a spec, the way a browser (or an attacker with a valid session) would: a POST with the `Next-Action` header, so specs can prove the SERVER refuses a mutation even when the UI hides the button.
-// Inputs: the action's source file and export name (looked up in the production build's .next/server/server-reference-manifest.json, the build `next start` serves), the page path to post to, and the action's input; the request uses the page's cookies and client IP.
+// Inputs: the action's source file and export name (looked up in the production build's .next/server/server-reference-manifest.json, identical to the copy in .next/standalone that the E2E server runs), the page path to post to, and the action's input; the request uses the page's cookies and client IP.
 // Outputs: the action's ActionResult ({ ok: true, data } or { ok: false, error: { code, message } }) parsed from the RSC response, plus the HTTP status and raw body for diagnostics.
 import { readFileSync } from "node:fs";
 import path from "node:path";
