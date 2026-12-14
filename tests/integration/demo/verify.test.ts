@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CategoryModel } from "@/server/models/category";
 import { ContractModel } from "@/server/models/contract";
@@ -142,6 +142,23 @@ describe("demo:verify", () => {
     });
   });
 
+  describe("Demo and real data stay separate", () => {
+    it("flags a demo proposal from a real freelancer", async () => {
+      await seed();
+      const freelancer = await createUser({ role: "FREELANCER" });
+      const proposal = await one(ProposalModel.findOne({ isDemo: true, status: "SUBMITTED" }).lean(), "submitted demo proposal");
+      await ProposalModel.collection.updateOne({ _id: proposal._id }, { $set: { freelancer: freelancer._id } });
+      expect(await failure("Demo and real data stay separate")).toContain(`demo proposals.freelancer points at real users record ${freelancer._id.toHexString()}`);
+    });
+
+    it("flags a real job posted for a demo client", async () => {
+      await seed();
+      const client = await one(UserModel.findOne({ isDemo: true, role: "CLIENT", isShowcase: { $ne: true } }).lean(), "demo client");
+      await createJob({ client: client._id });
+      expect(await failure("Demo and real data stay separate")).toContain("1 real jobs point at demo accounts or jobs");
+    });
+  });
+
   describe("Statuses are coherent", () => {
     it("flags a filled job without a hire", async () => {
       await seed();
@@ -232,6 +249,52 @@ describe("demo:verify", () => {
       const freelancer = await one(UserModel.findById(project.freelancer).lean(), "the project's freelancer");
       await PortfolioProjectModel.collection.updateOne({ _id: project._id }, { $set: { createdAt: new Date(freelancer.createdAt.getTime() - HOUR_MS) } });
       expect(await failure("Timestamps are in order")).toContain(`portfolio project ${project._id.toHexString()} predates its freelancer's account`);
+    });
+  });
+
+  describe("Demo emails use the reserved domain", () => {
+    it("flags a demo account outside the reserved domain", async () => {
+      await seed();
+      const user = await one(UserModel.findOne({ isDemo: true, isShowcase: { $ne: true } }).lean(), "demo account");
+      await UserModel.collection.updateOne({ _id: user._id }, { $set: { email: "someone@example.com" } });
+      expect(await failure("Demo emails use the reserved domain")).toContain(`demo account ${user._id.toHexString()} uses someone@example.com`);
+    });
+
+    it("flags a real account on the demo domain", async () => {
+      await seed();
+      const real = await createUser();
+      await UserModel.collection.updateOne({ _id: real._id }, { $set: { email: "someone.real@demo.forge.invalid" } });
+      expect(await failure("Demo emails use the reserved domain")).toContain("1 real accounts use the demo email domain");
+    });
+  });
+
+  describe("Only showcase accounts can sign in", () => {
+    it("flags a login on an ordinary demo account", async () => {
+      await seed();
+      const user = await one(UserModel.findOne({ isDemo: true, isShowcase: { $ne: true } }).lean(), "demo account");
+      const db = mongoose.connection.db;
+      if (!db) throw new Error("MongoDB is not connected.");
+      const now = new Date();
+      await db.collection("accounts").insertOne({ userId: user._id, accountId: user._id.toHexString(), providerId: "credential", password: "fixture-hash", createdAt: now, updatedAt: now });
+      expect(await failure("Only showcase accounts can sign in")).toContain(`demo account ${user._id.toHexString()} has a credential login`);
+    });
+
+    it("flags an ordinary demo account that lists sign-in methods", async () => {
+      await seed();
+      const user = await one(UserModel.findOne({ isDemo: true, isShowcase: { $ne: true } }).lean(), "demo account");
+      await UserModel.collection.updateOne({ _id: user._id }, { $set: { authProviders: ["credential"] } });
+      expect(await failure("Only showcase accounts can sign in")).toContain(`demo account ${user._id.toHexString()} lists sign-in methods`);
+    });
+
+    it("accepts the showcase accounts' own logins", async () => {
+      await seed();
+      const db = mongoose.connection.db;
+      if (!db) throw new Error("MongoDB is not connected.");
+      const showcase = await UserModel.find({ isShowcase: true }).select({ _id: 1 }).lean();
+      expect(showcase).toHaveLength(2);
+      expect(await db.collection("accounts").countDocuments({ userId: { $in: showcase.map((user) => user._id) }, providerId: "credential" })).toBe(2);
+      const report = await verifyDemoData();
+      expect(report.checks.find((check) => check.name === "Only showcase accounts can sign in")).toMatchObject({ passed: true });
     });
   });
 
