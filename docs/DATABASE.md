@@ -7,7 +7,7 @@ The binding rules are in [ARCHITECTURE.md](ARCHITECTURE.md) §7 (conventions), �
 ## 1. Overview
 
 - **Models.** One Mongoose 9 model per file in `src/server/models`. `src/server/models/registry.ts` imports them all and exports `ALL_MODELS` (33 models); `tests/integration/models/registry.test.ts` fails when a model file is missing from it.
-- **Better Auth** uses the same database through the native MongoDB driver (`getAuthDb()` in `src/server/db/connect.ts`), with plural collection names. It shares the `users` collection with the app.
+- **Better Auth** uses the same database through the native MongoDB driver, with plural collection names. It shares the `users` collection with the app. Its client comes only from `getAuthMongoClient()` in `src/server/db/connect.ts`, which applies the same production-data guards as Mongoose (section 7), and the only way to Better Auth is `await getAuth()` (`src/server/auth/auth.ts`).
 - **Connections.** `connectDB()` opens the Mongoose connection (pool of 10, 8-second server selection timeout) and is called at the start of every service function that touches the database. Better Auth gets its own client (pool of 5). Both are cached per process.
 - **Replica set.** Multi-document operations run through `withTransaction()` (`src/server/db/transaction.ts`), and transactions need a replica set. On a standalone server FORGE runs those operations without a transaction and logs `db.transactions_unavailable`. Use a replica set everywhere: `pnpm db:dev` starts one, Vitest starts one, and production must be one (MongoDB Atlas clusters are).
 - **Indexes.** Outside production, Mongoose builds missing indexes when it connects. Production servers never build indexes (`autoIndex` is off); `pnpm db:init` creates them.
@@ -76,15 +76,16 @@ On a **local** database (every host loopback) it:
 1. marks the database as a development database (see [section 7](#7-production-data-guards-and-markers));
 2. closes extra open membership checkouts written before the `one_open_membership_checkout` index existed: for each member with more than one, the newest stays open and the older ones become `FAILED` ("Replaced by a newer checkout."), as starting a new checkout does ([RAZORPAY.md](RAZORPAY.md) §5.1);
 3. makes every model's indexes match its schema exactly: creates missing ones and drops ones the schema no longer defines;
-4. inserts the categories and skills from `src/server/taxonomy-data.ts` whose slug does not exist yet (existing entries are never changed);
-5. creates the platform settings document with its defaults if there is none;
-6. removes the retired free and premium plan limits from the settings document and adds the member limits if they are missing.
+4. creates the missing indexes on Better Auth's collections (section 6), never dropping or changing one;
+5. inserts the categories and skills from `src/server/taxonomy-data.ts` whose slug does not exist yet (existing entries are never changed);
+6. creates the platform settings document with its defaults if there is none;
+7. removes the retired free and premium plan limits from the settings document and adds the member limits if they are missing.
 
-It logs JSON lines (`db_init.target`, `db_init.indexes_changed` for each model whose indexes changed, and `db_init.complete` with the counts, including `extraOpenCheckoutsClosed`). It is safe to run again; run it after pulling changes to the models.
+It logs JSON lines (`db_init.target`, `db_init.indexes_changed` for each model whose indexes changed, `db_init.auth_indexes_created` when it created Better Auth indexes, and `db_init.complete` with the counts, including `extraOpenCheckoutsClosed`, `authIndexesCreated` and `authIndexesPresent`). It is safe to run again; run it after pulling changes to the models.
 
 If a local database has no environment marker but already holds accounts that are not demo accounts, it could be a copy of production, so `db:init` refuses to mark it. If it really is your development database, run `pnpm db:init --confirm-development-database` once.
 
-On a **remote** database it runs only for the operator of a production deployment, with `--allow-remote` and `NODE_ENV=production`. There it marks the database as production, does step 2, creates missing indexes and never drops any (it logs the extra ones it kept), and does steps 4 to 6 above. See [DEPLOYMENT.md](DEPLOYMENT.md#5-production-database-operator-only). Exit codes: 0 on success, 1 on failure, 2 when the target is refused.
+On a **remote** database it runs only for the operator of a production deployment, with `--allow-remote` and `NODE_ENV=production`. There it marks the database as production, does step 2, creates missing indexes and never drops any (it logs the extra ones it kept), and does steps 4 to 7 above. See [DEPLOYMENT.md](DEPLOYMENT.md#5-production-database-operator-only). Exit codes: 0 on success, 1 on failure, 2 when the target is refused.
 
 ## 5. Collections
 
@@ -189,7 +190,21 @@ The unique indexes enforce integrity rules: one proposal per job and freelancer,
 
 `one_open_membership_checkout` is a partial index whose filter uses `$in`, which needs MongoDB 6.0 or later (MongoDB Atlas clusters and the local `mongod` are newer). After pulling these index changes, run `pnpm db:init` again; on production the operator runs it as part of the release ([DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md)).
 
-`db:init` manages indexes only for the 33 FORGE models. Better Auth's `sessions`, `accounts`, `verifications` and `rateLimits` collections are created by Better Auth, and `db:init` does not manage their indexes.
+Better Auth's own collections have no FORGE model. `db:init` creates their indexes (`ensureAuthIndexes()` in `src/server/auth/indexes.ts`), so a database has them before the first sign-in whatever the app's database user may do:
+
+| Collection | Index | Keys | Unique | Used for |
+| --- | --- | --- | --- | --- |
+| `sessions` | `sessions_token_uidx` | `token` | yes | Reading the session of every request |
+| `sessions` | `sessions_userId_idx` | `userId` | | Listing and revoking a user's sessions |
+| `accounts` | `accounts_userId_idx` | `userId` | | A user's sign-in methods (password checks and changes) |
+| `accounts` | `accounts_providerId_accountId_idx` | `providerId`, `accountId` | | Looking up an account by provider and account id (FORGE's addition) |
+| `verifications` | `verifications_identifier_idx` | `identifier` | | Email verification and password reset tokens |
+| `rateLimits` | `rateLimits_key_uidx` | `key` | yes | Better Auth's rate-limit counters |
+
+- Every name except `accounts_providerId_accountId_idx` is the one Better Auth 1.7's MongoDB adapter gives the index it also creates by itself when it starts, so both always mean the same index; `tests/integration/auth/better-auth-indexes.test.ts` fails if the installed Better Auth creates a different set. FORGE's addition follows the same naming rule.
+- An existing index with the same keys and options counts as present, whatever its name. `db:init` never drops or changes one: when an index with the same name or keys has other options, or existing documents break a unique index, it stops with a message naming the index (never the values) and leaves the data as it is.
+- `users` is not listed: its `email` index belongs to the user model and is synced with the other model indexes.
+- Tested by `tests/integration/db/auth-indexes.test.ts`.
 
 ## 7. Production-data guards and markers
 
@@ -218,6 +233,8 @@ Every process except a real production server (`NODE_ENV=production` without `FO
 
 1. Before any connection opens, every host in `MONGODB_URI` must be a loopback address (127.0.0.0/8, `localhost` or `::1`). `mongodb+srv://` is never local.
 2. A database whose marker is `production` is refused.
+
+Better Auth's client applies both rules itself: `getAuthMongoClient()` checks the host before creating the client and reads the marker through that client before handing it out, and `getAuth()` awaits it. So no Better Auth entry point (the auth route, session reads, server actions, scripts) depends on `connectDB()` having run first. A refused client is closed and not cached; the next call checks again (`tests/integration/db/auth-client-safety.test.ts`).
 
 ### Destructive operations
 

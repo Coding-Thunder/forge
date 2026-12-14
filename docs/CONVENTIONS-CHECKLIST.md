@@ -12,7 +12,7 @@ For the ten wave-2 agents. `docs/ARCHITECTURE.md` is the contract and wins over 
   - route handlers marked exempt in `ROUTE_ACCESS` (`MEMBERSHIP_EXEMPT_API_ROUTES`).
 
   See "Payment Shield" below for what the policy test checks.
-- Server modules start with `import "server-only";`. Client components import isomorphic code (`@/lib/**`, `@/components/**`), server actions from `@/server/actions/*` and types (`import type`); never runtime code from any other `@/server/**` module.
+- Server modules start with `import "server-only";`. Client components import isomorphic code (`@/lib/**` except the server-only `@/lib/env`, `@/components/**`), server actions from `@/server/actions/*` and types (`import type`); never runtime code from any other `@/server/**` module.
 - Not allowed: `any`, `@ts-ignore`, TODO/FIXME, `console.*` (use `logger.info("domain.event", { ... })` from `@/server/logger`), commented-out code, placeholder text, `"use cache"`, `cacheLife`, `cacheTag`, `updateTag`, `export const instant` (Cache Components is off).
 - Money is integer paise; show it with `<Money>` or `<MoneyRange>`. DTOs carry ids as strings (`toId`) and dates as ISO strings (`toIso`).
 - Demo data (§17): public listings and searches spread `demoFilter(demoMode)`; every mutation calls `assertSameDataRealm(actor, entity)`. The DemoEnvironmentBanner discloses the simulated marketplace on every page, so member-facing pages show **no** per-item demo badge and no technical labels (`isDemo`, batch ids). `<DemoBadge />` is for admin pages only. The only captions on member pages: "Sample review" on demo reviews, "Simulated" on demo amounts, "Sample profile" on demo profile pages, and the plain note that replaces a CTA a real account cannot use on a demo entity.

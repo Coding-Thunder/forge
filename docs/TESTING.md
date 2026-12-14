@@ -57,7 +57,7 @@ Name files `*.test.ts` under `tests/unit/<domain>` or `tests/integration/<domain
 ### Prerequisites
 
 1. **The development MongoDB is running:** `pnpm db:dev` (127.0.0.1:27018). The suite uses only its `forge_e2e` database.
-2. **A production build exists:** `pnpm build`. The suite runs `next start` from that build, checks for `.next/BUILD_ID` and never builds by itself. Rebuild after every change to the app, and do not rebuild while a run is in progress: the running server serves files from `.next`.
+2. **A current production build exists:** `pnpm build`. The suite starts the standalone server of that build exactly as production does (`node scripts/start.mjs -p 3200 -H 127.0.0.1`) and never builds by itself. Before starting it, it refuses with the fix named when `.next/BUILD_ID` is missing, when `.next/standalone` is missing or older than the last build (a different `BUILD_ID`), or when the last build's static files were not copied into it (`tests/e2e/support/standalone.ts`). Rebuild after every change to the app, and do not rebuild while a run is in progress: the running server serves files from `.next`.
 3. **Google Chrome is installed.** Every project uses the installed Chrome (`channel: "chrome"`). Do not run `playwright install`: Playwright's own Chromium is not used here.
 
 ### Commands
@@ -72,7 +72,7 @@ Name files `*.test.ts` under `tests/unit/<domain>` or `tests/integration/<domain
 | Harness unit tests (Vitest) | `pnpm vitest run tests/unit/e2e-harness --maxWorkers=2` |
 | HTML report of the last run | `pnpm exec playwright show-report` (serves `playwright-report/` locally; stop it with Ctrl+C) |
 
-Tags in use: `@journey-freelancer`, `@journey-client`, `@journey-admin` (with `@journey-super-admin` on the super admin journey), `@wizard`, `@payment-shield` and `@smoke` (with `@demo-safety`, `@crawler` and `@responsive` on the smoke specs); the harness self-tests use `@harness`. The spec list and the latest recorded results are in [tests/e2e/README.md](../tests/e2e/README.md) and [tests/e2e/RESULTS.md](../tests/e2e/RESULTS.md).
+Tags in use: `@journey-freelancer`, `@journey-client`, `@journey-admin` (with `@journey-super-admin` on the super admin journey), `@wizard`, `@payment-shield` and `@smoke` (with `@demo-safety`, `@crawler`, `@responsive`, `@showcase` and `@security-headers` on the smoke specs); the harness self-tests use `@harness`. The spec list and the latest recorded results are in [tests/e2e/README.md](../tests/e2e/README.md) and [tests/e2e/RESULTS.md](../tests/e2e/RESULTS.md).
 
 ### What happens in a run
 
@@ -83,7 +83,7 @@ Tags in use: `@journey-freelancer`, `@journey-client`, `@journey-admin` (with `@
    - `.data/e2e-uploads` is emptied.
 
    In every mode the simulator is then reset and pointed at `http://127.0.0.1:3200/api/webhooks/razorpay`.
-3. **App.** `tests/e2e/support/start-app.ts` runs `next start -H 127.0.0.1 -p 3200` from the existing build. The preflight test (`tests/e2e/app.setup.ts`) checks `/api/health`, the super admin, the platform settings and the simulator; `tests/e2e/staff.setup.ts` signs the fixture super admin in once and saves its session in `.auth/` (git-ignored) for the admin specs.
+3. **App.** `tests/e2e/support/start-app.ts` checks the standalone build (above) and that `forge_e2e` is reachable, then runs `node scripts/start.mjs -p 3200 -H 127.0.0.1`, the start script production uses. Pages carry the production Content-Security-Policy, so every spec's console check also catches anything the policy blocks. The preflight test (`tests/e2e/app.setup.ts`) checks `/api/health`, the super admin, the platform settings and the simulator; `tests/e2e/staff.setup.ts` signs the fixture super admin in once and saves its session in `.auth/` (git-ignored) for the admin specs.
 4. **Specs.** The `desktop` (Desktop Chrome, 1440×900) and `mobile` (Pixel 7) projects run every spec. Both depend on the preflight, so a failed preflight skips them with a message saying what is missing.
 
 Playwright stops the app and the simulator when the run ends.
@@ -121,9 +121,10 @@ All three are gitignored.
 - fixture `BETTER_AUTH_SECRET` and `CRON_SECRET`;
 - the `outbox` email transport and local storage in `.data/e2e-uploads`;
 - the fixture `rzp_test_` keys, with `RAZORPAY_API_BASE_URL` and `RAZORPAY_CHECKOUT_URL` pointing at the simulator;
+- an empty `CLIENT_IP_HEADER`, so each test's own `X-Forwarded-For` address (the `clientIp` fixture) keys the rate limits;
 - an empty value for every other variable.
 
-`next start` applies a value from an env file only when the variable is missing from its environment, and an empty value counts as present. So nothing from `.env.local` (a dev database, S3, SMTP, Resend or real Razorpay keys) can reach the E2E server. Child processes inherit only allow-listed system variables such as `PATH` and `HOME`. `tests/unit/e2e-harness/e2e-env.test.ts` and the type checker fail when the schema gains a variable this file does not set.
+`scripts/start.mjs` loads env files the way `next start` does: a value from an env file applies only when the variable is missing from the environment, and an empty value counts as present. So nothing from `.env.local` (a dev database, S3, SMTP, Resend or real Razorpay keys) can reach the E2E server. Child processes inherit only allow-listed system variables such as `PATH` and `HOME`. `tests/unit/e2e-harness/e2e-env.test.ts` and the type checker fail when the schema gains a variable this file does not set.
 
 ### Safety rules
 
@@ -143,4 +144,4 @@ pnpm build
 APP_URL=http://127.0.0.1:3100 FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true pnpm start -p 3100 -H 127.0.0.1
 ```
 
-`pnpm start` runs the standalone server (`scripts/start.mjs`) and reads the rest of `.env.local` the way `next start` does; the exported variables win over it. `-H 127.0.0.1` keeps the server on this machine (without it, it listens on every interface). With `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` the build may use the outbox, local storage and http, live Razorpay keys are ignored, and the database must still be local. Never use port 3000 for this while `pnpm dev` runs there. Stop the server with Ctrl+C when you are done.
+`pnpm start` runs the standalone server (`scripts/start.mjs`) and reads the rest of `.env.local` (and the owner's `.env`, which `.env.local` overrides) the way `next start` does; the exported variables win over both. Pages carry the production Content-Security-Policy, so the browser console shows anything it blocks. `-H 127.0.0.1` keeps the server on this machine (without it, it listens on every interface). With `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true` the build may use the outbox, local storage and http, live Razorpay keys are ignored, and the database must still be local. Never use port 3000 for this while `pnpm dev` runs there. Stop the server with Ctrl+C when you are done.

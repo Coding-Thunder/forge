@@ -2,7 +2,9 @@
 
 This is the step-by-step checklist for the first production deployment of FORGE at **https://telosforge.in**. Nothing here has been done yet: every step that touches DNS, the hosting account, the production database, Razorpay or the email provider is a **manual action by the owner** (marked **[you]**). Nothing is deployed and the production database is not touched until you authorize it.
 
-Related documents: `docs/ARCHITECTURE.md` §21 (payments), §27 (production data safety), §28 (this deployment); `docs/RAZORPAY.md`; `docs/ENVIRONMENT.md`.
+Related documents: [DEPLOYMENT.md](DEPLOYMENT.md) (the general deployment reference: build, startup checks, headers, cron, storage, email; where the two differ, this runbook wins and DEPLOYMENT.md needs fixing); `docs/ARCHITECTURE.md` §21 (payments), §27 (production data safety), §28 (this deployment); [RAZORPAY.md](RAZORPAY.md); [ENVIRONMENT.md](ENVIRONMENT.md).
+
+**Payment position (owner decision, 2026-12-14):** production takes payments in Razorpay **live mode**, and the keys live only in the hosting platform's environment variables. You have no live keys yet. New checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, which you set after Razorpay activates the merchant account and the webhook is set up (§8). Razorpay test mode is not part of this deployment: the local Razorpay simulator and its fixture `rzp_test_` keys exist only for the automated tests.
 
 ---
 
@@ -11,12 +13,12 @@ Related documents: `docs/ARCHITECTURE.md` §21 (payments), §27 (production data
 | Item | Notes |
 |---|---|
 | The domain `telosforge.in` | Access to its DNS settings at your registrar or DNS provider. |
-| A Node.js host | Node.js 22.12 or newer: DigitalOcean App Platform (your chosen host), another managed host, or a server (VPS) running `pnpm start` behind a reverse proxy with HTTPS. Details in §3. |
+| A Node.js host | Node.js 22.12 or newer: DigitalOcean App Platform (your chosen host, §3 Option A). A server (VPS) running `pnpm start` behind a reverse proxy with HTTPS also works (Option B). Details in §3. |
 | A MongoDB replica set | MongoDB Atlas is the simplest (every Atlas cluster is a replica set, which FORGE needs for transactions). A dedicated tier (M10 or higher) is recommended for production; the free tier works for a trial. |
 | An email provider | Resend (recommended) or any SMTP service, with `telosforge.in` verified as a sending domain. |
-| S3-compatible storage | AWS S3 (for example region ap-south-1, Mumbai) or Cloudflare R2, for avatars, logos, portfolio images and private attachments. |
+| S3-compatible storage | A DigitalOcean Spaces bucket with App Platform (§3 Option A, step 7); AWS S3 (for example region ap-south-1, Mumbai) or Cloudflare R2 work too. It holds avatars, logos, portfolio images and private attachments. |
 | A mailbox for support | For example `support@telosforge.in`, needed for the contact page and Razorpay's website review. |
-| Your Razorpay merchant account | Live keys are issued only after Razorpay verifies the website (§8). FORGE launches with checkout closed until then. |
+| Your Razorpay merchant account | Live keys are issued only after Razorpay verifies the website and activates the account (§8); you have none yet. FORGE launches with checkout closed until then. |
 
 ## 2. Secrets you generate
 
@@ -33,32 +35,63 @@ The `.env.prod` file in the project folder holds a production MongoDB URI. It is
 
 ## 3. Hosting
 
-Every option runs the same build. The app is configured with `output: "standalone"`: `pnpm build` runs `next build` and then copies `public/` and `.next/static/` into `.next/standalone` (scripts/prepare-standalone.mjs), and `pnpm start` runs `.next/standalone/server.js` through scripts/start.mjs. The start script accepts `next start`'s `-p`/`--port` and `-H`/`--hostname` flags, reads the port from `PORT` otherwise, binds `0.0.0.0` unless `-H` is given, and loads env files the way `next start` does (variables set by the host always win).
+FORGE runs as one long-lived Node.js process: the standalone server that `pnpm build` produces. That suits it better than short-lived serverless functions:
+
+- MongoDB connection pools stay open between requests (Mongoose up to 10 connections, Better Auth's client up to 5);
+- uploads of up to 10 MB pass through the app (`POST /api/uploads` checks the size and the real file type before storing the object);
+- the demo-data tools keep seeding and generating after their request returns (`after()`, with progress shown on the page). They only run on a separate demo deployment, never against the production database (§6);
+- the hourly maintenance call runs every job to the end, including reconciliation with Razorpay.
+
+Every option runs the same build. The app is configured with `output: "standalone"`: `pnpm build` runs `next build` and then copies `public/` and `.next/static/` into `.next/standalone` (scripts/prepare-standalone.mjs), and `pnpm start` runs `.next/standalone/server.js` through scripts/start.mjs. The start script accepts `next start`'s `-p`/`--port` and `-H`/`--hostname` flags, reads the port from `PORT` otherwise (3000 when unset), binds `0.0.0.0` unless `-H` is given, and loads env files the way `next start` does (variables set by the host always win).
 
 **Option A: DigitalOcean App Platform (your host)** **[you]**
-1. Create an app from the GitHub repository `Coding-Thunder/forge`, branch `main`. With autodeploy on, every push to `main` deploys.
-2. Component: Web Service, Node.js buildpack (pnpm is picked up from `packageManager` in package.json). Build command `pnpm build`. Run command `pnpm start`. HTTP port `8080` (App Platform passes it as `PORT`; leave the run command without `-p`). Health check: HTTP path `/api/health`.
-3. Environment variables: add every variable from §4 under Settings → App-Level Environment Variables, scope **Run and build time**, and tick **Encrypt** for the secrets (`MONGODB_URI`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY` or `SMTP_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and the Razorpay keys later). `APP_URL` and `S3_PUBLIC_URL` must be there at build time too. Changing a variable redeploys the app. Values in your local `.env` or `.env.local` never reach App Platform.
-4. Set them all at once. The server checks the environment when it starts: it first reports missing `APP_URL`, `MONGODB_URI` or `BETTER_AUTH_SECRET`, and once those exist it reports the production rules (`EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `CRON_SECRET` is required, `APP_URL` must be https). The deploy log names the variables, never their values.
-5. Storage: DigitalOcean Spaces works as the S3 provider: `S3_ENDPOINT=https://<region>.digitaloceanspaces.com`, `S3_REGION=<region>` (for example `blr1`), `S3_BUCKET`, the access key pair from API → Spaces Keys, `S3_PUBLIC_URL=https://<bucket>.<region>.digitaloceanspaces.com` (or its CDN endpoint).
-6. Domains: Settings → Domains → add `telosforge.in` and `www.telosforge.in`, then create the DNS records App Platform shows (§5). Certificates are issued automatically.
-7. Maintenance cron (hourly): App Platform does not call the cron URL for you. Use an hourly scheduler that runs `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance`: an App Platform scheduled job if your plan offers one, a DigitalOcean Function with a scheduled trigger, or any external cron service.
-8. MongoDB Atlas network access: App Platform's outbound IP addresses change unless you add a dedicated egress IP. Add that IP to Atlas's access list, or allow `0.0.0.0/0` with a strong database password.
-9. Before the first deploy, initialise the production database once (§6). Then check §7.
 
-**Option B: Vercel (managed)**
-1. **[you]** Import the Git repository (after you authorize a push) as a Next.js project. Build command `pnpm build`, install command `pnpm install --frozen-lockfile`, Node.js 22.
-2. Add every variable from §4 under Project Settings → Environment Variables (Production).
-3. Add the domains `telosforge.in` (primary) and `www.telosforge.in` (set to redirect to `telosforge.in`). HTTPS certificates are issued automatically.
-4. Maintenance cron: add a cron job for `/api/cron/maintenance` (hourly). Vercel sends `Authorization: Bearer <CRON_SECRET>` automatically when `CRON_SECRET` is set.
-5. MongoDB Atlas network access: Vercel uses dynamic outbound IPs, so either allow `0.0.0.0/0` with a strong database password, or use Atlas's Vercel integration or private networking.
+Facts about App Platform's screens, plans and defaults are not part of this repository: where a step says "check in the DigitalOcean control panel", confirm it there.
 
-**Option C: your own server**
+1. Create an app from the GitHub repository `Coding-Thunder/forge`, branch `main`, with one Node.js **web service** component. Check in the DigitalOcean control panel whether autodeploy is on: with it, every push to `main` deploys.
+2. Build command `pnpm build`. Run command `pnpm start`, without `-p` or `-H`. The dependencies must be installed with pnpm 10 (pinned in `packageManager`, with `pnpm-lock.yaml`) on Node.js 22.12 or newer (`engines` in package.json): check both in the first build log.
+3. Port: `pnpm start` listens on `0.0.0.0` on the port in `PORT`. Check in the DigitalOcean control panel which HTTP port the component routes traffic to and whether the platform passes it as `PORT`; if it does not, add `PORT` with that number as an app-level variable.
+4. Health check: HTTP path `/api/health` (200 when the app reaches MongoDB, 503 when it does not).
+5. Environment variables: add every variable from §4 as an **app-level** environment variable with scope **Run and build time**, and tick **Encrypt** for the secrets (`MONGODB_URI`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY` or `SMTP_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and the Razorpay keys later). The build reads only `S3_PUBLIC_URL` (image domains are computed while building); one scope for everything keeps build and run in step. Include `CLIENT_IP_HEADER=do-connecting-ip` (§4). Values in your local `.env` or `.env.local` never reach App Platform. Check in the DigitalOcean control panel whether saving variables starts a new deployment; the running app only sees new values after one.
+6. Set them all at once. The server checks the environment when it starts: it first reports missing `APP_URL`, `MONGODB_URI` or `BETTER_AUTH_SECRET`, and once those exist it reports the production rules (`EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `CRON_SECRET` is required, `APP_URL` must be https). The deploy log names the variables, never their values.
+7. Storage: a DigitalOcean Spaces bucket is the S3 store. Set `S3_ENDPOINT` (the Spaces endpoint, an https origin), `S3_REGION` (the bucket's region), `S3_BUCKET`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` (a Spaces access key pair) and `S3_PUBLIC_URL` (the bucket's public URL or its CDN endpoint); check the exact values in the DigitalOcean control panel. FORGE uploads objects without an ACL: objects under `public/` (avatars, logos, portfolio images) must be readable at `S3_PUBLIC_URL`, and objects under `private/` must stay private (FORGE hands out 5-minute presigned links after an access check). Check in the DigitalOcean control panel how to allow public reads for the `public/` prefix only. §7 checks both.
+8. Domains: add `telosforge.in` and `www.telosforge.in` to the app, create the DNS records the control panel shows (§5), and make `www` redirect permanently to `https://telosforge.in`. Check in the DigitalOcean control panel that the certificate is active and how the redirect is set up.
+9. Maintenance cron (hourly): nothing in this repository schedules it on App Platform. Schedule this request every hour:
+
+   ```bash
+   curl -fsS --max-time 120 -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance
+   ```
+
+   The route accepts `GET` or `POST` with that header (401 without a valid token, 503 when `CRON_SECRET` is unset). Check in the DigitalOcean control panel whether your plan offers a scheduled job that can run it; otherwise use an external cron service that stores the token as a secret.
+10. MongoDB Atlas network access: Atlas accepts connections only from its access list. Check in the DigitalOcean control panel which outbound addresses the app uses and whether a fixed (dedicated) egress address is available; add those addresses to the Atlas access list, or allow `0.0.0.0/0` with a strong database password.
+11. Before the first deploy, initialise the production database once (§6). Then check §7.
+
+**Option B: your own server**
+
 1. Ubuntu 24.04 (or similar) with Node.js 22 and pnpm 10; a non-root user.
 2. `pnpm install --frozen-lockfile && pnpm build`, then run `pnpm start -p 3000 -H 127.0.0.1` under systemd or PM2, with the production variables from §4 in the service's environment (the build already copied `public/` and `.next/static/` into the standalone folder).
-3. Caddy or Nginx in front: HTTPS for `telosforge.in` (Let's Encrypt), a permanent redirect from `www.telosforge.in` and from http to `https://telosforge.in`, `X-Forwarded-For` and `X-Forwarded-Proto` forwarded, request body limit at least 12 MB (uploads are up to 10 MB).
+3. Caddy or Nginx in front: HTTPS for `telosforge.in` (Let's Encrypt), a permanent redirect from `www.telosforge.in` and from http to `https://telosforge.in`, `X-Forwarded-For` and `X-Forwarded-Proto` forwarded, request body limit at least 12 MB (uploads are up to 10 MB). Leave `CLIENT_IP_HEADER` unset (FORGE then uses the right-most `X-Forwarded-For` entry, the one your proxy appends), or set it to a header your proxy overwrites on every request.
 4. Cron: `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance` hourly (or `pnpm maintenance:run` from the server with the production environment).
 5. Allow the server's IP address in MongoDB Atlas network access.
+
+**Option C: Vercel (documented, not recommended)**
+
+Vercel runs FORGE as serverless functions, with two limits that matter here:
+
+- **Uploads:** Vercel Functions accept request bodies of at most 4.5 MB. FORGE accepts documents of up to 10 MB and portfolio images of up to 5 MB through `POST /api/uploads`, so larger uploads fail on Vercel. FORGE has no direct-to-storage upload path.
+- **Cron:** an hourly schedule needs a paid Vercel plan. The maintenance route accepts Vercel Cron's `GET` request with `Authorization: Bearer <CRON_SECRET>` (Vercel sends it when `CRON_SECRET` is set). The repository has no `vercel.json`; to schedule it, add one with exactly:
+
+  ```json
+  { "crons": [{ "path": "/api/cron/maintenance", "schedule": "0 * * * *" }] }
+  ```
+
+Steps, if you still choose it:
+
+1. **[you]** Import the Git repository as a Next.js project. Build command `pnpm build`, install command `pnpm install --frozen-lockfile`, Node.js 22.
+2. Add every variable from §4 under Project Settings → Environment Variables (Production). Leave `CLIENT_IP_HEADER` unset.
+3. Add the domains `telosforge.in` (primary) and `www.telosforge.in` (set to redirect to `telosforge.in`).
+4. Add the `vercel.json` above, on a plan that allows hourly cron jobs.
+5. MongoDB Atlas network access: Vercel uses changing outbound addresses, so allow `0.0.0.0/0` with a strong database password, or use Atlas's private networking options.
 
 ## 4. Environment variables (production)
 
@@ -74,17 +107,20 @@ The domain is configured in exactly one place, `APP_URL`; authentication, cookie
 | `CRON_SECRET` | generated in §2 |
 | `EMAIL_TRANSPORT` | `resend` (or `smtp` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`) |
 | `RESEND_API_KEY` | from Resend |
-| `EMAIL_FROM` | `FORGE <no-reply@telosforge.in>` (a sender on the verified domain) |
+| `EMAIL_FROM` | `FORGE <no-reply@telosforge.in>` (a sender on the verified domain; also the default derived from `APP_URL` when unset) |
 | `SUPPORT_EMAIL` | `support@telosforge.in` |
 | `STORAGE_DRIVER` | `s3` |
-| `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | from the storage provider (`S3_ENDPOINT` and `S3_FORCE_PATH_STYLE` only for non-AWS providers such as R2) |
+| `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | from the storage provider; `S3_ENDPOINT` (and, if the provider needs it, `S3_FORCE_PATH_STYLE`) for providers other than AWS, such as Spaces (§3 Option A, step 7) or R2 |
 | `S3_PUBLIC_URL` | the public base URL for public files (bucket URL or CDN). **Must also be present at build time**: image domains are computed when building. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | leave unset until Razorpay issues live keys (§8); then the live values |
-| `RAZORPAY_LIVE_CHECKOUT_ENABLED` | unset (`false`) until §8 is complete; then `true` |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | leave unset until Razorpay issues live keys (§8); then the live values (`rzp_live_…`), encrypted. Never test keys. |
+| `RAZORPAY_LIVE_CHECKOUT_ENABLED` | unset (default `false`) until the merchant account is activated and the webhook is set up (§8); then `true` |
+| `CLIENT_IP_HEADER` | `do-connecting-ip` on App Platform (Option A); unset behind your own proxy (Option B) and on Vercel (Option C). Rate limits (FORGE's and Better Auth's) then read the visitor's address only from that header and ignore `X-Forwarded-For`. Safe only because the platform sets that header itself on every request; §7 checks that it arrives. |
 | `LOG_LEVEL` | `info` |
 | Never set in production | `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION`, `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL`, `DEMO_SHOWCASE_PASSWORD` |
 
 The server validates the environment at start and refuses to run with an http `APP_URL`, the dev email outbox, local file storage or a missing `CRON_SECRET` in production.
+
+Pages carry a Content-Security-Policy, set at request time from these variables (`src/server/security/csp.ts`): the app itself, Razorpay Checkout's script, frames, API and images, and images from the `S3_PUBLIC_URL` origin. Changing `S3_PUBLIC_URL` therefore needs a redeploy (and a rebuild, for the image domains). Set it: without it, public images (avatars, logos, portfolio images) go through `/api/files` to signed storage URLs, whose origin the policy does not allow, so they would not show.
 
 Authentication is email and password (Better Auth). There are no OAuth providers, so there are no OAuth callback URLs to register, and `NEXTAUTH_URL`/`BETTER_AUTH_URL` are not used: the base URL and trusted origin come from `APP_URL`.
 
@@ -92,7 +128,7 @@ Authentication is email and password (Better Auth). There are no OAuth providers
 
 | Purpose | Record |
 |---|---|
-| Website (apex) | `A` (and `AAAA` if available) for `telosforge.in` → the values your host shows (Vercel's domain page, or your server's IP) |
+| Website (apex) | the records your host shows for `telosforge.in` (App Platform's domain settings, Vercel's domain page, or `A`/`AAAA` to your server's IP) |
 | Website (www) | `CNAME` `www` → the host's target (or `telosforge.in` for your own server); redirected to the apex |
 | Email sending (Resend) | the SPF `TXT`, DKIM `TXT` and bounce `MX` records the Resend dashboard shows for `telosforge.in` (usually on a `send` subdomain) |
 | Email policy | `TXT` `_dmarc` → `v=DMARC1; p=none; rua=mailto:dmarc@telosforge.in` to start (tighten later) |
@@ -110,7 +146,7 @@ NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your Name" --allow-remote
 ```
 
-- `db:init` marks the database as **production** permanently (development tools then refuse it forever), creates every index and inserts the taxonomy and default settings, with **"Show demo data" off** on a production database (its last log line says `created with defaults, demo mode off`). It never deletes data. It needs MongoDB 6.0 or later (the unique partial index that keeps one open membership checkout per member); Atlas clusters qualify. Run it again the same way after a release that adds indexes: it only adds what is missing.
+- `db:init` marks the database as **production** permanently (development tools then refuse it forever), creates every index (including Better Auth's on `sessions`, `accounts`, `verifications` and `rateLimits`, [DATABASE.md](DATABASE.md) §6) and inserts the taxonomy and default settings, with **"Show demo data" off** on a production database (its last log line says `created with defaults, demo mode off`). It never deletes data. It needs MongoDB 6.0 or later (the unique partial index that keeps one open membership checkout per member); Atlas clusters qualify. Run it again the same way after a release that adds indexes: it only adds what is missing.
 - `admin:bootstrap` creates the first Super Admin with a verified email; it asks for the password in a hidden prompt.
 - Demo data is never seeded into the production database (§27). telosforge.in launches with real data only. A populated showcase needs a separate demo deployment with its own database (for example `demo.telosforge.in`), or your explicit decision to change this rule. The two sample (showcase) accounts exist only where demo data was seeded, so production has none: leave `DEMO_SHOWCASE_PASSWORD` unset (their password is derived from `BETTER_AUTH_SECRET` wherever they exist) and "Showcase sign-ins" off.
 - Enable Atlas backups (continuous or daily snapshots) before launch.
@@ -123,6 +159,8 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 4. **Admin → Payments** shows the payment configuration status: "Payments are not configured" until §8. `pnpm razorpay:check`, run with the production variables, prints the same report without any network call.
 5. Register a test freelancer account with a real mailbox: the verification email arrives from `no-reply@telosforge.in` and its link points at `https://telosforge.in`.
 6. Check `https://telosforge.in/robots.txt` and `https://telosforge.in/sitemap.xml` (public pages only).
+7. Client address (Option A): open `https://telosforge.in/api/auth/get-session` once, then search the app's runtime logs (check in the DigitalOcean control panel where they are) for `could not determine a client IP`. If that line appears, requests arrive without the `do-connecting-ip` header and every visitor shares one rate-limit bucket: find the header the platform does set, or remove `CLIENT_IP_HEADER`, and redeploy.
+8. Uploads, once, right after the first deploy: register a client account with a real mailbox, give it a complimentary month as the Super Admin (Admin → Users), and signed in as that client attach a PDF of about 9.5 MB to a new job (documents may be up to 10 MB), then open it from the job. Also upload an avatar and check that it loads from `S3_PUBLIC_URL`. A failed large upload means a request-size limit in front of the app or a storage setting: fix it before launch.
 
 ## 8. Razorpay: website verification, live keys and webhook **[you]**
 
@@ -130,24 +168,25 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 2. After approval and account activation, generate **live** API keys (Dashboard → Account & Settings → API Keys).
 3. Add a webhook (Dashboard → Account & Settings → Webhooks): URL `https://telosforge.in/api/webhooks/razorpay`, a strong secret, events `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`. **Admin → Payments** shows the exact URL and events.
 4. Enable automatic capture of payments.
-5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` as secrets and redeploy. Admin → Payments now says "checkout closed".
+5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` as encrypted app-level variables (the live values, never test keys) and redeploy. Admin → Payments now says "checkout closed".
 6. Set `RAZORPAY_LIVE_CHECKOUT_ENABLED=true` and redeploy. Admin → Payments says "ready".
-7. Make one small real membership purchase yourself, confirm the membership activates, the receipt and invoice are issued and the webhook shows as received in Admin → Payments; refund it from Admin → Payments and confirm access ends. If the webhook does not show as received, fix it before going further: the hourly maintenance cron (§3) still settles unfinished checkouts by asking Razorpay (`docs/RAZORPAY.md` §17), but refunds started in the Razorpay Dashboard reach FORGE only through the webhook.
+7. Before the first real purchase, open the real checkout once: sign in as the test freelancer account from §7.5 (it has no membership), open the membership page, open the browser's developer tools on the Console tab, and choose a pay button. Razorpay's window must open, and the console must show no "Content Security Policy" errors. Close the window without paying ("Checkout closed. You have not been charged."). If the console shows a CSP error, note the blocked address, set `RAZORPAY_LIVE_CHECKOUT_ENABLED` back to false and redeploy, and have the policy in `src/server/security/csp.ts` updated before trying again.
+8. Make one small real membership purchase yourself, confirm the membership activates, the receipt and invoice are issued and the webhook shows as received in Admin → Payments; refund it from Admin → Payments and confirm access ends. If the webhook does not show as received, fix it before going further: the hourly maintenance cron (§3) still settles unfinished checkouts by asking Razorpay (`docs/RAZORPAY.md` §17), but refunds started in the Razorpay Dashboard reach FORGE only through the webhook.
 
 Until step 6, membership checkout stays closed and no one can pay; the site says so plainly and never claims Razorpay approval. A Super Admin can grant complimentary memberships meanwhile (audited, never counted as revenue).
 
 ## 9. Go-live checklist
 
-- [ ] Hosting project created, Node.js 22, build succeeds on the host
-- [ ] All §4 variables set as production secrets (`S3_PUBLIC_URL` also at build time)
+- [ ] Hosting project created (App Platform web service: build `pnpm build`, run `pnpm start`, health check `/api/health`), Node.js 22.12+ and pnpm 10 in the build log, build succeeds on the host
+- [ ] All §4 variables set as app-level variables, scope "Run and build time", secrets encrypted (`S3_PUBLIC_URL` present at build time); `CLIENT_IP_HEADER=do-connecting-ip`, and §7.7 found no "could not determine a client IP" log line
 - [ ] DNS apex and www records; HTTPS active; www and http redirect to `https://telosforge.in`
 - [ ] Resend domain verified (SPF, DKIM, DMARC); support mailbox works
-- [ ] Storage bucket created; uploads work; public images load
+- [ ] Storage bucket created; a document of about 9.5 MB uploads and opens (§7.8); public images load; private files open only for their owner
 - [ ] Production database initialized (§6) and backups enabled
 - [ ] First Super Admin created; business and support details filled in; "Show demo data" confirmed off
 - [ ] Cron calling `/api/cron/maintenance` hourly with the bearer secret
 - [ ] Policy pages reviewed by your legal adviser; "Legal pages reviewed" switched on in Admin → Settings (the draft notices disappear)
-- [ ] Razorpay website verification submitted → approved → live keys and webhook configured → checkout enabled → one real purchase and refund verified
+- [ ] Razorpay website verification submitted → approved and merchant account activated → live keys and webhook configured → checkout enabled → real checkout opened once with no Content-Security-Policy errors in the browser console (§8.7) → one real purchase and refund verified
 - [ ] `.env.prod` moved into the secret store and deleted locally
 
 ## 10. Rollback

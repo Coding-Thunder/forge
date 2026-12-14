@@ -1,11 +1,11 @@
 # FORGE end-to-end tests (Playwright)
 
-The suite runs the production build (`next start`) against a dedicated database, `forge_e2e` on the local dev MongoDB, and a local Razorpay simulator. It runs in two projects: desktop (1440×900) and mobile (Pixel 7), both in the installed Google Chrome. This page is for whoever writes the journey, wizard and Payment Shield specs.
+The suite runs the production build (the standalone server, started by `scripts/start.mjs` exactly as in production) against a dedicated database, `forge_e2e` on the local dev MongoDB, and a local Razorpay simulator. It runs in two projects: desktop (1440×900) and mobile (Pixel 7), both in the installed Google Chrome. This page is for whoever writes the journey, wizard and Payment Shield specs.
 
 ## Prerequisites
 
 1. The dev MongoDB replica set must be running: `pnpm db:dev` (127.0.0.1:27018). The suite never uses port 27017 or the dev database `forge`.
-2. A production build must exist: `pnpm build` (the suite checks for `.next/BUILD_ID`). The harness never builds, because other processes share `.next/`. Rebuild after app changes.
+2. A current production build must exist: `pnpm build`. Before the app starts, `support/standalone.ts` refuses with the fix named when `.next/BUILD_ID` is missing, when `.next/standalone` is missing or older than the last build (a different `BUILD_ID`), or when the last build's static files were not copied into it. The harness never builds, because other processes share `.next/`. Rebuild after app changes.
 3. Google Chrome must be installed. Every project uses `channel: "chrome"`. Never run `playwright install`: Playwright 1.66's own Chromium is not downloaded on this machine.
 
 ## Commands
@@ -38,10 +38,10 @@ JSON results are written to `test-results/e2e-results.json`. Traces and screensh
    - `scripts/db-init.ts` and `scripts/bootstrap-admin.ts` run next. The bootstrap creates the fixture super admin, `E2E_SUPER_ADMIN` in `support/constants.ts`.
    - `.data/e2e-uploads` is emptied.
    - In every mode, the simulator is reset and pointed at `http://127.0.0.1:3200/api/webhooks/razorpay`.
-3. **App** (the `webServer` of the `app-server` project): `tests/e2e/support/start-app.ts` runs `next start -H 127.0.0.1 -p 3200`. It starts after the reset. Its preflight test, `tests/e2e/app.setup.ts`, checks the health endpoint, the super admin and the simulator; `tests/e2e/staff.setup.ts` then signs the bootstrapped super admin in once and saves the session to `.auth/super-admin.json` (git-ignored) for `createStaffAccount`.
+3. **App** (the `webServer` of the `app-server` project): `tests/e2e/support/start-app.ts` checks the standalone build and that `forge_e2e` is reachable, then runs `node scripts/start.mjs -p 3200 -H 127.0.0.1`, the production start script. It starts after the reset. Its preflight test, `tests/e2e/app.setup.ts`, checks the health endpoint, the super admin and the simulator; `tests/e2e/staff.setup.ts` then signs the bootstrapped super admin in once and saves the session to `.auth/super-admin.json` (git-ignored) for `createStaffAccount`.
 4. **desktop** and **mobile** run every `*.spec.ts`. Both depend on `app-server`, so a failed preflight skips them with a clear message.
 
-The setup refuses with a clear message when MongoDB is down ("run `pnpm db:dev`"), when the build is missing, or when a guard refuses the target.
+The setup refuses with a clear message when MongoDB is down ("run `pnpm db:dev`"), when the build is missing or stale, or when a guard refuses the target.
 
 ## The hermetic environment
 
@@ -52,9 +52,10 @@ The setup refuses with a clear message when MongoDB is down ("run `pnpm db:dev`"
 - fixture `BETTER_AUTH_SECRET` and `CRON_SECRET`;
 - `EMAIL_TRANSPORT=outbox`, and `STORAGE_DRIVER=local` in `.data/e2e-uploads`;
 - the fixture `rzp_test_` keys, with `RAZORPAY_API_BASE_URL` and `RAZORPAY_CHECKOUT_URL` pointing at the simulator;
+- `CLIENT_IP_HEADER=""`, so the rate limits key on each test's own `X-Forwarded-For` address (`clientIp`);
 - `""` for every other key.
 
-`next start` loads env files only for keys missing from its environment, and `""` counts as present. So no developer env file can add S3, SMTP, Resend, a dev database or real Razorpay keys. `parseEnv` treats `""` as unset.
+`scripts/start.mjs` loads env files the way `next start` does: only for keys missing from its environment, and `""` counts as present. So no developer env file can add S3, SMTP, Resend, a dev database or real Razorpay keys. `parseEnv` treats `""` as unset.
 
 Child processes inherit only allow-listed system variables (PATH, HOME, locale, temp dirs). `tests/unit/e2e-harness/e2e-env.test.ts` fails when the schema gains a key this file does not set (`tsc` fails too). It also checks the precedence with real `@next/env` and fake env files.
 
@@ -167,6 +168,7 @@ For direct API calls, use `page.request`: it shares the browser's cookies and th
 | `smoke/demo-safety.spec.ts` | `@smoke`, `@demo-safety` | `scripts/demo.ts seed` (a small batch with the showcase accounts) against forge_e2e, then /admin/demo-data generates one more batch, runs the integrity checks and resets everything after the typed confirmation. Real users, memberships, payment records and other real records are counted before and after (a paying member's records stay identical). A showcase account is refused checkout and never holds a paid membership or a processed payment. |
 | `smoke/showcase-sign-in.spec.ts` | `@smoke`, `@showcase` | `scripts/demo.ts seed` without a password override (the seed derives the sample password from the fixture `BETTER_AUTH_SECRET`, as the server does) with quantities that hold every showcase scenario; the bootstrapped super admin turns "Showcase sign-ins" on, a visitor opens the sample freelancer account from the /login panel and sees a populated dashboard (3 active projects, an offer, 2 completed), then the admin turns sample sign-in off and the visitor's next page goes to /login and the next server action is refused as UNAUTHENTICATED at once (not after the 300-second cookie cache); the showcase sessions are gone and the sign-out is audited with the count. Demo data is reset afterwards. |
 | `smoke/crawler.spec.ts` | `@smoke`, `@crawler` | Link crawls of the public site signed out, and of the app as a paid freelancer, a paid client and a super admin: no broken links, no 5xx, no console or page errors, no broken images, scripts or styles, no not-found or error screens, and signed-in links never bounce to /login or /unauthorized. |
+| `smoke/security-headers.spec.ts` | `@smoke`, `@security-headers` | The request-time Content-Security-Policy of the production build: the home page and the proxy's sign-in redirect carry it, with the simulator as the checkout origin; route handlers, built static files and `robots.txt` carry none. Every spec's console check fails on anything the policy blocks. |
 | `smoke/responsive.spec.ts` | `@smoke`, `@responsive` | Key pages of each role (public, paid freelancer, paid client, super admin) at 360, 768 and 1440 px: no horizontal overflow, the navigation opens on a phone (the public menu, the app's navigation sheet), empty states for new accounts, each area's loading skeleton, and the not-found state (with the way back) for unknown addresses, missing records and malformed ids. |
 
 The section 27 refusal paths (a database marked production, a non-local database) are covered by the Vitest integration tests in `tests/integration/db` and `tests/integration/demo/guards.test.ts`, not by E2E specs.
@@ -176,7 +178,7 @@ Accounts that never paid cannot finish setup (step 9 needs a payment), so member
 ## Conventions
 
 - **One account per test**, from `newAccount`, and no shared state between tests. `fullyParallel` is on, so any test may run beside any other. Use `test.describe.configure({ mode: "serial" })` only inside one journey.
-- **Tags**: `@journey-freelancer`, `@journey-client`, `@journey-admin` (with `@journey-super-admin` on the super admin journey), `@wizard`, `@payment-shield`, `@smoke` (with `@demo-safety`, `@showcase`, `@crawler` and `@responsive` on the smoke specs). The harness self-tests use `@harness`.
+- **Tags**: `@journey-freelancer`, `@journey-client`, `@journey-admin` (with `@journey-super-admin` on the super admin journey), `@wizard`, `@payment-shield`, `@smoke` (with `@demo-safety`, `@showcase`, `@crawler`, `@responsive` and `@security-headers` on the smoke specs). The harness self-tests use `@harness`.
 - **Shared platform state**: specs that save the platform settings hold `db.withLock("platform-settings", "exclusive", …)` while they do, and restore what they changed; demo data is written only by `smoke/demo-safety.spec.ts` and `smoke/showcase-sign-in.spec.ts`, under the `demo-data` lock (crawls take it shared).
 - **`test.step`** for every user-visible stage of a journey.
 - **Both projects**: every spec runs on desktop and mobile. Use `test.skip(({ isMobile }) => isMobile, "reason")` only with a written reason.
@@ -192,10 +194,14 @@ Accounts that never paid cannot finish setup (step 9 needs a payment), so member
   Never pass `--allow-remote`, and never weaken or mock those guards.
 - The harness never reads `.env.prod`, `.env.local` or any secret file, and the app server gets none of their values.
 - Razorpay: only the committed fixture `rzp_test_` keys and the simulator. Never real or production credentials.
-- No `next build` and no `next dev` from the harness. `next start` runs only from an existing build.
+- No `next build` and no `next dev` from the harness. The app runs only from an existing standalone build, through `scripts/start.mjs`.
 
 ## Known gaps
 
+- Nothing here contacts Razorpay. The real Checkout (its script, frames and requests from razorpay.com under the page's Content-Security-Policy) and live keys are first exercised at go-live: [DEPLOY-TELOSFORGE.md](../../docs/DEPLOY-TELOSFORGE.md) §8 step 7 opens the real checkout once with the browser console open before the first real purchase.
+- The harness runs one configuration, with the fixture test keys, so checkout is always open. The closed checkout (no keys, or live keys without `RAZORPAY_LIVE_CHECKOUT_ENABLED`) and its copy are covered by Vitest (`tests/unit/lib/env.test.ts`, `tests/unit/payments/configuration.test.ts`, `tests/unit/billing/copy.test.ts`), not end to end.
+- Production services are not exercised: email goes to the outbox and files to local storage, over http on 127.0.0.1 (so no `__Secure-` cookies and no platform request-size limit). Vitest covers the settings derived from `APP_URL` (`tests/integration/platform/app-url.test.ts`); DEPLOY-TELOSFORGE.md §7 checks email, a document close to 10 MB and storage after the first deploy.
+- `CLIENT_IP_HEADER` is unset here. The header mode is covered by `tests/unit/security/ip.test.ts` and `tests/integration/platform/client-ip-header.test.ts`, and checked on the host by DEPLOY-TELOSFORGE.md §7 step 7.
 - The simulator does not cover:
   - `callback_url`/redirect Checkout;
   - automatic webhook retries (replay them by hand);

@@ -15,7 +15,7 @@ Two rules apply to every fix below:
 | --- | --- |
 | 3000 | `pnpm dev` (the Next.js default) |
 | 27018 | The development MongoDB (`pnpm db:dev`), holding `forge` and `forge_e2e` |
-| 3200 | The E2E app server (`next start`, started by Playwright) |
+| 3200 | The E2E app server (the standalone server via `scripts/start.mjs`, started by Playwright) |
 | 4010 | The Razorpay simulator (started by Playwright) |
 | 9323 | `pnpm exec playwright show-report` (Playwright's default) |
 | random | Vitest's throwaway MongoDB |
@@ -70,10 +70,10 @@ These messages come from the production-data guards ([DATABASE.md](DATABASE.md#7
 | `Demo data is already seeded. Reset it before seeding again, or generate an additional batch.` | `pnpm demo:seed` runs only once per data set. | `pnpm demo:generate …` to add more, or `pnpm demo:reset --yes` first. |
 | `Another demo data batch is running. Wait for it to finish, then try again.` | A seed or generate batch is in progress (also from the admin page). | Wait. A batch with no progress for ten minutes is marked failed and cleaned up by the next command. |
 | `Resetting deletes every demo record. Run it again with --yes to confirm.` | `pnpm demo:reset` needs confirmation. | `pnpm demo:reset --yes`. |
-| `State: not-configured (Payments are not configured)` (`pnpm razorpay:check`) | No Razorpay keys, or only some of the three variables, in `.env.local`. | Add all three variables ([ENVIRONMENT.md](ENVIRONMENT.md#razorpay-test-mode-development)). |
-| `State: live-keys-ignored (Live keys are ignored here)` | `.env.local` holds live keys; only a production deployment uses them. | Replace them with test keys. Live keys belong only in the production hosting secrets. |
-| `Webhook secret: not set` | `RAZORPAY_WEBHOOK_SECRET` is missing. | Set it to the secret of your Test Mode webhook, or a long random value if you have none. |
-| Checkout opens but Razorpay says the key is invalid | Wrong or revoked test keys. `pnpm razorpay:check` cannot tell: it makes no network call. | Copy the keys again from the Razorpay Dashboard in Test Mode. |
+| `State: not-configured (Payments are not configured)` (`pnpm razorpay:check`) | No Razorpay keys, or only some of the three variables. The development setup has none. | In development nothing is wrong: checkout is exercised by the automated tests against the local simulator ([ENVIRONMENT.md](ENVIRONMENT.md#razorpay-in-development-and-tests)). In production, set the three live values together as hosting variables ([RAZORPAY.md](RAZORPAY.md) §19). |
+| `State: live-keys-ignored (Live keys are ignored here)` | Live keys in a process that is not a real production deployment (for example in `.env.local`). | Remove them. Live keys belong only in the production hosting environment variables. |
+| `Webhook secret: not set` | `RAZORPAY_WEBHOOK_SECRET` is missing (the three variables go together). | In production, set it to the secret of the Live Mode webhook ([RAZORPAY.md](RAZORPAY.md) §8). |
+| Checkout opens but Razorpay says the key is invalid | Wrong or revoked live keys. `pnpm razorpay:check` cannot tell: it makes no network call. | Copy the live keys again from the Razorpay Dashboard into the hosting variables and redeploy. |
 
 `pnpm razorpay:check` validates the whole environment first, so an incomplete `.env.local` (for example a missing `MONGODB_URI`) stops it with `Invalid environment configuration:` (exit code 1) even though it never touches the database or the network.
 
@@ -84,7 +84,7 @@ These messages come from the production-data guards ([DATABASE.md](DATABASE.md#7
 | `Another next dev server is already running.` with its URL and process id | A `next dev` already runs in this project folder (Next.js allows one per folder). | Use the running server at the URL shown. Stop it only if you started it. |
 | `Port 3000 is in use by …, using available port … instead.` (a warning when `next dev` starts) | Something else listens on port 3000. | Either stop your own process on 3000, or keep the new port and set `APP_URL` to match (then restart). |
 | `Another next build process is already running.` | A `pnpm build` is in progress in this folder, or an earlier build did not exit cleanly. | Wait for it to finish. If no build should be running, look for a leftover `next build` process (`ps -ef \| grep "next build"`) and stop it only if you started it. |
-| `"next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.` | A warning from plain `next start` (the E2E harness runs the build that way): the build is standalone. | Nothing to fix; `next start` still serves the build. `pnpm start` runs the standalone server itself and does not print it ([DEPLOYMENT.md](DEPLOYMENT.md#3-run-the-server)). |
+| `"next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.` | A warning from plain `next start`: the build is standalone. Nothing in FORGE runs `next start`. | Use `pnpm start` (`scripts/start.mjs`), which runs the standalone server and does not print it ([DEPLOYMENT.md](DEPLOYMENT.md#3-run-the-server)). |
 | `pnpm typecheck` reports missing `PageProps`, `LayoutProps` or route types | Generated route types are stale. | `pnpm typecheck` runs `next typegen` first; run it rather than plain `tsc`. |
 | Images from storage do not load in production | `S3_PUBLIC_URL` was not set when the app was built. | Set it in the build environment and rebuild ([DEPLOYMENT.md](DEPLOYMENT.md#2-build)). |
 
@@ -103,7 +103,8 @@ The Vitest suite does not need `pnpm db:dev`: it starts its own MongoDB.
 | What you see | Why | What to do |
 | --- | --- | --- |
 | ``The development MongoDB on 127.0.0.1:27018 is not reachable, so the E2E database (forge_e2e) cannot be used. Start it with `pnpm db:dev`, then rerun the E2E suite.`` | The development MongoDB is not running. | `pnpm db:dev`, then run the suite again. |
-| ``No production build found (.next/BUILD_ID is missing). Build the app first with `pnpm build`, then run the E2E suite again. …`` | The suite runs `next start` from an existing build and never builds by itself. | `pnpm build`, then run the suite again. |
+| ``No production build found (.next/BUILD_ID is missing). …``, ``The standalone server is missing (.next/standalone/server.js). …`` or ``The standalone server in .next/standalone is older than the last build …`` | The suite runs the standalone server of an existing `pnpm build` (`node scripts/start.mjs -p 3200 -H 127.0.0.1`) and never builds by itself; the server in `.next/standalone` must come from the same build as `.next/BUILD_ID`. | `pnpm build`, then run the suite again. |
+| ``The static files of the last build were not copied into .next/standalone …`` | `next build` ran without `scripts/prepare-standalone.mjs` (plain `next build` instead of `pnpm build`). | `node scripts/prepare-standalone.mjs` (or `pnpm build`), then run the suite again. |
 | Specs fail on pages you just changed | The build is older than your changes. | Rebuild with `pnpm build` (not while a run is in progress). |
 | `Chromium distribution 'chrome' is not found …` | Google Chrome is not installed where Playwright looks for it. | Install Google Chrome from google.com/chrome. Do not run `playwright install`. |
 | `http://127.0.0.1:3200/api/health is already used, make sure that nothing is running on the port/url …` (or the same for `http://127.0.0.1:4010/health`) | A server from an earlier run, or another process, holds port 3200 or 4010. | Find it with `lsof -nP -iTCP:3200 -sTCP:LISTEN` (or 4010). Stop it if you started it. To reuse servers this harness started, set `E2E_REUSE_SERVER=1`. |
@@ -120,7 +121,9 @@ Details of the harness and its variables are in [TESTING.md](TESTING.md#4-playwr
 | --- | --- | --- |
 | The server stops at startup with `Invalid environment configuration:` | A production variable is missing or invalid. | Fix the named variables in the hosting settings ([DEPLOYMENT.md](DEPLOYMENT.md#4-hosting-secrets-and-environment)). |
 | `/api/health` answers 503 | MongoDB is unreachable: a wrong `MONGODB_URI`, or the database's network allow-list does not include the host. | Check the connection string secret and the provider's network access settings. |
-| Every page shows the simulated-marketplace banner | "Show demo data" is on (the default in a new database). | Switch it off in Admin → Settings ([DEPLOYMENT.md](DEPLOYMENT.md#6-first-sign-in-and-platform-settings)). |
+| Every page shows the simulated-marketplace banner | "Show demo data" is on and the database holds demo data (a production database holds none, and `db:init` creates its settings with the switch off). | Switch it off in Admin → Settings ([DEPLOYMENT.md](DEPLOYMENT.md#6-first-sign-in-and-platform-settings)). |
 | Renewal reminders are not sent, or checkouts stay pending after 24 hours | The maintenance cron is not calling `/api/cron/maintenance` with the right token (401) or `CRON_SECRET` is not set (503). | Fix the scheduler ([DEPLOYMENT.md](DEPLOYMENT.md#8-maintenance-cron)). |
-| Uploads over 4.5 MB fail on Vercel | Vercel Functions limit request bodies to 4.5 MB. | Accept the limit, or run FORGE on a Node.js server ([DEPLOYMENT.md](DEPLOYMENT.md#option-b-vercel)). |
+| Uploads over 4.5 MB fail on Vercel | Vercel Functions limit request bodies to 4.5 MB. | Accept the limit, or run FORGE on a Node.js host ([DEPLOYMENT.md](DEPLOYMENT.md#option-c-vercel)). |
+| Sign-in or the contact form says "Too many attempts" for everyone at once, and the log shows `could not determine a client IP` | `CLIENT_IP_HEADER` names a header the platform does not send, so every visitor shares one rate-limit bucket. | Set it to the header the platform sets on every request (`do-connecting-ip` on DigitalOcean App Platform), or remove it, and redeploy ([DEPLOYMENT.md](DEPLOYMENT.md#client-addresses-and-rate-limits)). |
+| The browser console shows `Refused to load …` or `Refused to frame …` because it violates the Content Security Policy | A page loads something the policy does not allow (for example a new third-party script, or a storage URL other than `S3_PUBLIC_URL`). | Check `S3_PUBLIC_URL`; for Razorpay Checkout, close checkout (unset `RAZORPAY_LIVE_CHECKOUT_ENABLED`) until `src/server/security/csp.ts` allows the blocked origin ([DEPLOYMENT.md](DEPLOYMENT.md#health-and-headers)). |
 | Webhooks answer 400, payments stay "being confirmed", checkout says "Checkout is not open yet" | Razorpay configuration. | [RAZORPAY.md](RAZORPAY.md) §18. |

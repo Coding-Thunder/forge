@@ -8,7 +8,7 @@ import { MongoServerError, type Db } from "mongodb";
  *
  * Better Auth 1.7's MongoDB adapter also creates its field indexes by itself
  * when it starts (fire-and-forget; a user without `createIndex` only gets a
- * log line). The first five entries use exactly the names it gives them
+ * log line). Every entry but one uses exactly the name it gives the index
  * (`<collection>_<field>_<uidx|idx>`), so both always mean the same index;
  * tests/integration/auth/better-auth-indexes.test.ts fails when the installed
  * Better Auth creates a different set. `accounts_providerId_accountId_idx` is
