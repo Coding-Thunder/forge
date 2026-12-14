@@ -9,6 +9,7 @@ import { JobModel } from "@/server/models/job";
 import { UserModel } from "@/server/models/user";
 import { invalidateAnalyticsCache } from "@/server/services/analytics/shared";
 import { invalidatePublicStatsCache } from "@/server/services/public/job-stats";
+import { invalidateDemoDataPresence } from "@/server/services/settings/demo";
 import { reportProgress } from "./batches";
 import type { TakenIdentifiers } from "./build/people";
 import type { DemoProgress } from "./types";
@@ -67,6 +68,7 @@ export async function auditActorFor(actorId: string | undefined): Promise<AuditA
 export function invalidateDemoDependentCaches(): void {
   invalidateAnalyticsCache();
   invalidatePublicStatsCache();
+  invalidateDemoDataPresence();
 }
 
 /** Audit entries of demo operations must not undo finished work, so a failed write is logged. */

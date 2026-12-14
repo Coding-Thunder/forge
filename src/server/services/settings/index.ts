@@ -13,7 +13,9 @@ import { recordAudit } from "@/server/audit";
 import { can } from "@/server/auth/rbac";
 import type { Actor } from "@/server/auth/viewer";
 import { invalidateCache, memoizeWithTtl } from "@/server/cache";
+import { env } from "@/lib/env";
 import { connectDB } from "@/server/db/connect";
+import { readDatabaseEnvironmentMarker } from "@/server/db/safety";
 import { isObjectIdString, toIdOrNull, toIsoOrNull, toObjectId } from "@/server/db/dto";
 import type { LeanDocument } from "@/server/db/pagination";
 import { withTransaction } from "@/server/db/transaction";
@@ -106,23 +108,38 @@ async function readSettingsDocument(session: ClientSession | null = null): Promi
 }
 
 /**
- * Create the "global" document with the §8 defaults when it is missing. Safe
- * when several processes call it at once (upsert on the unique key). Used by
- * the getters and by `pnpm db:init`.
+ * `features.demoMode` for a settings document created now: off when a
+ * production server creates it or the database is marked production (`pnpm
+ * db:init --allow-remote` marks it first), so a production database never
+ * starts with "Show demo data" on (§17, §27); the §8 default (on) elsewhere.
  */
-export async function ensurePlatformSettingsDocument(): Promise<{ created: boolean }> {
+async function initialDemoMode(): Promise<boolean> {
+  const settings = env();
+  if (settings.NODE_ENV === "production" && !settings.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) return false;
+  return (await readDatabaseEnvironmentMarker()) !== "production" && PLATFORM_SETTINGS_DEFAULTS.features.demoMode;
+}
+
+/**
+ * Create the "global" document with the §8 defaults when it is missing (demo
+ * mode off on production, `initialDemoMode`). Safe when several processes
+ * call it at once (upsert on the unique key). Used by the getters and by
+ * `pnpm db:init`.
+ */
+export async function ensurePlatformSettingsDocument(): Promise<{ created: boolean; demoMode: boolean | null }> {
   await connectDB();
-  if (await PlatformSettingsModel.exists({ key: PLATFORM_SETTINGS_KEY })) return { created: false };
+  if (await PlatformSettingsModel.exists({ key: PLATFORM_SETTINGS_KEY })) return { created: false, demoMode: null };
+  const demoMode = await initialDemoMode();
   try {
     const result = await PlatformSettingsModel.updateOne(
       { key: PLATFORM_SETTINGS_KEY },
-      { $setOnInsert: { key: PLATFORM_SETTINGS_KEY } },
+      { $setOnInsert: { key: PLATFORM_SETTINGS_KEY, "features.demoMode": demoMode } },
       { upsert: true, setDefaultsOnInsert: true },
     );
-    return { created: result.upsertedCount > 0 };
+    const created = result.upsertedCount > 0;
+    return { created, demoMode: created ? demoMode : null };
   } catch (error) {
     // Another process created it between our check and the upsert.
-    if (isDuplicateKeyError(error)) return { created: false };
+    if (isDuplicateKeyError(error)) return { created: false, demoMode: null };
     throw error;
   }
 }

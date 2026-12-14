@@ -18,7 +18,8 @@ import { DRAFT_NOTICE_TITLE } from "@/components/marketing/draft-notice";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { getViewer } from "@/server/auth/viewer";
-import { createCategory, createClientUser, createJob, createPlatformSettings, createSkill } from "../../factories";
+import { clearCache } from "@/server/cache";
+import { createCategory, createClientUser, createDemoMetadata, createJob, createPlatformSettings, createSkill } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { setRequestHeaders } from "../../helpers/next";
 import { createPasswordUser, requestFrom, signIn } from "../auth/helpers";
@@ -257,6 +258,13 @@ describe("company and legal pages", () => {
   it("the about page explains the sample data in a linkable section", async () => {
     await createPlatformSettings({ features: { demoMode: true } });
     onPage("/about");
+    // Demo mode on, but no demo data in the database: nothing simulated to disclose.
+    const empty = await renderHtml(await AboutPage());
+    expect(empty.html).toContain('id="demo-data"');
+    expect(empty.text).toContain("The marketplace shows real accounts only.");
+
+    await createDemoMetadata({ status: "COMPLETE" });
+    clearCache();
     const demo = await renderHtml(await AboutPage());
     expect(demo.html).toContain('id="demo-data"');
     expect(demo.text).toContain("FORGE is currently showing a simulated marketplace.");

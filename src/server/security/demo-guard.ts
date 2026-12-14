@@ -11,7 +11,7 @@ export function assertSameDataRealm(actor: Actor, entity: { isDemo: boolean }): 
   const entityIsDemo = entity.isDemo === true;
   if (actor.isDemo === entityIsDemo) return;
   if (entityIsDemo) {
-    throw new DemoRestrictedError("This is demo content. It can be browsed but not acted on.");
+    throw new DemoRestrictedError("This is a sample from FORGE's simulated marketplace. It can be browsed but not acted on.");
   }
-  throw new DemoRestrictedError("Demo accounts can only interact with demo content.");
+  throw new DemoRestrictedError("Demo accounts can only interact with samples in FORGE's simulated marketplace.");
 }

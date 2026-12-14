@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PLATFORM_SETTINGS_DEFAULTS } from "@/lib/domain/platform-settings";
+import { resetEnvCache } from "@/lib/env";
+import { markDatabaseEnvironment } from "@/server/db/safety";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { PlatformSettingsModel } from "@/server/models/platform-settings";
@@ -17,6 +19,20 @@ setupTestDatabase();
 
 const superAdmin = () => createActor({ role: "SUPER_ADMIN", username: null });
 
+/** A complete production environment made of test fixtures (never real values). */
+function stubProductionServer(): void {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("APP_URL", "https://forge.example.test");
+  vi.stubEnv("EMAIL_TRANSPORT", "resend");
+  vi.stubEnv("RESEND_API_KEY", "re_test_fixture_not_a_key");
+  vi.stubEnv("STORAGE_DRIVER", "s3");
+  vi.stubEnv("S3_BUCKET", "forge-test-fixture");
+  vi.stubEnv("S3_ACCESS_KEY", "fixture-access-key");
+  vi.stubEnv("S3_SECRET_KEY", "fixture-secret-key");
+  vi.stubEnv("FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION", "false");
+  resetEnvCache();
+}
+
 describe("getPlatformSettings", () => {
   it("creates the global document with the documented defaults on first read", async () => {
     expect(await PlatformSettingsModel.countDocuments()).toBe(0);
@@ -30,6 +46,31 @@ describe("getPlatformSettings", () => {
     const results = await Promise.all(Array.from({ length: 10 }, () => ensurePlatformSettingsDocument()));
     expect(results.filter((result) => result.created)).toHaveLength(1);
     expect(await PlatformSettingsModel.countDocuments()).toBe(1);
+  });
+
+  it("starts a production database with demo mode off (pnpm db:init marks it production first)", async () => {
+    await markDatabaseEnvironment("production", "test");
+    expect(await ensurePlatformSettingsDocument()).toEqual({ created: true, demoMode: false });
+    const settings = await getPlatformSettings();
+    expect(settings.features.demoMode).toBe(false);
+    expect(settings.features.showcaseLogins).toBe(false);
+    expect(settings.pricing).toEqual(PLATFORM_SETTINGS_DEFAULTS.pricing);
+  });
+
+  it("starts with demo mode off when a production server creates the document", async () => {
+    stubProductionServer();
+    try {
+      expect(await ensurePlatformSettingsDocument()).toEqual({ created: true, demoMode: false });
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+    }
+    expect((await getPlatformSettings()).features.demoMode).toBe(false);
+  });
+
+  it("keeps the documented default (demo mode on) for a development database", async () => {
+    expect(await ensurePlatformSettingsDocument()).toEqual({ created: true, demoMode: true });
+    expect(await ensurePlatformSettingsDocument()).toEqual({ created: false, demoMode: null });
   });
 
   it("serves later reads from the cache and returns a frozen object", async () => {

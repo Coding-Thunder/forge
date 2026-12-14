@@ -159,7 +159,8 @@ async function main(): Promise<void> {
     indexesDropped: indexReports.reduce((sum, report) => sum + report.dropped.length, 0),
     extraOpenCheckoutsClosed,
     ...taxonomy,
-    platformSettings: settings.created ? "created with defaults" : "already present",
+    // A production database starts with "Show demo data" off (§17).
+    platformSettings: settings.created ? `created with defaults, demo mode ${settings.demoMode ? "on" : "off"}` : "already present",
     ...planCleanup,
   });
 }

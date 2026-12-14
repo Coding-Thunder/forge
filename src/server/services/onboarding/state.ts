@@ -12,6 +12,7 @@ import {
 } from "@/lib/validation/onboarding";
 import type { Viewer } from "@/server/auth/viewer";
 import { getPlatformSettings } from "@/server/services/settings";
+import { hasDemoData } from "@/server/services/settings/demo";
 import { listCategories } from "@/server/services/taxonomy";
 
 /**
@@ -69,6 +70,7 @@ export interface MembershipStepData {
   annualSavings: number | null;
   freelancerProposalsPerMonth: number;
   clientOpenJobs: number;
+  /** Demo mode is on and demo data exists: the step notes the sample listings (§17). */
   demoMode: boolean;
   /** Real taxonomy categories, as an illustration of the marketplace (no counts). */
   categories: { id: string; name: string; icon: string }[];
@@ -77,7 +79,7 @@ export interface MembershipStepData {
 const PREVIEW_CATEGORIES = 8;
 
 export async function getMembershipStepData(): Promise<MembershipStepData> {
-  const [settings, categories] = await Promise.all([getPlatformSettings(), listCategories()]);
+  const [settings, categories, demoData] = await Promise.all([getPlatformSettings(), listCategories(), hasDemoData()]);
   const { pricing, plans, features } = settings;
   const savings = pricing.monthly * 12 - pricing.annual;
   return {
@@ -88,7 +90,7 @@ export async function getMembershipStepData(): Promise<MembershipStepData> {
     annualSavings: savings > 0 ? savings : null,
     freelancerProposalsPerMonth: plans.member.freelancerProposalsPerMonth,
     clientOpenJobs: plans.member.clientOpenJobs,
-    demoMode: features.demoMode,
+    demoMode: features.demoMode && demoData,
     categories: categories.slice(0, PREVIEW_CATEGORIES).map((category) => ({ id: category.id, name: category.name, icon: category.icon })),
   };
 }

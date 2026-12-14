@@ -55,7 +55,7 @@ export interface PricingOverviewDTO {
   limits: { freelancerProposalsPerMonth: number; clientOpenJobs: number };
   /** How tax is shown: null when no tax applies, else e.g. "GST 18%" and whether it is part of the listed prices. */
   tax: { label: string; included: boolean } | null;
-  /** The marketplace currently includes simulated sample data (§17). */
+  /** The marketplace currently includes simulated sample data: demo mode is on and demo data exists (§17). */
   demoMode: boolean;
   /** Payments run in Razorpay test mode (no real money is charged). */
   testMode: boolean;

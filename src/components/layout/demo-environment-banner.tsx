@@ -3,10 +3,11 @@ import { unstable_rethrow } from "next/navigation";
 import { DemoEnvironmentNotice } from "@/components/layout/demo-environment-notice";
 import { DEMO_NOTICE_COOKIE } from "@/components/layout/demo-notice-cookie";
 import { logger } from "@/server/logger";
-import { getDemoVisibility } from "@/server/services/settings/demo";
+import { showDemoDisclosures } from "@/server/services/settings/demo";
 
 /**
- * DemoEnvironmentBanner (§17): while `features.demoMode` is on, every page
+ * DemoEnvironmentBanner (§17): while `features.demoMode` is on and the
+ * database holds demo data (`showDemoDisclosures`), every page
  * starts with one compact line saying the marketplace is simulated, linking to
  * /about#demo-data. Visitors can hide it for the rest of their browser
  * session (a session cookie); it returns on the next visit. Disclosure
@@ -21,7 +22,7 @@ export function DemoEnvironmentBar({ preview = false }: { preview?: boolean }) {
 /** Renders nothing if the setting cannot be read. */
 async function isDemoMode(): Promise<boolean> {
   try {
-    return (await getDemoVisibility()).demoMode;
+    return await showDemoDisclosures();
   } catch (error) {
     unstable_rethrow(error);
     logger.warn("layout.demo_banner_unavailable", { error });

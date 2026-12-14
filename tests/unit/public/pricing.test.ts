@@ -24,7 +24,7 @@ function settingsWith(overrides: {
 
 describe("buildPricingOverview", () => {
   it("uses the default prices with real savings arithmetic", () => {
-    const overview = buildPricingOverview(settingsWith({}), { testMode: false });
+    const overview = buildPricingOverview(settingsWith({}), { testMode: false, demoData: true });
     expect(overview.monthly).toEqual({ plan: "MONTHLY", price: 9900, periodLabel: "1 month" });
     expect(overview.annual).toEqual({ plan: "ANNUAL", price: 79900, periodLabel: "12 months" });
     expect(overview.intro).toEqual({ price: 7900, periods: 2 });
@@ -39,6 +39,11 @@ describe("buildPricingOverview", () => {
     expect(overview.testMode).toBe(false);
   });
 
+  it("notes sample data only while demo mode is on and the database holds demo data", () => {
+    expect(buildPricingOverview(settingsWith({}), { testMode: false, demoData: false }).demoMode).toBe(false);
+    expect(buildPricingOverview(settingsWith({ features: { demoMode: false } }), { testMode: false, demoData: true }).demoMode).toBe(false);
+  });
+
   it("follows changed prices and limits", () => {
     const overview = buildPricingOverview(
       settingsWith({
@@ -46,7 +51,7 @@ describe("buildPricingOverview", () => {
         limits: { freelancerProposalsPerMonth: 40, clientOpenJobs: 5 },
         features: { demoMode: false },
       }),
-      { testMode: true },
+      { testMode: true, demoData: true },
     );
     expect(overview.monthly.price).toBe(14900);
     expect(overview.annual.price).toBe(119900);
@@ -60,21 +65,21 @@ describe("buildPricingOverview", () => {
   });
 
   it("shows no saving when the annual price does not save anything", () => {
-    const overview = buildPricingOverview(settingsWith({ pricing: { monthly: 5000, annual: 60000 } }), { testMode: false });
+    const overview = buildPricingOverview(settingsWith({ pricing: { monthly: 5000, annual: 60000 } }), { testMode: false, demoData: true });
     expect(overview.annualSavings).toBeNull();
     expect(overview.annualSavingsPercent).toBeNull();
     expect(savingsText(overview)).toBeNull();
   });
 
   it("shows no introductory offer when it would not be cheaper or covers no payments", () => {
-    expect(buildPricingOverview(settingsWith({ pricing: { introMonthly: 9900 } }), { testMode: false }).intro).toBeNull();
-    expect(buildPricingOverview(settingsWith({ pricing: { introPeriods: 0 } }), { testMode: false }).intro).toBeNull();
+    expect(buildPricingOverview(settingsWith({ pricing: { introMonthly: 9900 } }), { testMode: false, demoData: true }).intro).toBeNull();
+    expect(buildPricingOverview(settingsWith({ pricing: { introPeriods: 0 } }), { testMode: false, demoData: true }).intro).toBeNull();
   });
 
   it("names the charged amounts when tax is added on top", () => {
     const overview = buildPricingOverview(
       settingsWith({ billing: { taxRatePercent: 18, pricesIncludeTax: false, gstin: "27AAAPL1234C1ZV" } }),
-      { testMode: false },
+      { testMode: false, demoData: true },
     );
     expect(overview.monthly.price).toBe(9900 + 1782);
     expect(overview.annual.price).toBe(79900 + 14382);
@@ -84,14 +89,14 @@ describe("buildPricingOverview", () => {
   });
 
   it("keeps the listed prices when tax is included", () => {
-    const overview = buildPricingOverview(settingsWith({ billing: { taxRatePercent: 18, pricesIncludeTax: true } }), { testMode: false });
+    const overview = buildPricingOverview(settingsWith({ billing: { taxRatePercent: 18, pricesIncludeTax: true } }), { testMode: false, demoData: true });
     expect(overview.monthly.price).toBe(9900);
     expect(overview.tax).toEqual({ label: "Tax 18%", included: true });
   });
 });
 
 describe("pricing copy", () => {
-  const overview = buildPricingOverview(settingsWith({}), { testMode: false });
+  const overview = buildPricingOverview(settingsWith({}), { testMode: false, demoData: true });
 
   it("states the offer, the savings and the monthly equivalent from the figures", () => {
     expect(introText(overview)).toBe("₹79 for each of your first 2 monthly payments, then ₹99 a month");
@@ -101,7 +106,7 @@ describe("pricing copy", () => {
 
   it("explains tax", () => {
     expect(taxText(overview)).toBe("Prices are in Indian rupees (INR). No tax is added at checkout.");
-    const taxed = buildPricingOverview(settingsWith({ billing: { taxRatePercent: 18, gstin: "27AAAPL1234C1ZV" } }), { testMode: false });
+    const taxed = buildPricingOverview(settingsWith({ billing: { taxRatePercent: 18, gstin: "27AAAPL1234C1ZV" } }), { testMode: false, demoData: true });
     expect(taxText(taxed)).toBe("Prices are in Indian rupees (INR) and include GST 18%. Your invoice shows the tax separately.");
   });
 });

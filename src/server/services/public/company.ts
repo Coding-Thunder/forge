@@ -3,6 +3,7 @@ import type { PaymentMode } from "@/lib/domain/enums";
 import { legalBusinessName, type PlatformSettingsValues } from "@/lib/domain/platform-settings";
 import { razorpayConfig } from "@/lib/env";
 import { getPlatformSettings } from "@/server/services/settings";
+import { hasDemoData } from "@/server/services/settings/demo";
 import { buildPricingOverview } from "./pricing";
 import type { CompanyDetailsDTO, PricingOverviewDTO } from "./types";
 
@@ -32,7 +33,7 @@ export async function getCompanyDetails(): Promise<CompanyDetailsDTO> {
 export interface SiteFactsDTO {
   company: CompanyDetailsDTO;
   pricing: PricingOverviewDTO;
-  /** The marketplace currently includes simulated sample data (§17). */
+  /** The marketplace currently includes simulated sample data: demo mode is on and demo data exists (§17). */
   demoMode: boolean;
   /** An adviser reviewed the policy pages (`legal.reviewed`); while false they show the draft notice. */
   legalReviewed: boolean;
@@ -41,11 +42,11 @@ export interface SiteFactsDTO {
 }
 
 export async function getSiteFacts(): Promise<SiteFactsDTO> {
-  const settings = await getPlatformSettings();
+  const [settings, demoData] = await Promise.all([getPlatformSettings(), hasDemoData()]);
   return {
     company: companyDetailsFrom(settings),
-    pricing: buildPricingOverview(settings, { testMode: razorpayConfig()?.mode === "test" }),
-    demoMode: settings.features.demoMode,
+    pricing: buildPricingOverview(settings, { testMode: razorpayConfig()?.mode === "test", demoData }),
+    demoMode: settings.features.demoMode && demoData,
     legalReviewed: settings.legal.reviewed,
     milestonePaymentsMode: settings.features.milestonePaymentsMode,
     withdrawalsEnabled: settings.features.withdrawalsEnabled,

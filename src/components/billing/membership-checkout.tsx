@@ -11,7 +11,7 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
 import { getMembershipOverview } from "@/server/services/billing/membership";
-import { getDemoVisibility } from "@/server/services/settings/demo";
+import { showDemoDisclosures } from "@/server/services/settings/demo";
 import type { MembershipOverviewDTO } from "@/server/services/billing/types";
 
 export interface MembershipCheckoutProps {
@@ -84,12 +84,12 @@ export async function MembershipCheckout({ next, context, plan, hideEmailNotice 
     );
   }
 
-  const [overview, demo] = await Promise.all([getMembershipOverview(viewer), getDemoVisibility()]);
+  const [overview, demoNotice] = await Promise.all([getMembershipOverview(viewer), showDemoDisclosures()]);
   return (
     <MembershipCheckoutPanel
       viewer={viewer}
       overview={overview}
-      demoMode={demo.demoMode}
+      demoMode={demoNotice}
       next={next}
       context={context}
       plan={plan}
@@ -104,7 +104,7 @@ export interface MembershipCheckoutPanelProps extends MembershipCheckoutProps {
   overview: MembershipOverviewDTO;
   /** Section heading (defaults by context). */
   title?: string;
-  /** Demo mode is on: say plainly that sample listings cannot be applied to, hired or paid (§17). */
+  /** Demo mode is on and demo data exists: say plainly that sample listings cannot be applied to, hired or paid (§17). */
   demoMode?: boolean;
 }
 

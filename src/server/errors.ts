@@ -121,7 +121,7 @@ export class ReadOnlyError extends AppError {
 
 /** Raised when a real account tries to interact with demo data (or vice versa). */
 export class DemoRestrictedError extends AppError {
-  constructor(message = "This is a demo listing. It can be browsed but not acted on.") {
+  constructor(message = "This is a sample listing in FORGE's simulated marketplace. It can be browsed but not acted on.") {
     super("DEMO_RESTRICTED", message, { status: 403 });
     this.name = "DemoRestrictedError";
   }

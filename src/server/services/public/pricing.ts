@@ -6,6 +6,7 @@ import { razorpayConfig } from "@/lib/env";
 import { chargedPricing, chargeFor } from "@/server/services/billing/pricing";
 import { billingPathFor } from "@/server/services/billing/shared";
 import { getPlatformSettings } from "@/server/services/settings";
+import { hasDemoData } from "@/server/services/settings/demo";
 import type { PricingCta, PricingOverviewDTO } from "./types";
 
 /**
@@ -16,8 +17,12 @@ import type { PricingCta, PricingOverviewDTO } from "./types";
 
 export type PricingSettings = Pick<PlatformSettingsValues, "pricing" | "plans" | "billing" | "features">;
 
-/** The pricing page's figures for the given settings (pure). */
-export function buildPricingOverview(settings: PricingSettings, options: { testMode: boolean }): PricingOverviewDTO {
+/**
+ * The pricing page's figures for the given settings (pure). `demoData`: the
+ * database holds demo data; the sample-data note shows only with demo mode on
+ * as well (`showDemoDisclosures`, §17).
+ */
+export function buildPricingOverview(settings: PricingSettings, options: { testMode: boolean; demoData: boolean }): PricingOverviewDTO {
   const charged = chargedPricing(settings.pricing, settings.billing);
   const twelveMonthly = 12 * charged.monthly;
   const saving = twelveMonthly - charged.annual;
@@ -39,15 +44,15 @@ export function buildPricingOverview(settings: PricingSettings, options: { testM
       clientOpenJobs: settings.plans.member.clientOpenJobs,
     },
     tax: taxLabel ? { label: taxLabel, included: settings.billing.pricesIncludeTax } : null,
-    demoMode: settings.features.demoMode,
+    demoMode: settings.features.demoMode && options.demoData,
     testMode: options.testMode,
   };
 }
 
 /** The pricing page's figures from the current settings. */
 export async function getPricingOverview(): Promise<PricingOverviewDTO> {
-  const settings = await getPlatformSettings();
-  return buildPricingOverview(settings, { testMode: razorpayConfig()?.mode === "test" });
+  const [settings, demoData] = await Promise.all([getPlatformSettings(), hasDemoData()]);
+  return buildPricingOverview(settings, { testMode: razorpayConfig()?.mode === "test", demoData });
 }
 
 export interface PricingViewer {

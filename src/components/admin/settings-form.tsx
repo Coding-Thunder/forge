@@ -141,7 +141,7 @@ export function SettingsForm({
             control={control}
             name="features.demoMode"
             label="Show demo data"
-            description="Labelled demo listings appear in public lists and a demo banner is shown."
+            description="Sample listings from the demo data appear in public lists and every page says the marketplace is simulated. Nothing is shown while the database holds no demo data."
           />
           <SwitchField
             control={control}

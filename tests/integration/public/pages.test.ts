@@ -16,7 +16,8 @@ import { PricingPlans } from "@/components/marketing/pricing-plans";
 import { AlertDescription } from "@/components/ui/alert";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { logger } from "@/server/logger";
-import { createPlatformSettings, type MembershipFixture } from "../../factories";
+import { clearCache } from "@/server/cache";
+import { createDemoMetadata, createPlatformSettings, type MembershipFixture } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { expectRedirect, setRequestHeaders } from "../../helpers/next";
 import { createPasswordUser, requestFrom, signIn } from "../auth/helpers";
@@ -160,8 +161,11 @@ describe("/pricing", () => {
     expect(changed?.pricing).toMatchObject({ monthly: { price: 19900 }, annual: { price: 199900 }, intro: null });
   });
 
-  it("says the marketplace includes sample data only while demo mode is on", async () => {
+  it("says the marketplace includes sample data only while demo mode is on and demo data exists", async () => {
     await createPlatformSettings({ features: { demoMode: true } });
+    expect((await renderPricing()).notes).not.toContain(DEMO_MARKETPLACE_NOTE);
+    await createDemoMetadata({ status: "COMPLETE" });
+    clearCache();
     expect((await renderPricing()).notes).toContain(DEMO_MARKETPLACE_NOTE);
     await createPlatformSettings({ features: { demoMode: false } });
     expect((await renderPricing()).notes).not.toContain(DEMO_MARKETPLACE_NOTE);
