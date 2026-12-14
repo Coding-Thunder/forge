@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>FORGE</title>
+  <rect width="32" height="32" rx="7" fill="#14171e"/>
+  <g transform="translate(5 5) scale(0.6875)">
+    <path fill="#f9fafb" d="M4 4H28L25.55 11H12V28H4Z"/>
+    <path fill="#e7652c" d="M15 14.5H24.2L22.1 20.5H15Z"/>
+  </g>
+</svg>
