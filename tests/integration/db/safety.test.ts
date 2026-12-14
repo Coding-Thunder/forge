@@ -210,7 +210,7 @@ describe("connectDB local-only rule", () => {
       expect(error).toBeInstanceOf(ProductionSafetyError);
       expect(error instanceof Error ? error.message : "").not.toMatch(/example|not-a-real-password/);
       expect(mongoose.connection.readyState).toBe(0);
-      expect(() => getAuthMongoClient()).toThrow(ProductionSafetyError);
+      await expect(getAuthMongoClient()).rejects.toBeInstanceOf(ProductionSafetyError);
     } finally {
       vi.unstubAllEnvs();
       resetEnvCache();
@@ -238,7 +238,8 @@ describe("connectDB local-only rule", () => {
     vi.stubEnv("MONGODB_URI", remoteUri);
     resetEnvCache();
     try {
-      expect(() => getAuthMongoClient()).not.toThrow();
+      // A real production server skips the marker read, so the client is handed out unconnected.
+      await expect(getAuthMongoClient()).resolves.toBeInstanceOf(MongoClient);
     } finally {
       await disconnectDB();
       vi.unstubAllEnvs();

@@ -1,10 +1,11 @@
-import { MongoClient, type Db } from "mongodb";
+import { MongoClient, ObjectId, type Db } from "mongodb";
 import mongoose from "mongoose";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { GET as authGet } from "@/app/api/auth/[...all]/route";
+import { revokeUserSessions } from "@/server/auth/admin-users";
 import { getAuth } from "@/server/auth/auth";
 import { getViewer } from "@/server/auth/viewer";
-import { connectDB, disconnectDB } from "@/server/db/connect";
+import { connectDB, disconnectDB, getAuthMongoClient } from "@/server/db/connect";
 import { ProductionSafetyError } from "@/server/errors";
 import { setupTestDatabase } from "../../helpers/db";
 import { setCookies, setRequestHeaders } from "../../helpers/next";
@@ -12,9 +13,10 @@ import { setCookies, setRequestHeaders } from "../../helpers/next";
 /**
  * docs/ARCHITECTURE.md §27.3: outside a real production server, Better Auth's
  * MongoDB client must refuse a database marked production, like `connectDB()`.
- * Better Auth's HTTP endpoints and the session lookup behind every guard
- * reach the database through that client, so they must not run before the
- * same database has passed `connectDB()`'s checks: a process that has not
+ * The client runs the check itself (`getAuthMongoClient()`), and `getAuth()`
+ * is the only way to reach Better Auth, so every entry point is covered: the
+ * HTTP endpoints, the session lookup behind every guard, and paths that never
+ * call `connectDB()` (for example `revokeUserSessions`). A process that has not
  * connected yet (a fresh dev server) must not read or write a production
  * database through Better Auth.
  */
@@ -75,11 +77,40 @@ describe("Better Auth and the production marker", () => {
     try {
       setRequestHeaders({ "x-forwarded-for": "198.51.100.141" });
       setCookies({ "forge.session_token": "session-token.signature" });
-      const getSession = vi.spyOn(getAuth().api, "getSession");
       await expect(getViewer()).rejects.toBeInstanceOf(ProductionSafetyError);
-      expect(getSession).not.toHaveBeenCalled();
+      await expect(getAuth()).rejects.toBeInstanceOf(ProductionSafetyError);
     } finally {
       await removeMarkerAndReconnect();
     }
+  });
+
+  it("refuses Better Auth itself, without connectDB(), so no entry point can skip the check", async () => {
+    const userId = new ObjectId();
+    await withRawDb((db) =>
+      db.collection("sessions").insertOne({
+        // Better Auth's MongoDB adapter stores references as ObjectIds.
+        userId,
+        token: "auth-client-safety-token",
+        expiresAt: new Date(Date.now() + 60_000),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    );
+    await markProductionInFreshProcess();
+    try {
+      // getAuth() alone: no Mongoose connection is opened, the auth client refuses by itself.
+      await expect(getAuth()).rejects.toBeInstanceOf(ProductionSafetyError);
+      await expect(getAuthMongoClient()).rejects.toBeInstanceOf(ProductionSafetyError);
+      expect(mongoose.connection.readyState).toBe(0);
+      // An entry point that never calls connectDB() is refused before it deletes anything.
+      await expect(revokeUserSessions(userId.toHexString())).rejects.toBeInstanceOf(ProductionSafetyError);
+      expect(mongoose.connection.readyState).toBe(0);
+      expect(await withRawDb((db) => db.collection("sessions").countDocuments({ userId }))).toBe(1);
+    } finally {
+      await removeMarkerAndReconnect();
+    }
+    // The refused client was discarded: once the database is no longer marked, Better Auth works again.
+    await revokeUserSessions(userId.toHexString());
+    expect(await withRawDb((db) => db.collection("sessions").countDocuments({ userId }))).toBe(0);
   });
 });

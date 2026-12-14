@@ -19,7 +19,7 @@ import { signedIn } from "./helpers";
 setupTestDatabase();
 
 async function sessionCount(userId: string): Promise<number> {
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   return (await context.internalAdapter.listSessions(userId)).length;
 }
 

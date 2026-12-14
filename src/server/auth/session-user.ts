@@ -10,7 +10,7 @@ import { logger } from "@/server/logger";
 import { UserModel, type UserAttrs } from "@/server/models/user";
 import { getRequestHeaders } from "@/server/security/ip";
 import { getPlatformSettings } from "@/server/services/settings";
-import { getAuth } from "./auth";
+import { getAuth, type ForgeAuth } from "./auth";
 import { isAdminRole } from "./rbac";
 
 /**
@@ -66,18 +66,19 @@ export function isOnboardingComplete(user: Pick<ViewerUserDoc, "role" | "onboard
   return Boolean(user.role) && Boolean(user.onboarding?.completedAt);
 }
 
-type SessionResult = Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>;
+type SessionResult = Awaited<ReturnType<ForgeAuth["api"]["getSession"]>>;
 
 /**
  * The Better Auth session for the current request (cookie cache bypassed, so
- * revocation is immediate). `connectDB()` runs first: Better Auth's own
- * MongoDB client checks only that the database is local, so the same database
- * must pass the production-marker check before the session is read (§27).
+ * revocation is immediate). A database this process must not use is refused
+ * (`ProductionSafetyError`, §27) before the session is read: by `connectDB()`
+ * and by `getAuth()`, whose client runs the same checks itself.
  */
 async function readSession(requestHeaders: Headers): Promise<SessionResult> {
   await connectDB();
+  const auth = await getAuth();
   try {
-    return await getAuth().api.getSession({ headers: requestHeaders, query: { disableCookieCache: true } });
+    return await auth.api.getSession({ headers: requestHeaders, query: { disableCookieCache: true } });
   } catch (error) {
     unstable_rethrow(error);
     if (isAPIError(error)) return null;

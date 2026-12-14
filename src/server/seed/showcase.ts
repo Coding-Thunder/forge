@@ -97,7 +97,7 @@ export interface ShowcaseRepairReport {
  */
 export async function repairShowcaseCredentials(accounts: readonly ShowcaseAccount[] = SHOWCASE_ACCOUNTS): Promise<ShowcaseRepairReport> {
   await connectDB();
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   const report: ShowcaseRepairReport = { repaired: [], unchanged: [], missing: [] };
   for (const account of accounts) {
     const user = await UserModel.findOne({ email: SHOWCASE_EMAILS[account], isDemo: true, isShowcase: true }).select({ _id: 1 }).lean();

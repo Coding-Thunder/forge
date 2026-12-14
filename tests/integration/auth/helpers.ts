@@ -127,7 +127,7 @@ export function cookiesFromSetCookie(headers: Headers): Record<string, string> {
 
 /** Signs in through Better Auth and makes the session cookies part of the next requests. */
 export async function signIn(email: string, password: string = TEST_PASSWORD): Promise<Record<string, string>> {
-  const result = await getAuth().api.signInEmail({ body: { email, password }, returnHeaders: true });
+  const result = await (await getAuth()).api.signInEmail({ body: { email, password }, returnHeaders: true });
   const jar = cookiesFromSetCookie(result.headers);
   const existing = Object.fromEntries([...getCookieStore()].map(([name, cookie]) => [name, cookie.value]));
   setCookies({ ...existing, ...jar });

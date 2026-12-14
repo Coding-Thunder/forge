@@ -57,7 +57,7 @@ async function showcaseUser(account: ShowcaseAccount) {
 }
 
 async function sessionCount(userId: string): Promise<number> {
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   return (await context.internalAdapter.listSessions(userId)).length;
 }
 
@@ -70,7 +70,7 @@ async function credentialAccounts(userIds: mongoose.Types.ObjectId[]): Promise<n
 /** Whether the stored credential of a showcase account accepts `password`. */
 async function credentialAccepts(account: ShowcaseAccount, password: string): Promise<boolean> {
   const user = await showcaseUser(account);
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   const userId = user._id.toHexString();
   const credential = (await context.internalAdapter.findAccounts(userId)).find((entry) => entry.providerId === "credential");
   if (!credential?.password) return false;

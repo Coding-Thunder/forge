@@ -21,7 +21,7 @@ import { createPasswordUser, emailsTo, linkIn, requestFrom, signIn, TEST_PASSWOR
 setupTestDatabase();
 
 async function sessionCount(userId: string): Promise<number> {
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   return (await context.internalAdapter.listSessions(userId)).length;
 }
 
@@ -90,7 +90,7 @@ describe("sign-up", () => {
     ];
     for (const [field, value, expected] of attempts) {
       const email = uniqueEmail("direct");
-      const refused = await getAuth()
+      const refused = await (await getAuth())
         .api.signUpEmail({ body: { name: "Isha Rao", email, password: TEST_PASSWORD, [field]: value } })
         .then(
           () => false,
@@ -294,7 +294,7 @@ describe("email verification", () => {
     const [verification] = await emailsTo(email);
     const link = linkIn(verification!, "/api/auth/verify-email");
 
-    const response = await getAuth().handler(new Request(link));
+    const response = await (await getAuth()).handler(new Request(link));
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("/verify-email?status=verified");
     expect(response.headers.getSetCookie().some((cookie) => cookie.startsWith("forge.session_token="))).toBe(true);
@@ -307,7 +307,7 @@ describe("email verification", () => {
   });
 
   it("sends the user back with an error for a bad token", async () => {
-    const response = await getAuth().handler(
+    const response = await (await getAuth()).handler(
       new Request("http://localhost:3000/api/auth/verify-email?token=not-a-token&callbackURL=%2Fverify-email%3Fstatus%3Dverified"),
     );
     expect(response.status).toBe(302);
@@ -347,7 +347,7 @@ describe("password reset", () => {
     expect(resetEmail?.subject).toBe("Reset your FORGE password");
 
     // The emailed link goes through Better Auth, which redirects to the reset page with the token.
-    const linkResponse = await getAuth().handler(new Request(linkIn(resetEmail!, "/reset-password/")));
+    const linkResponse = await (await getAuth()).handler(new Request(linkIn(resetEmail!, "/reset-password/")));
     expect(linkResponse.status).toBe(302);
     const location = new URL(linkResponse.headers.get("location") ?? "", "http://localhost:3000");
     expect(location.pathname).toBe("/reset-password");
@@ -382,7 +382,7 @@ describe("change password", () => {
     const user = await createPasswordUser();
     await signIn(user.email);
     // A second device.
-    await getAuth().api.signInEmail({ body: { email: user.email, password: TEST_PASSWORD } });
+    await (await getAuth()).api.signInEmail({ body: { email: user.email, password: TEST_PASSWORD } });
     expect(await sessionCount(user.userId)).toBe(2);
 
     const wrong = await changePasswordAction({
@@ -417,7 +417,7 @@ describe("change password", () => {
 describe("HTTP surface", () => {
   it("serves the session endpoint but not the sign-in endpoint", async () => {
     const user = await createPasswordUser();
-    const blocked = await getAuth().handler(
+    const blocked = await (await getAuth()).handler(
       new Request("http://localhost:3000/api/auth/sign-in/email", {
         method: "POST",
         headers: { "content-type": "application/json", origin: "http://localhost:3000" },
@@ -427,7 +427,7 @@ describe("HTTP surface", () => {
     expect(blocked.status).toBe(404);
     expect(await sessionCount(user.userId)).toBe(0);
 
-    const session = await getAuth().handler(new Request("http://localhost:3000/api/auth/get-session"));
+    const session = await (await getAuth()).handler(new Request("http://localhost:3000/api/auth/get-session"));
     expect(session.status).toBe(200);
   });
 });

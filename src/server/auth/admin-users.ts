@@ -54,7 +54,7 @@ export async function createCredentialUser(input: CreateCredentialUserInput): Pr
   await connectDB();
   if (await UserModel.exists({ email })) throw new ConflictError("An account with this email already exists.");
 
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   const passwordHash = await context.password.hash(input.password);
   const user = await context.internalAdapter.createUser(
     {
@@ -103,6 +103,6 @@ export async function createCredentialUser(input: CreateCredentialUserInput): Pr
 /** Signs a user out everywhere (suspension, ban, admin password actions). */
 export async function revokeUserSessions(userId: string): Promise<void> {
   if (!isObjectIdString(userId)) return;
-  const context = await getAuth().$context;
+  const context = await (await getAuth()).$context;
   await context.internalAdapter.deleteUserSessions(userId);
 }

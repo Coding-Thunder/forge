@@ -159,7 +159,7 @@ function errorCode(error: unknown): string | null {
 const CREDENTIAL_MISMATCH = "INVALID_EMAIL_OR_PASSWORD";
 
 async function showcaseSignIn(account: ShowcaseAccount, email: string, requestHeaders: Headers): Promise<string> {
-  const result = await getAuth().api.signInEmail({
+  const result = await (await getAuth()).api.signInEmail({
     body: { email, password: showcasePassword(account), rememberMe: false },
     headers: requestHeaders,
   });

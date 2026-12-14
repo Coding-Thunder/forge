@@ -77,7 +77,7 @@ export const signInAction = createPublicAction({
     await assertRateLimit(`auth.sign_in:email:${input.email}`, { limit: 8, windowSec: 900 });
     let userId: string;
     try {
-      const result = await getAuth().api.signInEmail({
+      const result = await (await getAuth()).api.signInEmail({
         body: { email: input.email, password: input.password, rememberMe: true },
         headers: await requestHeaders(),
       });
@@ -120,7 +120,7 @@ export const signUpAction = createPublicAction({
     }
     let userId: string;
     try {
-      const result = await getAuth().api.signUpEmail({
+      const result = await (await getAuth()).api.signUpEmail({
         body: { name: input.fullName, email: input.email, password: input.password, callbackURL: VERIFY_EMAIL_CALLBACK_PATH },
         headers: await requestHeaders(),
       });
@@ -160,7 +160,7 @@ export const signOutAction = createPublicAction({
   handler: async (): Promise<{ redirectTo: Route }> => {
     await endSupportViewSession("SIGNED_OUT");
     try {
-      await getAuth().api.signOut({ headers: await requestHeaders() });
+      await (await getAuth()).api.signOut({ headers: await requestHeaders() });
     } catch (error) {
       // Already signed out (no or expired session): nothing left to do.
       if (!isAPIError(error)) throw error;
@@ -179,7 +179,7 @@ export const requestPasswordResetAction = createPublicAction({
   handler: async (input): Promise<{ sent: true }> => {
     await assertRateLimit(`auth.password_reset:email:${input.email}`, { limit: 3, windowSec: 3600 });
     await withMinimumDuration(RESET_REQUEST_MIN_MS, async () => {
-      await getAuth().api.requestPasswordReset({
+      await (await getAuth()).api.requestPasswordReset({
         body: { email: input.email, redirectTo: RESET_PASSWORD_PAGE_PATH },
         headers: await requestHeaders(),
       });
@@ -205,7 +205,7 @@ export const resetPasswordAction = createPublicAction({
   successMessage: "Your password has been changed. Sign in with your new password.",
   handler: async (input): Promise<{ redirectTo: Route }> => {
     try {
-      await getAuth().api.resetPassword({
+      await (await getAuth()).api.resetPassword({
         body: { newPassword: input.password, token: input.token },
         headers: await requestHeaders(),
       });
@@ -239,7 +239,7 @@ export const resendVerificationAction = createPublicAction({
     if (!email) throw new ValidationError(undefined, { email: ["Enter the email address you signed up with."] });
     await assertRateLimit(`auth.resend_verification:email:${email}`, { limit: 3, windowSec: 3600 });
     try {
-      await getAuth().api.sendVerificationEmail({
+      await (await getAuth()).api.sendVerificationEmail({
         body: { email, callbackURL: VERIFY_EMAIL_CALLBACK_PATH },
         headers: await requestHeaders(),
       });
@@ -268,7 +268,7 @@ export const changePasswordAction = createAction({
       throw new DemoRestrictedError("This is a sample account in FORGE's simulated marketplace, so its password can't be changed.");
     }
     try {
-      await getAuth().api.changePassword({
+      await (await getAuth()).api.changePassword({
         body: { currentPassword: input.currentPassword, newPassword: input.newPassword, revokeOtherSessions: true },
         headers: await requestHeaders(),
       });

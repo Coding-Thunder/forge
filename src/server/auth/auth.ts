@@ -3,11 +3,12 @@ import { betterAuth } from "better-auth/minimal";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import type { MongoClient } from "mongodb";
 import { absoluteUrl, env } from "@/lib/env";
 import { ROLES } from "@/lib/domain/enums";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/validation/auth";
 import { recordAuditBestEffort } from "@/server/audit";
-import { connectDB, getAuthDb, getAuthMongoClient } from "@/server/db/connect";
+import { authDatabaseOf, connectDB, getAuthMongoClient } from "@/server/db/connect";
 import { isObjectIdString } from "@/server/db/dto";
 import { emailTemplates, sendEmail } from "@/server/email";
 import { logger } from "@/server/logger";
@@ -20,6 +21,10 @@ import { generateUniqueUsername } from "./username";
 /**
  * Better Auth (docs/ARCHITECTURE.md §10), created lazily by `getAuth()` so
  * importing this module never needs runtime configuration (`next build`).
+ * `getAuth()` is the only way to reach Better Auth, and it hands out the
+ * instance only after its database client passed the production-data checks
+ * (§27, `getAuthMongoClient()`), so every entry point (route handler, server
+ * actions, admin tools, scripts) is covered.
  *
  * - Email + password with verification and password reset; database sessions
  *   in MongoDB (`users`, `sessions`, `accounts`, `verifications`).
@@ -31,7 +36,7 @@ import { generateUniqueUsername } from "./username";
  *   `features.showcaseLogins` is on).
  * - The browser never calls the sign-in/sign-up/reset/change endpoints over
  *   HTTP (they are disabled in the router): the server actions in
- *   `src/server/actions/auth.ts` call `getAuth().api.*` so rate limits, audit
+ *   `src/server/actions/auth.ts` call `(await getAuth()).api.*` so rate limits, audit
  *   logging and redirects stay on the server. The HTTP handler still serves
  *   the email links (`/verify-email`, `/reset-password/:token`), session
  *   reads and sign-out.
@@ -148,7 +153,7 @@ function readRole(value: unknown): Role | null {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value) ? (value as Role) : null;
 }
 
-function createAuth() {
+function createAuth(client: MongoClient) {
   const settings = env();
   const appOrigin = new URL(settings.APP_URL).origin;
 
@@ -157,7 +162,7 @@ function createAuth() {
     baseURL: settings.APP_URL,
     secret: settings.BETTER_AUTH_SECRET,
     trustedOrigins: [appOrigin],
-    database: mongodbAdapter(getAuthDb(), { client: getAuthMongoClient(), usePlural: true }),
+    database: mongodbAdapter(authDatabaseOf(client), { client, usePlural: true }),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
@@ -302,15 +307,19 @@ function createAuth() {
 
 export type ForgeAuth = ReturnType<typeof createAuth>;
 
-let authInstance: { auth: ForgeAuth; client: ReturnType<typeof getAuthMongoClient> } | null = null;
+let authInstance: { auth: ForgeAuth; client: MongoClient } | null = null;
 
 /**
- * The Better Auth instance (created on first use). It is created again when
- * the database client was replaced (`disconnectDB()` and a new connection, as
- * scripts and tests do), so it never keeps using a closed client.
+ * The Better Auth instance (created on first use). Rejects with
+ * `ProductionSafetyError` when this process must not use the configured
+ * database (§27): a remote database outside a real production server, or a
+ * database marked "production" in development, tests or a local production
+ * build. It is created again when the database client was replaced
+ * (`disconnectDB()` and a new connection, as scripts and tests do), so it
+ * never keeps using a closed client.
  */
-export function getAuth(): ForgeAuth {
-  const client = getAuthMongoClient();
-  if (authInstance?.client !== client) authInstance = { auth: createAuth(), client };
+export async function getAuth(): Promise<ForgeAuth> {
+  const client = await getAuthMongoClient();
+  if (authInstance?.client !== client) authInstance = { auth: createAuth(client), client };
   return authInstance.auth;
 }

@@ -76,7 +76,7 @@ export const deactivateAccountAction = createAction({
   handler: async (input, { actor }): Promise<{ redirectTo: Route }> => {
     await deactivateAccount(actor, input);
     try {
-      await getAuth().api.signOut({ headers: new Headers(await headers()) });
+      await (await getAuth()).api.signOut({ headers: new Headers(await headers()) });
     } catch (error) {
       // The session was revoked with the others; only the cookie was left to clear.
       if (!isAPIError(error)) throw error;
