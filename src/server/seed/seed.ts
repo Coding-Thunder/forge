@@ -8,7 +8,7 @@ import { claimBatch, completeBatch, failBatch, startBatch, type DemoBatchRecord 
 import { buildSeedWorld, SHOWCASE_EMAILS, validateSeedQuantities } from "./build/assemble";
 import { buildDocuments, documentCounts, type ExistingUserUpdates } from "./build/documents";
 import { removeDemoDocuments } from "./cleanup";
-import { auditDemoOperation, loadTakenIdentifiers, progressReporter, resolveAnchor } from "./context";
+import { auditDemoOperation, invalidateDemoDependentCaches, loadTakenIdentifiers, progressReporter, resolveAnchor } from "./context";
 import { createShowcaseAccounts, showcasePasswordConfigured } from "./showcase";
 import { loadTaxonomy } from "./taxonomy";
 import { DEFAULT_SEED_QUANTITIES, type SeedOptions, type SeedQuantities, type SeedReport } from "./types";
@@ -108,6 +108,7 @@ export async function runSeed(options: SeedOptions): Promise<SeedReport> {
       sampleJobTitles: world.jobs.slice(0, SAMPLE_TITLES).map((job) => job.title),
     };
     await auditDemoOperation(options.actorId, "demo.seed", batchId, { seed, total, counts, durationMs: report.durationMs, showcase: Boolean(showcase) });
+    invalidateDemoDependentCaches();
     logger.info("demo.seed_completed", { batchId, total, durationMs: report.durationMs });
     return report;
   } catch (error) {

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { beforeEach, describe, expect, it } from "vitest";
-import { RESET_CONFIRMATION_TEXT } from "@/components/demo/schemas";
+import { RESET_CONFIRMATION_TEXT } from "@/lib/validation/demo";
 import { generateDemoDataAction, resetDemoDataAction, startDemoSeedAction, verifyDemoDataAction } from "@/server/actions/demo";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { DemoMetadataModel } from "@/server/models/demo-metadata";

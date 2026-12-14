@@ -15,7 +15,7 @@ import { buildGenerateWorld, validateGenerateQuantities, type GenerateQuantities
 import { buildDocuments, documentCounts } from "./build/documents";
 import { removeDemoDocuments } from "./cleanup";
 import { INDUSTRIES } from "./content/companies";
-import { auditDemoOperation, loadTakenIdentifiers, progressReporter, resolveAnchor } from "./context";
+import { auditDemoOperation, invalidateDemoDependentCaches, loadTakenIdentifiers, progressReporter, resolveAnchor } from "./context";
 import { loadTaxonomy, type Taxonomy, type TaxonomyCategory, type TaxonomySkill } from "./taxonomy";
 import type { GenerateOptions, SeedReport } from "./types";
 import type { WorldClient, WorldFreelancer } from "./world";
@@ -229,6 +229,7 @@ export async function runGenerate(options: GenerateOptions): Promise<SeedReport>
       sampleJobTitles: world.jobs.slice(0, SAMPLE_TITLES).map((job) => job.title),
     };
     await auditDemoOperation(options.actorId, "demo.generate", batchId, { seed, quantities, total, counts, durationMs: report.durationMs });
+    invalidateDemoDependentCaches();
     logger.info("demo.generate_completed", { batchId, total, durationMs: report.durationMs });
     return report;
   } catch (error) {

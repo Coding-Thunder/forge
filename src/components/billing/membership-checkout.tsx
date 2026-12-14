@@ -21,6 +21,12 @@ export interface MembershipCheckoutProps {
   context: "onboarding" | "membership";
   /** Preselected billing period (`?plan=`). */
   plan?: SubscriptionPlan;
+  /**
+   * The page already explains how to verify the email address (the setup
+   * wizard's step 9), so this component leaves out its own notice. Checkout
+   * stays disabled until the address is verified either way.
+   */
+  hideEmailNotice?: boolean;
   className?: string;
 }
 
@@ -43,7 +49,7 @@ const CLIENT_BENEFITS = [
  * email address is not verified yet, and when the account needs no
  * membership. Purchase buttons stay disabled in those cases.
  */
-export async function MembershipCheckout({ next, context, plan, className }: MembershipCheckoutProps) {
+export async function MembershipCheckout({ next, context, plan, hideEmailNotice = false, className }: MembershipCheckoutProps) {
   const viewer = await getViewer();
   if (!viewer) {
     return (
@@ -88,6 +94,7 @@ export async function MembershipCheckout({ next, context, plan, className }: Mem
       next={next}
       context={context}
       plan={plan}
+      hideEmailNotice={hideEmailNotice}
       className={className}
     />
   );
@@ -103,7 +110,17 @@ export interface MembershipCheckoutPanelProps extends MembershipCheckoutProps {
 }
 
 /** The checkout for a client or freelancer whose overview the page already loaded (billing pages). */
-export function MembershipCheckoutPanel({ viewer, overview, next, context, plan, title, demoMode = false, className }: MembershipCheckoutPanelProps) {
+export function MembershipCheckoutPanel({
+  viewer,
+  overview,
+  next,
+  context,
+  plan,
+  title,
+  demoMode = false,
+  hideEmailNotice = false,
+  className,
+}: MembershipCheckoutPanelProps) {
   const { membership, checkout, renewal, pricing, limits } = overview;
   const limitCopy = limitsText(limits);
   const benefits = viewer.role === "CLIENT" ? [limitCopy.openJobs, ...CLIENT_BENEFITS] : [limitCopy.proposals, ...FREELANCER_BENEFITS];
@@ -148,7 +165,7 @@ export function MembershipCheckoutPanel({ viewer, overview, next, context, plan,
         </Alert>
       ) : null}
 
-      {!viewer.emailVerified ? (
+      {!viewer.emailVerified && !hideEmailNotice ? (
         <Alert variant="warning">
           <MailWarningIcon aria-hidden />
           <AlertTitle>Verify your email address first</AlertTitle>

@@ -313,7 +313,7 @@ export async function completeOnboarding(actor: Actor, input: { destination: Onb
       email: false,
       session,
     });
-    const message = emailTemplates.welcome({ name: user.fullName, url: absoluteUrl(profilePathFor(role)) });
+    const message = emailTemplates.accountReady({ name: user.fullName, url: absoluteUrl(profilePathFor(role)) });
     await queueEmail({ to: user.email, ...message, category: "ACCOUNT" }, session);
     await recordAudit({
       actor,

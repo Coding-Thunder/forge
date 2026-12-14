@@ -16,8 +16,8 @@ import { requiredRef, wholeNumber } from "./_fields";
  * reviews (demo-capable, soft-deleted). Owner: F5.
  *
  * Allowed only on COMPLETED contracts and only by the two parties; one review
- * per (contract, reviewer). Ratings are whole stars 1–5. Demo reviews are
- * displayed as "Demo review".
+ * per (contract, reviewer). Ratings are whole stars 1–5. Demo reviews carry
+ * the caption "Sample review" (docs/ARCHITECTURE.md §17).
  *
  * Referential policy: soft-deleted (`deletedAt`) by moderation; profile rating
  * aggregates are recomputed when a review is added or removed.

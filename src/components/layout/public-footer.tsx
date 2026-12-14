@@ -5,9 +5,42 @@ import { LockIcon } from "lucide-react";
 import type { ClientViewer } from "@/components/layout/client-viewer";
 import { PUBLIC_NAV, resolveNavLinks } from "@/components/layout/nav";
 import { lockedNavPaths } from "@/components/layout/nav-locks";
+import type { CompanyDetailsDTO } from "@/server/services/public/types";
 
-/** Site footer with marketplace, company and legal links; member-only links show a lock for non-members (§18). */
-export function PublicFooter({ viewer }: { viewer: ClientViewer | null }) {
+/**
+ * The business details a SUPER_ADMIN entered in /admin/settings (§28): legal
+ * name, registered address, GSTIN, support email and phone. Only known
+ * details are shown; nothing is invented.
+ */
+function BusinessDetails({ company }: { company: CompanyDetailsDTO }) {
+  const address = company.address?.split(/\s*\n\s*/).filter(Boolean).join(", ") ?? null;
+  const hasAny = Boolean(company.legalName || address || company.gstin || company.supportEmail || company.supportPhone);
+  if (!hasAny) return null;
+  return (
+    <address className="flex flex-wrap gap-x-4 gap-y-1 not-italic">
+      {company.legalName ? <span>{company.legalName}</span> : null}
+      {address ? <span className="break-words">{address}</span> : null}
+      {company.gstin ? <span>GSTIN {company.gstin}</span> : null}
+      {company.supportEmail ? (
+        <a href={`mailto:${company.supportEmail}`} className="underline-offset-2 hover:text-foreground hover:underline">
+          {company.supportEmail}
+        </a>
+      ) : null}
+      {company.supportPhone ? (
+        <a href={`tel:${company.supportPhone.replace(/[^\d+]/g, "")}`} className="underline-offset-2 hover:text-foreground hover:underline">
+          {company.supportPhone}
+        </a>
+      ) : null}
+    </address>
+  );
+}
+
+/**
+ * Site footer with marketplace, company and legal links (every policy page,
+ * §28) and the business details from settings; member-only links show a lock
+ * for non-members (§18).
+ */
+export function PublicFooter({ viewer, company = null }: { viewer: ClientViewer | null; company?: CompanyDetailsDTO | null }) {
   const year = new Date().getFullYear();
   const locked = lockedNavPaths(
     viewer,
@@ -46,9 +79,12 @@ export function PublicFooter({ viewer }: { viewer: ClientViewer | null }) {
         ))}
       </Container>
       <div className="border-t">
-        <Container className="flex flex-col gap-1 py-5 type-caption text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>© {year} FORGE. All rights reserved.</p>
-          <p>Prices are shown in Indian rupees (INR).</p>
+        <Container className="flex flex-col gap-3 py-5 type-caption text-muted-foreground">
+          {company ? <BusinessDetails company={company} /> : null}
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <p>© {year} FORGE. All rights reserved.</p>
+            <p>Prices are shown in Indian rupees (INR).</p>
+          </div>
         </Container>
       </div>
     </footer>

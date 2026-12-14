@@ -1,4 +1,5 @@
 import "server-only";
+import { Types } from "mongoose";
 import { env } from "@/lib/env";
 import type { PlanLimits } from "@/lib/domain/platform-settings";
 import {
@@ -244,15 +245,53 @@ async function memberLimits(): Promise<PlanLimits> {
   return (await getPlatformSettings()).plans.member;
 }
 
+/**
+ * Proposals the freelancer sent this Asia/Kolkata month: created this month,
+ * or (re)submitted this month after a withdrawal. A SUBMITTED entry that
+ * follows SHORTLISTED is the client taking the proposal off the shortlist,
+ * not a submission, so it does not use the allowance.
+ */
 export async function countProposalsThisMonth(userId: string, now: Date = new Date()): Promise<number> {
+  if (!isObjectIdString(userId)) return 0;
   const { start, end } = kolkataMonthRange(now);
-  return ProposalModel.countDocuments({
-    freelancer: userId,
-    $or: [
-      { statusHistory: { $elemMatch: { status: "SUBMITTED", at: { $gte: start, $lt: end } } } },
-      { createdAt: { $gte: start, $lt: end } },
+  const inMonth = (field: string) => ({ $and: [{ $gte: [field, start] }, { $lt: [field, end] }] });
+  const history = { $ifNull: ["$statusHistory", []] };
+  const resubmittedThisMonth = {
+    $anyElementTrue: [
+      {
+        $map: {
+          input: { $range: [0, { $size: history }] },
+          as: "i",
+          in: {
+            $let: {
+              vars: {
+                entry: { $arrayElemAt: [history, "$$i"] },
+                previous: { $cond: [{ $gt: ["$$i", 0] }, { $arrayElemAt: [history, { $subtract: ["$$i", 1] }] }, null] },
+              },
+              in: {
+                $and: [
+                  { $eq: ["$$entry.status", "SUBMITTED"] },
+                  { $ne: [{ $ifNull: ["$$previous.status", null] }, "SHORTLISTED"] },
+                  inMonth("$$entry.at"),
+                ],
+              },
+            },
+          },
+        },
+      },
     ],
-  });
+  };
+  const [result] = await ProposalModel.aggregate<{ count: number }>([
+    {
+      $match: {
+        freelancer: new Types.ObjectId(userId),
+        $or: [{ statusHistory: { $elemMatch: { status: "SUBMITTED", at: { $gte: start, $lt: end } } } }, { createdAt: { $gte: start, $lt: end } }],
+      },
+    },
+    { $match: { $expr: { $or: [inMonth("$createdAt"), resubmittedThisMonth] } } },
+    { $count: "count" },
+  ]);
+  return result?.count ?? 0;
 }
 
 export async function countOpenJobs(userId: string): Promise<number> {

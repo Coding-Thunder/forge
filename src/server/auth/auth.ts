@@ -12,6 +12,7 @@ import { isObjectIdString } from "@/server/db/dto";
 import { emailTemplates, sendEmail } from "@/server/email";
 import { logger } from "@/server/logger";
 import { DEFAULT_NOTIFICATION_PREFS, UserModel } from "@/server/models/user";
+import { recomputeProfileCompletion } from "@/server/services/profile/completion";
 import { getPlatformSettings } from "@/server/services/settings";
 import { isAdminRole, type Role } from "./rbac";
 import { generateUniqueUsername } from "./username";
@@ -190,6 +191,12 @@ function createAuth() {
       afterEmailVerification: async (user) => {
         const message = emailTemplates.welcome({ name: user.name, url: absoluteUrl("/onboarding") });
         await sendEmail({ to: user.email, ...message, category: "ACCOUNT" });
+        // A verified email is a profile-completion item; keep the stored percentage in step.
+        try {
+          await recomputeProfileCompletion(user.id);
+        } catch (error) {
+          logger.error("auth.profile_completion_failed", { error, userId: user.id });
+        }
         await recordAuditBestEffort({
           actor: { id: user.id, role: readRole((user as Record<string, unknown>).role) },
           action: "auth.email_verified",

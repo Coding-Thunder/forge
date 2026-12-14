@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * Zod schemas shared by the admin demo-data forms, the showcase sign-in
- * buttons and their server actions (src/server/actions/demo.ts).
+ * Demo data schemas (F10), shared by the admin demo-data forms, the showcase
+ * sign-in buttons and their server actions (src/server/actions/demo.ts).
  * Isomorphic: no server imports.
  */
 

@@ -19,7 +19,7 @@ import { isOnboardingComplete, loadViewerUser } from "@/server/auth/session-user
 import { endSupportViewSession } from "@/server/auth/support-view";
 import { getMembership } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
-import { ConflictError, ForbiddenError, ReadOnlyError, UnauthenticatedError, ValidationError } from "@/server/errors";
+import { ConflictError, DemoRestrictedError, ForbiddenError, ReadOnlyError, UnauthenticatedError, ValidationError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { UserModel } from "@/server/models/user";
 import { notify } from "@/server/notifications";
@@ -263,6 +263,10 @@ export const changePasswordAction = createAction({
   rateLimit: { limit: 5, windowSec: 900 },
   successMessage: "Your password has been changed. Other devices have been signed out.",
   handler: async (input, { actor }): Promise<{ changed: true }> => {
+    // Showcase (demo) accounts share one fixed password; changing it would lock other visitors out.
+    if (actor.isDemo) {
+      throw new DemoRestrictedError("This is a sample account in FORGE's simulated marketplace, so its password can't be changed.");
+    }
     try {
       await getAuth().api.changePassword({
         body: { currentPassword: input.currentPassword, newPassword: input.newPassword, revokeOtherSessions: true },

@@ -10,7 +10,7 @@ import { FormRootError } from "@/components/forms/form-root-error";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { formatNumber } from "@/lib/format";
 import { generateDemoDataAction } from "@/server/actions/demo";
-import { DEMO_GENERATE_LIMITS, demoGenerateSchema, type DemoGenerateInput, type DemoGenerateValues } from "./schemas";
+import { DEMO_GENERATE_LIMITS, demoGenerateSchema, type DemoGenerateInput, type DemoGenerateValues } from "@/lib/validation/demo";
 
 const DEFAULTS: DemoGenerateInput = { jobs: "50", freelancers: "10", clients: "5" };
 

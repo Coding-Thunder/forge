@@ -181,6 +181,11 @@ describe("createMilestonePaymentOrder and verifyMilestonePayment", () => {
       expect.arrayContaining([["REFUND", "REFUNDED", `Refund: ${milestone.title}`]]),
     );
     expect(await NotificationModel.countDocuments({ user: client.user._id, title: "Your milestone payment was refunded" })).toBe(1);
+    // A full refund puts the approved milestone back to unpaid, and the freelancer is told.
+    const reopened = await MilestoneModel.findById(milestone._id).lean();
+    expect(reopened?.payment).toMatchObject({ status: "UNPAID", transaction: null });
+    expect((await getFreelancerEarningsSummary(freelancer.actor.id)).approvedUnpaid).toBe(400_000);
+    expect(await NotificationModel.countDocuments({ user: freelancer.user._id, title: "A milestone payment to you was refunded" })).toBe(1);
   });
 
   it("counts a milestone payment less its partial refunds", async () => {

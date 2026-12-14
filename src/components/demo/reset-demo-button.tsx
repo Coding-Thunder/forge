@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { pluralize } from "@/lib/format";
 import { resetDemoDataAction } from "@/server/actions/demo";
-import { RESET_CONFIRMATION_TEXT } from "./schemas";
+import { RESET_CONFIRMATION_TEXT } from "@/lib/validation/demo";
 
 /** Deletes every demo record after the admin types the confirmation text. */
 export function ResetDemoButton({ total, disabled }: { total: number; disabled: boolean }) {

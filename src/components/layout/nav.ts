@@ -67,6 +67,8 @@ export const PATHS = {
   contact: "/contact",
   terms: "/terms",
   privacy: "/privacy",
+  refundPolicy: "/refund-policy",
+  shippingPolicy: "/shipping-policy",
   jobs: "/jobs",
   freelancers: "/freelancers",
   login: "/login",
@@ -369,6 +371,8 @@ export const PUBLIC_NAV = {
       links: [
         { title: "Terms", href: r(PATHS.terms) },
         { title: "Privacy", href: r(PATHS.privacy) },
+        { title: "Refund policy", href: r(PATHS.refundPolicy) },
+        { title: "Shipping and delivery", href: r(PATHS.shippingPolicy) },
       ],
     },
   ],

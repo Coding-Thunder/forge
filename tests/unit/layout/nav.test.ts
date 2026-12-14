@@ -208,6 +208,13 @@ describe("public nav", () => {
       ["Pricing", "/pricing"],
     ]);
     expect(PUBLIC_NAV.footer.map((group) => group.title)).toEqual(["Marketplace", "Company", "Legal"]);
+    // §28: every policy page is linked from the footer of every public page.
+    expect(PUBLIC_NAV.footer.find((group) => group.title === "Legal")?.links.map((link) => String(link.href))).toEqual([
+      "/terms",
+      "/privacy",
+      "/refund-policy",
+      "/shipping-policy",
+    ]);
   });
 });
 

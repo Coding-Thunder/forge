@@ -35,6 +35,12 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           <Link href={toRoute(PATHS.privacy)} className="hover:text-foreground">
             Privacy
           </Link>
+          <Link href={toRoute(PATHS.refundPolicy)} className="hover:text-foreground">
+            Refund policy
+          </Link>
+          <Link href={toRoute(PATHS.shippingPolicy)} className="hover:text-foreground">
+            Shipping and delivery
+          </Link>
           <Link href={toRoute(PATHS.contact)} className="hover:text-foreground">
             Contact
           </Link>

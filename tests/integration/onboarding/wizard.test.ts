@@ -261,13 +261,13 @@ describe("each step persists and the wizard resumes", () => {
     expect(finished.profileCompletion).toBe(90);
     expect(await NotificationModel.countDocuments({ user: toObjectId(user.userId), type: "SYSTEM" })).toBe(1);
     expect(await AuditLogModel.countDocuments({ action: "onboarding.completed", targetId: user.userId })).toBe(1);
-    const welcome = (await emailsTo(user.email)).filter((email) => email.subject === "Welcome to FORGE");
+    const welcome = (await emailsTo(user.email)).filter((email) => email.subject === "Your FORGE account is ready");
     expect(welcome).toHaveLength(1);
     expect(welcome[0]?.category).toBe("ACCOUNT");
 
     // Finishing again only answers the destination: no second email or notification.
     expect(await completeOnboardingAction({ destination: "DASHBOARD" })).toEqual({ ok: true, data: { redirectTo: "/dashboard" } });
-    expect((await emailsTo(user.email)).filter((email) => email.subject === "Welcome to FORGE")).toHaveLength(1);
+    expect((await emailsTo(user.email)).filter((email) => email.subject === "Your FORGE account is ready")).toHaveLength(1);
     expect(await NotificationModel.countDocuments({ user: toObjectId(user.userId), type: "SYSTEM" })).toBe(1);
     // The other steps are closed once onboarding is complete.
     expect(await confirmReviewAction({})).toMatchObject({ ok: false });

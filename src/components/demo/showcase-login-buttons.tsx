@@ -7,7 +7,7 @@ import { handleActionResult } from "@/components/forms/action-feedback";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { signInAsShowcaseAction } from "@/server/actions/demo";
-import type { ShowcaseAccountKind } from "./schemas";
+import type { ShowcaseAccountKind } from "@/lib/validation/demo";
 
 const BUTTONS: Record<ShowcaseAccountKind, { label: string; pendingLabel: string; icon: typeof UserRoundIcon }> = {
   FREELANCER: { label: "Explore as a freelancer", pendingLabel: "Opening the freelancer account", icon: UserRoundIcon },

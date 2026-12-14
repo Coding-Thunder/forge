@@ -213,8 +213,8 @@ export const MILESTONE_PAYMENT_STATUS_LABELS: Record<MilestonePaymentStatus, str
   UNPAID: "Unpaid",
   PENDING: "Payment pending",
   PAID_ON_PLATFORM: "Paid through FORGE",
-  RECORDED_OFF_PLATFORM: "Marked paid by client",
-  CONFIRMED_OFF_PLATFORM: "Receipt confirmed by freelancer",
+  RECORDED_OFF_PLATFORM: "Recorded as paid outside FORGE",
+  CONFIRMED_OFF_PLATFORM: "Paid outside FORGE, receipt confirmed",
 };
 
 // Reviews, disputes, reports -----------------------------------------------

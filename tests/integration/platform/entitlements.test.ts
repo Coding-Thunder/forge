@@ -186,6 +186,22 @@ describe("proposal usage", () => {
     });
     expect(await countProposalsThisMonth(freelancer._id.toHexString())).toBe(2);
   });
+
+  it("does not count a proposal the client takes off the shortlist this month", async () => {
+    const freelancer = await createFreelancerUser();
+    const lastMonth = new Date(kolkataMonthRange().start.getTime() - 3 * 24 * HOUR);
+    await createProposal({
+      freelancer: freelancer._id,
+      createdAt: lastMonth,
+      statusHistory: [
+        { status: "SUBMITTED", at: lastMonth, by: freelancer._id },
+        { status: "SHORTLISTED", at: lastMonth, by: freelancer._id },
+        { status: "SUBMITTED", at: new Date(), by: freelancer._id },
+      ],
+    });
+    expect(await countProposalsThisMonth(freelancer._id.toHexString())).toBe(0);
+    expect(await countProposalsThisMonth("not-an-id")).toBe(0);
+  });
 });
 
 describe("getEntitlements", () => {

@@ -389,6 +389,7 @@ export function WithdrawProposalForm({ proposalId }: { proposalId: string }) {
 - On failure `applyActionError(form, result.error)` puts field errors on their fields (focusing the first) and everything else in `<FormRootError />`, and returns a message for the toast. `handleActionResult(result, { form, success })` from `@/components/forms/action-feedback` does both in one call.
 - Field wrappers are in `@/components/forms/fields` (`TextField`, `TextareaField`, `SelectField`, `MoneyField`, `DateField`, `SwitchField`, `CheckboxField`, `RadioGroupField`); pickers in `picker-fields.tsx` and `skill-picker.tsx`; uploads in `file-upload.tsx`. `SubmitButton` shows the pending state and disables itself in a support view; elsewhere read `useViewer()` for `{ viewer, readOnly }`.
 - Put destructive actions behind `ConfirmDialog` (`@/components/shared/confirm-dialog`).
+- Schemas whose transforms must not run twice (`moneyRupees` turns rupees into paise; `wholeNumberInput`, `optionalYearSchema`): send the raw input, `form.getValues()`, to the action instead of the parsed values `handleSubmit` passes in. `createAction` parses the input again with the same schema, so parsed values would be converted twice (rupees to paise twice). The example above may pass `values` because its schema only trims text. The job, proposal, hire, milestone, withdrawal, profile and admin settings forms already send raw values.
 
 ## 7. Route handler
 

@@ -445,3 +445,29 @@ export async function markMilestonePaidOnPlatform(
     existingTransactionId: current.payment.transaction?.toHexString() ?? null,
   });
 }
+
+/**
+ * Called by F7 inside its refund transaction once a milestone payment has been
+ * refunded in full: PAID_ON_PLATFORM with that transaction → UNPAID, so the
+ * approved milestone shows as unpaid again and can be paid once more.
+ * Idempotent; a milestone settled by another transaction is left as it is.
+ * Returns whether the milestone changed.
+ */
+export async function markMilestonePaymentRefunded(
+  milestoneId: string,
+  transactionId: string,
+  session: ClientSession | null,
+): Promise<boolean> {
+  if (!isObjectIdString(milestoneId) || !isObjectIdString(transactionId)) return false;
+  await connectDB();
+  const updated = await MilestoneModel.updateOne(
+    { _id: toObjectId(milestoneId), "payment.status": "PAID_ON_PLATFORM", "payment.transaction": toObjectId(transactionId) },
+    { $set: { "payment.status": "UNPAID", "payment.transaction": null, "payment.recordedAt": null } },
+    { session: session ?? undefined },
+  );
+  if (updated.modifiedCount === 0) {
+    logger.info("milestones.refund_not_applied", { milestoneId, transactionId });
+    return false;
+  }
+  return true;
+}

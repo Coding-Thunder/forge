@@ -46,13 +46,12 @@ function revalidatePaymentPages(result: MilestoneChangeResult): void {
   revalidatePath("/client/payments");
 }
 
-const FREELANCER = { roles: ["FREELANCER" as const], permission: "contract.participate" as const, requireVerifiedEmail: true };
-const CLIENT = { roles: ["CLIENT" as const], permission: "contract.participate" as const, requireVerifiedEmail: true };
-
 export const startMilestoneAction = createAction({
   name: "milestones.start",
   schema: milestoneIdSchema,
-  ...FREELANCER,
+  roles: ["FREELANCER"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Milestone started.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await startMilestone(actor, input.milestoneId);
@@ -64,7 +63,9 @@ export const startMilestoneAction = createAction({
 export const submitMilestoneAction = createAction({
   name: "milestones.submit",
   schema: submitMilestoneSchema,
-  ...FREELANCER,
+  roles: ["FREELANCER"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   rateLimit: { limit: 60, windowSec: 3600 },
   successMessage: "Work submitted for review.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
@@ -77,7 +78,9 @@ export const submitMilestoneAction = createAction({
 export const approveMilestoneAction = createAction({
   name: "milestones.approve",
   schema: approveMilestoneSchema,
-  ...CLIENT,
+  roles: ["CLIENT"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Milestone approved.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await approveMilestone(actor, input);
@@ -89,7 +92,9 @@ export const approveMilestoneAction = createAction({
 export const requestChangesAction = createAction({
   name: "milestones.request_changes",
   schema: requestChangesSchema,
-  ...CLIENT,
+  roles: ["CLIENT"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Changes requested.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await requestChanges(actor, input);
@@ -101,7 +106,9 @@ export const requestChangesAction = createAction({
 export const addMilestoneAction = createAction({
   name: "milestones.add",
   schema: addMilestoneSchema,
-  ...CLIENT,
+  roles: ["CLIENT"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   rateLimit: { limit: 60, windowSec: 3600 },
   successMessage: "Milestone added.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
@@ -114,7 +121,9 @@ export const addMilestoneAction = createAction({
 export const updateMilestoneAction = createAction({
   name: "milestones.update",
   schema: updateMilestoneSchema,
-  ...CLIENT,
+  roles: ["CLIENT"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Milestone updated.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await updateMilestone(actor, input);
@@ -126,7 +135,9 @@ export const updateMilestoneAction = createAction({
 export const cancelMilestoneAction = createAction({
   name: "milestones.cancel",
   schema: milestoneIdSchema,
-  ...CLIENT,
+  roles: ["CLIENT"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Milestone cancelled.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await cancelMilestone(actor, input.milestoneId);
@@ -138,7 +149,9 @@ export const cancelMilestoneAction = createAction({
 export const recordPaymentAction = createAction({
   name: "milestones.record_payment",
   schema: recordPaymentSchema,
-  ...CLIENT,
+  roles: ["CLIENT"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Recorded as paid outside FORGE.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await recordOffPlatformPayment(actor, input);
@@ -150,7 +163,9 @@ export const recordPaymentAction = createAction({
 export const confirmPaymentAction = createAction({
   name: "milestones.confirm_payment",
   schema: milestoneIdSchema,
-  ...FREELANCER,
+  roles: ["FREELANCER"],
+  permission: "contract.participate",
+  requireVerifiedEmail: true,
   successMessage: "Payment receipt confirmed.",
   handler: async (input, { actor }): Promise<MilestoneChangeResult> => {
     const result = await confirmPaymentReceived(actor, input.milestoneId);

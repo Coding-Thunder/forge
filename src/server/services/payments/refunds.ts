@@ -19,6 +19,7 @@ import { UserModel } from "@/server/models/user";
 import { notify } from "@/server/notifications";
 import { razorpayApi } from "@/server/payments/razorpay";
 import { billingPathFor, environmentOf, requireRazorpay } from "@/server/services/billing/shared";
+import { markMilestonePaymentRefunded } from "@/server/services/contracts/service";
 
 /**
  * Refunds (docs/ARCHITECTURE.md §21, §22). `refundTransaction` is the admin
@@ -120,6 +121,11 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
 
     const endedMembership =
       fullRefund && record.original.kind === "SUBSCRIPTION_PAYMENT" ? await endRefundedMembership(record.original, now, session) : false;
+    // A milestone whose payment was refunded in full is unpaid again (F5 owns the milestone state).
+    const reopenedMilestone =
+      fullRefund && record.original.kind === "MILESTONE_PAYMENT" && record.original.refs.milestone
+        ? await markMilestonePaymentRefunded(toId(record.original.refs.milestone), toId(record.original._id), session)
+        : false;
 
     await recordAudit({
       actor: record.actor,
@@ -134,6 +140,7 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
         kind: record.original.kind,
         reason: record.reason,
         endedMembership,
+        reopenedMilestone,
         source: record.actor ? "admin" : "razorpay",
       },
       session,
@@ -158,11 +165,24 @@ async function recordRefund(record: RefundRecord): Promise<boolean> {
         userId: toId(record.original.user),
         type: "ACCOUNT_UPDATED",
         title: "Your milestone payment was refunded",
-        body: `We refunded ${amountText} of a milestone payment on ${formatDate(now)}. Banks usually show refunds within 5 to 7 working days.`,
+        body: `We refunded ${amountText} of a milestone payment on ${formatDate(now)}. Banks usually show refunds within 5 to 7 working days.${
+          reopenedMilestone ? " The milestone shows as unpaid again." : ""
+        }`,
         link: billingPathFor(user?.role ?? null),
         email: { subject: "Your FORGE payment was refunded", category: "BILLING" },
         session,
       });
+      if (record.original.counterparty) {
+        await notify({
+          userId: toId(record.original.counterparty),
+          type: "ACCOUNT_UPDATED",
+          title: "A milestone payment to you was refunded",
+          body: `The client's milestone payment of ${formatMoney(record.original.amount)} was ${fullRefund ? "refunded in full" : `partly refunded (${amountText})`} on ${formatDate(now)}, so it no longer counts as paid through FORGE${fullRefund ? "" : " in full"}.`,
+          link: record.original.refs.contract ? `/dashboard/projects/${toId(record.original.refs.contract)}` : "/dashboard/earnings",
+          email: { subject: "A FORGE milestone payment was refunded", category: "BILLING" },
+          session,
+        });
+      }
     }
     return true;
   });

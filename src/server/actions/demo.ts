@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { isAPIError } from "better-auth/api";
-import { demoGenerateSchema, demoResetSchema, demoSeedSchema, demoVerifySchema, showcaseSignInSchema } from "@/components/demo/schemas";
+import { demoGenerateSchema, demoResetSchema, demoSeedSchema, demoVerifySchema, showcaseSignInSchema } from "@/lib/validation/demo";
 import { pluralize } from "@/lib/format";
 import { recordAudit, recordAuditBestEffort } from "@/server/audit";
 import { getAuth, signInBlockMessage } from "@/server/auth/auth";

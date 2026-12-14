@@ -5,7 +5,7 @@ import { logger } from "@/server/logger";
 import { DemoMetadataModel } from "@/server/models/demo-metadata";
 import { BUSY_MESSAGE, settleRunningBatches } from "./batches";
 import { removeDemoDocuments } from "./cleanup";
-import { auditDemoOperation } from "./context";
+import { auditDemoOperation, invalidateDemoDependentCaches } from "./context";
 import type { ResetReport } from "./types";
 
 /**
@@ -41,6 +41,7 @@ export async function runReset(options: { confirm: true; actorId?: string }): Pr
     realNotificationsRemoved: report.realNotificationsRemoved,
     batchesReset: report.batchesReset,
   });
+  invalidateDemoDependentCaches();
   logger.info("demo.reset_completed", { total: report.total, batchesReset: report.batchesReset, durationMs: report.durationMs });
   return report;
 }

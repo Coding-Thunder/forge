@@ -7,6 +7,8 @@ import { logger } from "@/server/logger";
 import { ClientProfileModel } from "@/server/models/client-profile";
 import { JobModel } from "@/server/models/job";
 import { UserModel } from "@/server/models/user";
+import { invalidateAnalyticsCache } from "@/server/services/analytics/shared";
+import { invalidatePublicStatsCache } from "@/server/services/public/job-stats";
 import { reportProgress } from "./batches";
 import type { TakenIdentifiers } from "./build/people";
 import type { DemoProgress } from "./types";
@@ -56,6 +58,15 @@ export async function auditActorFor(actorId: string | undefined): Promise<AuditA
   await connectDB();
   const user = await UserModel.findById(actorId).select({ role: 1 }).lean();
   return { id: actorId, role: user?.role ?? null };
+}
+
+/**
+ * Demo data changed: drop this process's cached analytics (F8) and public
+ * aggregations (F1), so the admin pages and category counts show it at once.
+ */
+export function invalidateDemoDependentCaches(): void {
+  invalidateAnalyticsCache();
+  invalidatePublicStatsCache();
 }
 
 /** Audit entries of demo operations must not undo finished work, so a failed write is logged. */

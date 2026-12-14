@@ -177,6 +177,21 @@ function welcome(input: { name: string; url?: string }): RenderedEmail {
   return { subject, html, text };
 }
 
+/** Sent when the setup wizard finishes (step 10): the account is set up and the membership is active. */
+function accountReady(input: { name: string; url?: string }): RenderedEmail {
+  const url = safeUrl(input.url) ?? absoluteUrl("/");
+  const subject = "Your FORGE account is ready";
+  const intro = `${greeting(input.name)}\n\nYour account is set up and your membership is active, so you can use the marketplace now. Your profile is how clients and freelancers get to know you: keep it current as your work grows.`;
+  const html = layout({
+    preheader: "Your account is set up and your membership is active.",
+    heading: "Your FORGE account is ready",
+    bodyHtml: `${paragraphs(intro)}${button("Open your profile", url)}${paragraphs(supportLine())}`,
+    footerNote: ACCOUNT_FOOTER,
+  });
+  const text = `${intro}\n\nOpen your profile:\n${url}\n\n${supportLine()}${textFooter(ACCOUNT_FOOTER)}`;
+  return { subject, html, text };
+}
+
 function notification(input: { name: string; title: string; body: string; url?: string | null; subject?: string }): RenderedEmail {
   const url = safeUrl(input.url ?? null);
   const subject = input.subject?.trim() || input.title;
@@ -262,6 +277,7 @@ export const emailTemplates = {
   verifyEmail,
   resetPassword,
   welcome,
+  accountReady,
   notification,
   receipt,
   contactCopy,
