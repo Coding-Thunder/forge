@@ -31,9 +31,29 @@ import type { IntegrityCheck, IntegrityReport } from "./types";
 
 /**
  * Read-only integrity checks of the demo data set (`pnpm demo:verify` and
- * the admin page). Each check lists a few examples when it fails. Event
- * timestamps are compared; planned dates (deadlines, due dates, period ends,
- * invitation expiry) may lie in the future.
+ * the admin page, docs/DEMO-DATA.md). Each check lists a few examples when
+ * it fails:
+ *
+ * - batches: every demo record in every demo-capable collection carries the
+ *   id of a complete batch (records created later through the app by the
+ *   showcase accounts excepted), and no real record carries one;
+ * - references resolve (users, jobs, proposals, contracts, milestones,
+ *   conversations, payment records, taxonomy, the records notifications
+ *   name, the people in status histories and read state);
+ * - realm: demo records point only at demo records and real records never
+ *   at demo accounts or jobs;
+ * - statuses: contracts come from accepted proposals, filled jobs have a hire,
+ *   completed contracts have approved and no open milestones, reviews only on
+ *   completed contracts (one per party), statuses match their histories and
+ *   conversations their proposal or contract;
+ * - derived numbers: proposal and hire counts, ratings, completed jobs,
+ *   hires, fixed-price totals against milestones, conversation previews and
+ *   unread counts, membership pointers;
+ * - timelines: each step after the one before it, no event in the future;
+ *   planned dates (deadlines, due dates, period ends, invitation expiry) may
+ *   lie in the future;
+ * - emails, logins and memberships / payment records (never processed by
+ *   Razorpay, never LIVE or TEST, never counted as revenue, never invoiced).
  */
 
 const EXAMPLES = 5;
@@ -59,7 +79,7 @@ class Findings {
   }
 }
 
-const hex = (id: Id | null | undefined): string | null => (id ? id.toHexString() : null);
+const hex = (id: Id | string | null | undefined): string | null => (id ? (typeof id === "string" ? id : id.toHexString()) : null);
 const time = (date: Date | null | undefined): number | null => (date instanceof Date ? date.getTime() : null);
 
 async function demoIds(model: { collection: mongoose.Collection }): Promise<Set<string>> {
@@ -87,12 +107,12 @@ async function loadSnapshot() {
       ProposalModel.find(demo).select({ job: 1, freelancer: 1, client: 1, status: 1, statusHistory: 1, contract: 1, invitation: 1, portfolioRefs: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       JobInvitationModel.find(demo).select({ job: 1, client: 1, freelancer: 1, status: 1, respondedAt: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       SavedJobModel.find(demo).select({ user: 1, job: 1, createdAt: 1, demoBatchId: 1 }).lean(),
-      ContractModel.find(demo).select({ job: 1, proposal: 1, client: 1, freelancer: 1, status: 1, statusHistory: 1, acceptedAt: 1, completedAt: 1, cancellation: 1, createdAt: 1, demoBatchId: 1 }).lean(),
-      MilestoneModel.find(demo).select({ contract: 1, status: 1, submission: 1, approval: 1, revisions: 1, payment: 1, createdAt: 1, demoBatchId: 1 }).lean(),
+      ContractModel.find(demo).select({ job: 1, proposal: 1, client: 1, freelancer: 1, type: 1, amount: 1, status: 1, statusHistory: 1, acceptedAt: 1, completedAt: 1, cancellation: 1, createdAt: 1, demoBatchId: 1 }).lean(),
+      MilestoneModel.find(demo).select({ contract: 1, amount: 1, status: 1, submission: 1, approval: 1, revisions: 1, payment: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       ReviewModel.find({ ...demo, deletedAt: null }).select({ contract: 1, reviewer: 1, reviewee: 1, direction: 1, rating: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       ConversationModel.find(demo).select({ participants: 1, context: 1, lastMessage: 1, lastMessageAt: 1, reads: 1, unread: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       MessageModel.find({ ...demo, deletedAt: null }).select({ conversation: 1, kind: 1, sender: 1, body: 1, attachments: 1, createdAt: 1, demoBatchId: 1 }).lean(),
-      NotificationModel.find(demo).select({ user: 1, link: 1, createdAt: 1, demoBatchId: 1 }).lean(),
+      NotificationModel.find(demo).select({ user: 1, link: 1, data: 1, readAt: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       SubscriptionModel.find(demo).select({ user: 1, source: 1, environment: 1, lastTransaction: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       TransactionModel.find(demo).select({ user: 1, counterparty: 1, kind: 1, provider: 1, environment: 1, notes: 1, refs: 1, createdAt: 1, demoBatchId: 1 }).lean(),
     ]);
@@ -101,33 +121,46 @@ async function loadSnapshot() {
 
 type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;
 
-function checkBatches(snapshot: Snapshot): IntegrityCheck {
+/**
+ * Every demo record names a recorded batch; no real record names one. Demo
+ * records without a batch id can only be showcase activity: demo accounts
+ * other than the two showcase accounts cannot sign in, and generated
+ * records always carry their batch, so such a record must be newer than the
+ * batch that created the showcase accounts.
+ */
+async function checkBatches(snapshot: Snapshot): Promise<IntegrityCheck> {
   const findings = new Findings();
   const known = new Set(snapshot.batches.filter((batch) => batch.status === "COMPLETE" || batch.status === "SEEDING").map((batch) => batch.batchId));
   for (const batch of snapshot.batches) if (isStale(batch)) findings.add(`batch ${batch.batchId} stopped while seeding`);
-  const lists: [string, { demoBatchId?: string | null }[]][] = [
-    ["users", snapshot.users],
-    ["jobs", snapshot.jobs],
-    ["proposals", snapshot.proposals],
-    ["contracts", snapshot.contracts],
-    ["messages", snapshot.messages],
-    ["notifications", snapshot.notifications],
-    ["transactions", snapshot.transactions],
-  ];
-  for (const [name, rows] of lists) {
-    for (const row of rows) if (row.demoBatchId && !known.has(row.demoBatchId)) findings.add(`${name} record from unknown or finished batch ${row.demoBatchId}`);
+  const showcaseBatchId = snapshot.users.find((user) => user.isShowcase && user.demoBatchId)?.demoBatchId ?? null;
+  const showcaseBatch = showcaseBatchId ? snapshot.batches.find((batch) => batch.batchId === showcaseBatchId) : undefined;
+  const activitySince = showcaseBatch ? (showcaseBatch.finishedAt ?? showcaseBatch.startedAt).getTime() : null;
+  let activity = 0;
+  for (const entry of DEMO_COLLECTIONS) {
+    const collection = entry.model.collection;
+    const unbatched = await collection.find({ isDemo: true, demoBatchId: { $in: [null, ""] } }, { projection: { _id: 1, createdAt: 1 } }).toArray();
+    for (const row of unbatched) {
+      const created = row.createdAt instanceof Date ? row.createdAt.getTime() : null;
+      if (entry.name !== "users" && activitySince !== null && created !== null && created >= activitySince) activity += 1;
+      else findings.add(`demo ${entry.name} record ${String(row._id)} has no batch`);
+    }
+    const batchIds: unknown[] = await collection.distinct("demoBatchId", { isDemo: true, demoBatchId: { $nin: [null, ""] } });
+    for (const batchId of batchIds) if (typeof batchId !== "string" || !known.has(batchId)) findings.add(`demo ${entry.name} records from unknown or finished batch ${String(batchId)}`);
+    const labelledReal = await collection.countDocuments({ isDemo: { $ne: true }, demoBatchId: { $nin: [null, ""] } });
+    if (labelledReal > 0) findings.add(`${labelledReal} real ${entry.name} records carry a demo batch id`);
   }
+  const later = activity > 0 ? ` (${pluralize(activity, "record")} of later showcase activity excepted)` : "";
   return findings.result(
     "Demo batches",
-    `${pluralize(snapshot.batches.length, "batch", "batches")} recorded; every demo record belongs to a complete batch or to showcase activity.`,
+    `${pluralize(snapshot.batches.length, "batch", "batches")} recorded; every demo record carries the id of a complete batch${later}, and no real record carries one.`,
   );
 }
 
 interface Reference {
   from: string;
   field: string;
-  ids: (Id | null | undefined)[];
-  target: "users" | "jobs" | "proposals" | "jobInvitations" | "contracts" | "milestones" | "conversations" | "subscriptions" | "transactions" | "portfolioProjects";
+  ids: (Id | string | null | undefined)[];
+  target: "users" | "jobs" | "proposals" | "jobInvitations" | "contracts" | "milestones" | "reviews" | "conversations" | "subscriptions" | "transactions" | "portfolioProjects";
 }
 
 const TARGET_MODELS = {
@@ -137,15 +170,34 @@ const TARGET_MODELS = {
   jobInvitations: JobInvitationModel,
   contracts: ContractModel,
   milestones: MilestoneModel,
+  reviews: ReviewModel,
   conversations: ConversationModel,
   subscriptions: SubscriptionModel,
   transactions: TransactionModel,
   portfolioProjects: PortfolioProjectModel,
 } as const;
 
+/** The record ids a notification's `data` names, by key. */
+const NOTIFICATION_DATA_TARGETS: Readonly<Record<string, Reference["target"]>> = {
+  jobId: "jobs",
+  proposalId: "proposals",
+  invitationId: "jobInvitations",
+  contractId: "contracts",
+  milestoneId: "milestones",
+  reviewId: "reviews",
+  conversationId: "conversations",
+};
+
+function notificationDataIds(snapshot: Snapshot, key: string): string[] {
+  return snapshot.notifications.flatMap((row) => {
+    const value = row.data?.[key];
+    return typeof value === "string" ? [value] : [];
+  });
+}
+
 function referencesOf(snapshot: Snapshot): Reference[] {
   const refs: Reference[] = [];
-  const add = (from: string, field: string, target: Reference["target"], ids: (Id | null | undefined)[]) => refs.push({ from, field, target, ids });
+  const add = (from: string, field: string, target: Reference["target"], ids: (Id | string | null | undefined)[]) => refs.push({ from, field, target, ids });
   add("users", "subscription", "subscriptions", snapshot.users.map((row) => row.subscription));
   add("freelancerProfiles", "user", "users", snapshot.freelancerProfiles.map((row) => row.user));
   add("clientProfiles", "user", "users", snapshot.clientProfiles.map((row) => row.user));
@@ -157,6 +209,7 @@ function referencesOf(snapshot: Snapshot): Reference[] {
   add("proposals", "contract", "contracts", snapshot.proposals.map((row) => row.contract));
   add("proposals", "invitation", "jobInvitations", snapshot.proposals.map((row) => row.invitation));
   add("proposals", "portfolioRefs", "portfolioProjects", snapshot.proposals.flatMap((row) => row.portfolioRefs));
+  add("proposals", "statusHistory.by", "users", snapshot.proposals.flatMap((row) => row.statusHistory.map((change) => change.by)));
   add("jobInvitations", "job", "jobs", snapshot.invitations.map((row) => row.job));
   add("jobInvitations", "client", "users", snapshot.invitations.map((row) => row.client));
   add("jobInvitations", "freelancer", "users", snapshot.invitations.map((row) => row.freelancer));
@@ -166,6 +219,8 @@ function referencesOf(snapshot: Snapshot): Reference[] {
   add("contracts", "proposal", "proposals", snapshot.contracts.map((row) => row.proposal));
   add("contracts", "client", "users", snapshot.contracts.map((row) => row.client));
   add("contracts", "freelancer", "users", snapshot.contracts.map((row) => row.freelancer));
+  add("contracts", "statusHistory.by", "users", snapshot.contracts.flatMap((row) => row.statusHistory.map((change) => change.by)));
+  add("contracts", "cancellation.by", "users", snapshot.contracts.map((row) => row.cancellation?.by));
   add("milestones", "contract", "contracts", snapshot.milestones.map((row) => row.contract));
   add("milestones", "payment.transaction", "transactions", snapshot.milestones.map((row) => row.payment?.transaction));
   add("reviews", "contract", "contracts", snapshot.reviews.map((row) => row.contract));
@@ -175,9 +230,12 @@ function referencesOf(snapshot: Snapshot): Reference[] {
   add("conversations", "context.job", "jobs", snapshot.conversations.map((row) => row.context.job));
   add("conversations", "context.proposal", "proposals", snapshot.conversations.map((row) => row.context.proposal));
   add("conversations", "context.contract", "contracts", snapshot.conversations.map((row) => row.context.contract));
+  add("conversations", "reads.user", "users", snapshot.conversations.flatMap((row) => row.reads.map((read) => read.user)));
+  add("conversations", "unread.user", "users", snapshot.conversations.flatMap((row) => row.unread.map((entry) => entry.user)));
   add("messages", "conversation", "conversations", snapshot.messages.map((row) => row.conversation));
   add("messages", "sender", "users", snapshot.messages.map((row) => row.sender));
   add("notifications", "user", "users", snapshot.notifications.map((row) => row.user));
+  for (const [key, target] of Object.entries(NOTIFICATION_DATA_TARGETS)) add("notifications", `data.${key}`, target, notificationDataIds(snapshot, key));
   add("subscriptions", "user", "users", snapshot.subscriptions.map((row) => row.user));
   add("subscriptions", "lastTransaction", "transactions", snapshot.subscriptions.map((row) => row.lastTransaction));
   add("transactions", "user", "users", snapshot.transactions.map((row) => row.user));
@@ -224,7 +282,11 @@ async function checkReferences(snapshot: Snapshot): Promise<{ references: Integr
     if (category) categoryIds.add(category);
     for (const skill of row.skills) skillIds.add(skill.toHexString());
   }
-  for (const row of snapshot.portfolio) for (const skill of row.skills) skillIds.add(skill.toHexString());
+  for (const row of snapshot.portfolio) {
+    const category = hex(row.category);
+    if (category) categoryIds.add(category);
+    for (const skill of row.skills) skillIds.add(skill.toHexString());
+  }
   const [categories, skills] = await Promise.all([existingIds(CategoryModel, [...categoryIds]), existingIds(SkillModel, [...skillIds])]);
   for (const id of categoryIds) if (!categories.has(id)) dangling.add(`category ${id} does not exist`);
   for (const id of skillIds) if (!skills.has(id)) dangling.add(`skill ${id} does not exist`);
@@ -248,7 +310,7 @@ async function checkReferences(snapshot: Snapshot): Promise<{ references: Integr
     if (count > 0) realm.add(`${count} real ${name} point at demo accounts or jobs`);
   }
   return {
-    references: dangling.result("References resolve", `${pluralize(checked, "reference")} and the taxonomy links of jobs, profiles and portfolio projects resolve.`),
+    references: dangling.result("References resolve", `${pluralize(checked, "reference")} (people, records and the records notifications name) and the taxonomy links of jobs, profiles and portfolio projects resolve.`),
     realm: realm.result("Demo and real data stay separate", "Demo records point only at demo records, and no real record points at a demo account or job."),
   };
 }
@@ -280,9 +342,15 @@ function checkStatuses(snapshot: Snapshot): IntegrityCheck {
     if (contract.status === "CANCELLED" && !contract.cancellation) findings.add(`cancelled contract ${id} has no cancellation`);
   }
   for (const proposal of snapshot.proposals) {
+    const last = proposal.statusHistory[proposal.statusHistory.length - 1];
+    if (last && last.status !== proposal.status) findings.add(`proposal ${proposal._id.toHexString()} is ${proposal.status} but its history ends with ${last.status}`);
     if (proposal.status !== "ACCEPTED") continue;
     const contract = contractByProposal.get(proposal._id.toHexString());
     if (!contract || hex(proposal.contract) !== contract._id.toHexString()) findings.add(`accepted proposal ${proposal._id.toHexString()} has no contract`);
+  }
+  for (const contract of snapshot.contracts) {
+    const last = contract.statusHistory[contract.statusHistory.length - 1];
+    if (last && last.status !== contract.status) findings.add(`contract ${contract._id.toHexString()} is ${contract.status} but its history ends with ${last.status}`);
   }
 
   for (const milestone of snapshot.milestones) {
@@ -306,6 +374,17 @@ function checkStatuses(snapshot: Snapshot): IntegrityCheck {
     if (payment === "CONFIRMED_OFF_PLATFORM" && !milestone.payment.confirmedAt) findings.add(`milestone ${id} is confirmed without a confirmation time`);
   }
 
+  const milestonesByContract = new Map<string, string[]>();
+  for (const milestone of snapshot.milestones) {
+    const key = milestone.contract.toHexString();
+    milestonesByContract.set(key, [...(milestonesByContract.get(key) ?? []), milestone.status]);
+  }
+  for (const contract of snapshot.contracts) {
+    if (contract.status !== "COMPLETED") continue;
+    const statuses = milestonesByContract.get(contract._id.toHexString()) ?? [];
+    if (!statuses.includes("APPROVED")) findings.add(`completed contract ${contract._id.toHexString()} has no approved milestone`);
+  }
+
   const reviewKeys = new Set<string>();
   for (const review of snapshot.reviews) {
     const contract = contracts.get(review.contract.toHexString());
@@ -319,12 +398,28 @@ function checkStatuses(snapshot: Snapshot): IntegrityCheck {
     if (hex(review.reviewer) !== hex(reviewer) || hex(review.reviewee) !== hex(reviewee)) findings.add(`review ${id} is not between the contract's parties`);
   }
 
+  const hiredJobs = new Set(snapshot.contracts.filter((row) => row.acceptedAt).map((row) => row.job.toHexString()));
   for (const job of snapshot.jobs) {
     const id = job._id.toHexString();
+    if (job.status === "FILLED" && !hiredJobs.has(id)) findings.add(`filled job ${id} has no accepted contract`);
     if (job.status !== "DRAFT" && !job.publishedAt) findings.add(`job ${id} is ${job.status} without a publish time`);
     if ((job.status === "FILLED" || job.status === "CLOSED") && !job.closedAt) findings.add(`job ${id} is ${job.status} without a closing time`);
     if (job.status === "FILLED" && job.hiredCount < job.freelancersNeeded) findings.add(`filled job ${id} hired ${job.hiredCount} of ${job.freelancersNeeded}`);
     if ((job.status === "OPEN" || job.status === "PAUSED") && job.hiredCount >= job.freelancersNeeded) findings.add(`job ${id} is ${job.status} with every seat filled`);
+  }
+
+  // A conversation is between the parties of its proposal or contract, and read state covers exactly them.
+  for (const conversation of snapshot.conversations) {
+    const id = conversation._id.toHexString();
+    const parties = new Set(conversation.participants.map((user) => user.toHexString()));
+    const context = conversation.context;
+    const subject = context.contract ? contracts.get(context.contract.toHexString()) : context.proposal ? proposals.get(context.proposal.toHexString()) : undefined;
+    if (subject && (!parties.has(subject.client.toHexString()) || !parties.has(subject.freelancer.toHexString()) || parties.size !== 2)) {
+      findings.add(`conversation ${id} is not between the parties of its ${context.contract ? "contract" : "proposal"}`);
+    }
+    for (const user of [...conversation.reads.map((read) => read.user), ...conversation.unread.map((entry) => entry.user)]) {
+      if (!parties.has(user.toHexString())) findings.add(`conversation ${id} keeps read state for someone outside it`);
+    }
   }
 
   const proposalByInvitation = new Set(snapshot.proposals.map((row) => hex(row.invitation)).filter((value): value is string => value !== null));
@@ -333,7 +428,7 @@ function checkStatuses(snapshot: Snapshot): IntegrityCheck {
   }
   return findings.result(
     "Statuses are coherent",
-    "Contracts come from accepted proposals, milestones match their contract, reviews are on completed contracts, and job and invitation states agree.",
+    "Contracts come from accepted proposals, filled jobs have a hire, completed contracts have approved and no open milestones, reviews are on completed contracts (one per party), statuses match their histories, and conversation, job and invitation states agree.",
   );
 }
 
@@ -390,6 +485,28 @@ async function checkCounters(snapshot: Snapshot): Promise<IntegrityCheck> {
     if (profile.hires !== (hires.get(user) ?? 0)) findings.add(`client ${user} hires ${profile.hires}, expected ${hires.get(user) ?? 0}`);
   }
 
+  // Fixed-price contracts: the milestones add up to the contract amount (the contract service's rule).
+  const milestoneTotals = new Map<string, number>();
+  for (const milestone of snapshot.milestones) {
+    const key = milestone.contract.toHexString();
+    milestoneTotals.set(key, (milestoneTotals.get(key) ?? 0) + milestone.amount);
+  }
+  for (const contract of snapshot.contracts) {
+    if (contract.type !== "FIXED") continue;
+    const id = contract._id.toHexString();
+    const total = milestoneTotals.get(id) ?? 0;
+    if (total !== contract.amount) findings.add(`fixed-price contract ${id} is ${contract.amount} but its milestones add up to ${total}`);
+  }
+
+  // A member's membership pointer names one of their own memberships.
+  const subscriptionOwners = new Map(snapshot.subscriptions.map((row) => [row._id.toHexString(), row.user.toHexString()]));
+  for (const user of snapshot.users) {
+    const pointer = hex(user.subscription);
+    if (pointer && subscriptionOwners.has(pointer) && subscriptionOwners.get(pointer) !== user._id.toHexString()) {
+      findings.add(`account ${user._id.toHexString()} points at another account's membership ${pointer}`);
+    }
+  }
+
   const byConversation = new Map<string, typeof snapshot.messages>();
   for (const message of snapshot.messages) {
     const key = message.conversation.toHexString();
@@ -401,6 +518,7 @@ async function checkCounters(snapshot: Snapshot): Promise<IntegrityCheck> {
     const id = conversation._id.toHexString();
     const messages = (byConversation.get(id) ?? []).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a._id.toHexString().localeCompare(b._id.toHexString()));
     const last = messages[messages.length - 1];
+    if (!last && conversation.lastMessage) findings.add(`conversation ${id} has a preview but no messages`);
     if (last) {
       if (time(conversation.lastMessageAt) !== last.createdAt.getTime()) findings.add(`conversation ${id} lastMessageAt does not match its latest message`);
       const preview = messagePreview(last.body, last.attachments);
@@ -415,7 +533,10 @@ async function checkCounters(snapshot: Snapshot): Promise<IntegrityCheck> {
       if (entry.count !== expected) findings.add(`conversation ${id} unread ${entry.count} for ${reader}, expected ${expected}`);
     }
   }
-  return findings.result("Counters match the records", "Proposal and hire counts, ratings, completed jobs, hires, previews and unread counts agree with the records.");
+  return findings.result(
+    "Counters match the records",
+    "Proposal and hire counts, ratings, completed jobs, hires, fixed-price totals, membership pointers, previews and unread counts agree with the records.",
+  );
 }
 
 function checkTimestamps(snapshot: Snapshot): IntegrityCheck {
@@ -456,6 +577,47 @@ function checkTimestamps(snapshot: Snapshot): IntegrityCheck {
     }
   }
 
+  // Events (not planned dates) never lie in the future.
+  const future = (name: string, id: Id, moments: (Date | null | undefined)[]) => {
+    for (const moment of moments) {
+      if (moment instanceof Date && moment.getTime() > now + SKEW_MS) {
+        findings.add(`${name} ${id.toHexString()} has an event in the future`);
+        return;
+      }
+    }
+  };
+  for (const row of snapshot.users) future("account", row._id, [row.lastActiveAt]);
+  for (const row of snapshot.jobs) future("job", row._id, [row.publishedAt, row.closedAt]);
+  for (const row of snapshot.proposals) future("proposal", row._id, row.statusHistory.map((change) => change.at));
+  for (const row of snapshot.invitations) future("invitation", row._id, [row.respondedAt]);
+  for (const row of snapshot.contracts) future("contract", row._id, [row.acceptedAt, row.completedAt, row.cancellation?.at, ...row.statusHistory.map((change) => change.at)]);
+  for (const row of snapshot.milestones) {
+    future("milestone", row._id, [row.submission?.at, row.approval?.at, row.payment.recordedAt, row.payment.confirmedAt, ...row.revisions.map((revision) => revision.at)]);
+  }
+  for (const row of snapshot.conversations) future("conversation", row._id, [row.lastMessageAt, ...row.reads.map((read) => read.lastReadAt)]);
+  for (const row of snapshot.notifications) future("notification", row._id, [row.readAt]);
+
+  for (const profile of [...snapshot.freelancerProfiles, ...snapshot.clientProfiles]) {
+    before(users.get(profile.user.toHexString()), profile.createdAt.getTime(), () => `profile ${profile._id.toHexString()} predates its account`);
+  }
+  for (const project of snapshot.portfolio) {
+    before(users.get(project.freelancer.toHexString()), project.createdAt.getTime(), () => `portfolio project ${project._id.toHexString()} predates its freelancer's account`);
+  }
+  for (const invitation of snapshot.invitations) {
+    const id = invitation._id.toHexString();
+    before(time(jobs.get(invitation.job.toHexString())?.publishedAt), invitation.createdAt.getTime(), () => `invitation ${id} predates its job`);
+    before(users.get(invitation.freelancer.toHexString()), invitation.createdAt.getTime(), () => `invitation ${id} predates its freelancer's account`);
+    before(invitation.createdAt.getTime(), time(invitation.respondedAt), () => `invitation ${id} was answered before it was sent`);
+  }
+  for (const conversation of snapshot.conversations) {
+    for (const read of conversation.reads) {
+      before(conversation.createdAt.getTime(), time(read.lastReadAt), () => `conversation ${conversation._id.toHexString()} was read before it started`);
+    }
+  }
+  for (const notification of snapshot.notifications) {
+    before(notification.createdAt.getTime(), time(notification.readAt), () => `notification ${notification._id.toHexString()} was read before it was sent`);
+  }
+
   for (const job of snapshot.jobs) {
     const id = job._id.toHexString();
     before(users.get(job.client.toHexString()), job.createdAt.getTime(), () => `job ${id} predates its client's account`);
@@ -476,6 +638,7 @@ function checkTimestamps(snapshot: Snapshot): IntegrityCheck {
   for (const contract of snapshot.contracts) {
     const id = contract._id.toHexString();
     const proposal = proposals.get(contract.proposal.toHexString());
+    before(time(jobs.get(contract.job.toHexString())?.publishedAt), contract.createdAt.getTime(), () => `contract ${id} predates its job`);
     before(proposal?.createdAt.getTime(), contract.createdAt.getTime(), () => `contract ${id} predates its proposal`);
     before(contract.createdAt.getTime(), time(contract.acceptedAt), () => `contract ${id} was accepted before it was offered`);
     before(time(contract.acceptedAt), time(contract.completedAt), () => `contract ${id} was completed before it was accepted`);
@@ -502,6 +665,7 @@ function checkTimestamps(snapshot: Snapshot): IntegrityCheck {
   }
   for (const message of snapshot.messages) {
     before(conversations.get(message.conversation.toHexString()), message.createdAt.getTime(), () => `message ${message._id.toHexString()} predates its conversation`);
+    if (message.sender) before(users.get(message.sender.toHexString()), message.createdAt.getTime(), () => `message ${message._id.toHexString()} predates its sender's account`);
   }
   for (const notification of snapshot.notifications) {
     before(users.get(notification.user.toHexString()), notification.createdAt.getTime(), () => `notification ${notification._id.toHexString()} predates its recipient's account`);
@@ -509,7 +673,10 @@ function checkTimestamps(snapshot: Snapshot): IntegrityCheck {
   for (const saved of snapshot.savedJobs) {
     before(time(jobs.get(saved.job.toHexString())?.publishedAt), saved.createdAt.getTime(), () => `saved job ${saved._id.toHexString()} predates the job`);
   }
-  return findings.result("Timestamps are in order", "Accounts come before jobs, jobs before proposals, proposals before contracts, then milestones and reviews; nothing is in the future or older than its batch's 12 months.");
+  return findings.result(
+    "Timestamps are in order",
+    "Accounts come before profiles, portfolios, jobs and messages, jobs before invitations, proposals and contracts, then milestones and reviews; reads follow what they read; no record or event is in the future or older than its batch's 12 months.",
+  );
 }
 
 function demoEmailSummary(accounts: number, suffix: string): string {
@@ -562,17 +729,23 @@ async function checkMemberships(snapshot: Snapshot): Promise<IntegrityCheck> {
     if (transaction.kind === "SUBSCRIPTION_PAYMENT" && (transaction.provider !== "MANUAL" || transaction.notes !== DEMO_RECORD_NOTE)) findings.add(`demo membership payment ${id} is not labelled as a demo record`);
   }
   const demoUserIds = snapshot.users.map((user) => user._id);
-  const [realSubscriptions, realTransactions, demoInvoices] = await Promise.all([
+  const [realSubscriptions, realTransactions, demoInvoices, countedAsRevenue, countedAsMembers] = await Promise.all([
     SubscriptionModel.countDocuments({ isDemo: { $ne: true }, user: { $in: demoUserIds } }),
     TransactionModel.countDocuments({ isDemo: { $ne: true }, $or: [{ user: { $in: demoUserIds } }, { counterparty: { $in: demoUserIds } }] }),
     InvoiceModel.countDocuments({ isDemo: true }),
+    // What revenue and payment volume count (src/server/services/analytics): captured or refunded Razorpay payments in TEST or LIVE.
+    TransactionModel.countDocuments({ isDemo: true, $or: [{ provider: "RAZORPAY" }, { environment: { $in: ["TEST", "LIVE"] } }] }),
+    // What member counts and access count (src/server/billing/entitlements.ts): memberships paid in TEST or LIVE, or complimentary.
+    SubscriptionModel.countDocuments({ isDemo: true, $or: [{ source: "COMPLIMENTARY" }, { environment: { $in: ["TEST", "LIVE"] } }] }),
   ]);
   if (realSubscriptions > 0) findings.add(`${realSubscriptions} real memberships belong to demo accounts`);
   if (realTransactions > 0) findings.add(`${realTransactions} real payment records involve demo accounts`);
   if (demoInvoices > 0) findings.add(`${demoInvoices} demo invoices exist`);
+  if (countedAsRevenue > 0) findings.add(`${countedAsRevenue} demo payment records would count as revenue or payment volume`);
+  if (countedAsMembers > 0) findings.add(`${countedAsMembers} demo memberships would count as paid or complimentary memberships`);
   return findings.result(
     "Memberships and payment records stay in their realm",
-    `${pluralize(snapshot.subscriptions.length, "demo membership")} and ${pluralize(snapshot.transactions.length, "demo payment record")} involve only demo accounts, are labelled and never invoiced.`,
+    `${pluralize(snapshot.subscriptions.length, "demo membership")} and ${pluralize(snapshot.transactions.length, "demo payment record")} involve only demo accounts, are labelled, never count as revenue or paid memberships and are never invoiced.`,
   );
 }
 
@@ -584,7 +757,7 @@ export async function runVerify(): Promise<IntegrityReport> {
   const { references, realm } = await checkReferences(snapshot);
   const { emails, logins } = await checkAccounts(snapshot);
   const checks: IntegrityCheck[] = [
-    checkBatches(snapshot),
+    await checkBatches(snapshot),
     references,
     realm,
     checkStatuses(snapshot),
