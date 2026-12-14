@@ -37,7 +37,7 @@ export const RAZORPAY_STATE_COPY: Record<RazorpayState, RazorpayStateCopy> = {
     title: "Live keys are ignored here",
     explanation:
       "This process holds live Razorpay keys but is not a production deployment, so it does not use them and no real payment can start.",
-    nextStep: "Only a production deployment uses live keys. Use test keys for development and testing.",
+    nextStep: "Only a production deployment uses live keys. Remove them here: development runs without Razorpay keys, and the automated tests bring their own fixture keys.",
   },
   "checkout-closed": {
     title: "Checkout is not open yet",
