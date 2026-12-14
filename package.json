@@ -22,7 +22,8 @@
     "demo:reset": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/demo.ts reset",
     "demo:verify": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/demo.ts verify",
     "demo:generate": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/demo.ts generate",
-    "maintenance:run": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/maintenance.ts"
+    "maintenance:run": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/maintenance.ts",
+    "razorpay:check": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/razorpay-check.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

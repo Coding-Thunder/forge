@@ -7,8 +7,10 @@ import {
   TRANSACTION_KINDS,
   TRANSACTION_STATUSES,
   type Currency,
+  SUBSCRIPTION_PLANS,
   type PaymentEnvironment,
   type PaymentProvider,
+  type SubscriptionPlan,
   type TransactionKind,
   type TransactionStatus,
 } from "@/lib/domain/enums";
@@ -24,6 +26,16 @@ import { moneyField, optionalRef, requiredRef } from "./_fields";
  * analytics count only `isDemo: false`, `status: CAPTURED`; off-platform
  * records (`RECORDED`) are never revenue.
  *
+ * F7 additions (docs/ARCHITECTURE.md §21):
+ * - `membership`: what a SUBSCRIPTION_PAYMENT checkout bought (plan and
+ *   whether the introductory price applied), fixed on the server when the
+ *   order is created, so fulfilment never relies on client input.
+ * - `breakdown`: subtotal and tax of the charged amount (paise), computed
+ *   from `platformSettings.billing` at order time; invoices copy it.
+ * - `refundOf` and `razorpayRefundId`: a REFUND transaction points at the
+ *   payment it returned; the Razorpay refund id is unique when present, so a
+ *   refund webhook and the admin refund can never record it twice.
+ *
  * Referential policy: never deleted (financial record); demo transactions go
  * with a reset.
  */
@@ -34,6 +46,17 @@ export interface TransactionRefs {
   contract?: Types.ObjectId | null;
   milestone?: Types.ObjectId | null;
   withdrawal?: Types.ObjectId | null;
+}
+
+export interface TransactionMembership {
+  plan: SubscriptionPlan;
+  introApplied: boolean;
+}
+
+export interface TransactionBreakdown {
+  subtotal: number;
+  tax: number;
+  taxLabel?: string | null;
 }
 
 export interface TransactionAttrs extends DemoAttrs, TimestampAttrs {
@@ -52,11 +75,32 @@ export interface TransactionAttrs extends DemoAttrs, TimestampAttrs {
   failureReason?: string | null;
   refs: TransactionRefs;
   notes?: string | null;
+  membership?: TransactionMembership | null;
+  breakdown?: TransactionBreakdown | null;
+  refundOf?: Types.ObjectId | null;
+  razorpayRefundId?: string | null;
 }
 
 export type TransactionDocument = HydratedDocument<TransactionAttrs>;
 
 const L = LIMITS.transaction;
+
+const membershipSchema = new Schema<TransactionMembership>(
+  {
+    plan: { type: String, enum: SUBSCRIPTION_PLANS, required: true },
+    introApplied: { type: Boolean, required: true, default: false },
+  },
+  { _id: false },
+);
+
+const breakdownSchema = new Schema<TransactionBreakdown>(
+  {
+    subtotal: moneyField(),
+    tax: moneyField({ default: 0 }),
+    taxLabel: { type: String, default: null, trim: true, maxlength: LIMITS.invoice.taxLabelMax },
+  },
+  { _id: false },
+);
 
 const transactionSchema = new Schema<TransactionAttrs>(
   {
@@ -83,6 +127,11 @@ const transactionSchema = new Schema<TransactionAttrs>(
       withdrawal: optionalRef("Withdrawal"),
     },
     notes: { type: String, default: null, trim: true, maxlength: L.notesMax },
+    membership: { type: membershipSchema, default: null },
+    breakdown: { type: breakdownSchema, default: null },
+    refundOf: optionalRef("Transaction"),
+    // No default, like the other Razorpay ids (see the unique index below).
+    razorpayRefundId: { type: String, trim: true, maxlength: L.providerIdMax },
     ...demoFields,
   },
   { collection: "transactions", timestamps: true },
@@ -98,5 +147,12 @@ transactionSchema.index(
   { razorpayPaymentId: 1 },
   { unique: true, partialFilterExpression: { razorpayPaymentId: { $type: "string" } } },
 );
+transactionSchema.index(
+  { razorpayRefundId: 1 },
+  { unique: true, partialFilterExpression: { razorpayRefundId: { $type: "string" } } },
+);
+// Stale checkout cleanup (CREATED older than 24 hours) and milestone payment lookups.
+transactionSchema.index({ status: 1, createdAt: 1 });
+transactionSchema.index({ "refs.milestone": 1, kind: 1 });
 
 export const TransactionModel = registerModel<TransactionAttrs>("Transaction", transactionSchema);

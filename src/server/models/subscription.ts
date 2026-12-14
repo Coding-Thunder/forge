@@ -60,6 +60,8 @@ export interface SubscriptionAttrs extends DemoAttrs, TimestampAttrs {
   grantNote?: string | null;
   revokedAt?: Date | null;
   revokedBy?: Types.ObjectId | null;
+  /** The `currentPeriodEnd` the renewal reminder was sent for (one reminder per period). */
+  renewalReminderFor?: Date | null;
 }
 
 export type SubscriptionDocument = HydratedDocument<SubscriptionAttrs>;
@@ -85,6 +87,7 @@ const subscriptionSchema = new Schema<SubscriptionAttrs>(
     grantNote: { type: String, default: null, trim: true, maxlength: 500 },
     revokedAt: { type: Date, default: null },
     revokedBy: optionalRef("User"),
+    renewalReminderFor: { type: Date, default: null },
     ...demoFields,
   },
   { collection: "subscriptions", timestamps: true },
