@@ -1,10 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state of the notifications pages. */
 export function NotificationsSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-live="polite" className="w-full space-y-5">
-      <span className="sr-only">Loading notifications</span>
+    <LoadingRegion label="Loading notifications" className="space-y-5">
       <div className="flex flex-col gap-4 pb-1 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
           <Skeleton className="h-7 w-44" />
@@ -28,6 +28,6 @@ export function NotificationsSkeleton() {
           ))}
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

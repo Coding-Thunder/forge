@@ -1,8 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 export default function InvoiceLoading() {
   return (
-    <div aria-busy="true" aria-label="Loading invoice" className="flex-1 px-4 py-6 sm:px-6 sm:py-10">
+    <LoadingRegion label="Loading invoice" className="flex-1 px-4 py-6 sm:px-6 sm:py-10">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <div className="flex justify-between">
           <Skeleton className="h-8 w-32" />
@@ -27,6 +28,6 @@ export default function InvoiceLoading() {
           <Skeleton className="ml-auto h-16 w-64" />
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

@@ -1,9 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state of the auth pages: a title and a few form rows inside the auth card. */
 export function AuthLoading({ fields = 2 }: { fields?: number }) {
   return (
-    <div aria-busy="true" aria-label="Loading" className="space-y-6">
+    <LoadingRegion label="Loading the page" className="space-y-6">
       <div className="space-y-2">
         <Skeleton className="h-7 w-40" />
         <Skeleton className="h-4 w-full" />
@@ -17,6 +18,6 @@ export function AuthLoading({ fields = 2 }: { fields?: number }) {
         ))}
         <Skeleton className="h-9 w-full" />
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

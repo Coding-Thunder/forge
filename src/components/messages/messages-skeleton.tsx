@@ -1,11 +1,11 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state of the messages pages: header, conversation list and thread placeholders. */
 export function MessagesSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-live="polite" className="w-full">
-      <span className="sr-only">Loading messages</span>
+    <LoadingRegion label="Loading messages">
       <div className="space-y-2 pb-6">
         <Skeleton className="h-7 w-36" />
         <Skeleton className="h-4 w-full max-w-sm max-sm:hidden" />
@@ -47,6 +47,6 @@ export function MessagesSkeleton() {
           </div>
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

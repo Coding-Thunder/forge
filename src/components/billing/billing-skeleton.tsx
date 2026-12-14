@@ -1,9 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state of the billing pages: header, membership summary, plans and history. */
 export function BillingPageSkeleton({ label, withStats = false }: { label: string; withStats?: boolean }) {
   return (
-    <div aria-busy="true" aria-label={label} className="flex flex-col gap-8">
+    <LoadingRegion label={label} className="flex flex-col gap-8">
       <div className="space-y-2">
         <Skeleton className="h-7 w-56" />
         <Skeleton className="h-4 w-full max-w-xl" />
@@ -44,6 +45,6 @@ export function BillingPageSkeleton({ label, withStats = false }: { label: strin
           <Skeleton key={index} className="h-9 w-full" />
         ))}
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

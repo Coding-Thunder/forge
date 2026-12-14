@@ -1,11 +1,11 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state of both dashboards: header, figures, chart and lists in the same layout as the page. */
 export function DashboardSkeleton({ label, stats = 4, statColumns = 4 }: { label: string; stats?: number; statColumns?: 3 | 4 }) {
   return (
-    <div role="status" aria-live="polite" aria-busy="true" className="flex w-full flex-col gap-8">
-      <span className="sr-only">{label}</span>
+    <LoadingRegion label={label} className="flex flex-col gap-8">
       <div className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2.5">
           <Skeleton className="h-7 w-64 max-w-full" />
@@ -55,6 +55,6 @@ export function DashboardSkeleton({ label, stats = 4, statColumns = 4 }: { label
           </div>
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

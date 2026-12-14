@@ -1,8 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 export default function FreelancerEarningsLoading() {
   return (
-    <div aria-busy="true" aria-label="Loading your earnings" className="flex flex-col gap-10">
+    <LoadingRegion label="Loading your earnings" className="flex flex-col gap-10">
       <div className="space-y-2">
         <Skeleton className="h-7 w-32" />
         <Skeleton className="h-4 w-full max-w-xl" />
@@ -28,6 +29,6 @@ export default function FreelancerEarningsLoading() {
         <Skeleton className="h-5 w-28" />
         <Skeleton className="h-16 w-full rounded-lg" />
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

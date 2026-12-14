@@ -1,8 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 export default function FreelancerInvitationsLoading() {
   return (
-    <div aria-busy="true" aria-label="Loading invitations" className="space-y-6">
+    <LoadingRegion label="Loading invitations" className="space-y-6">
       <div className="space-y-2">
         <Skeleton className="h-7 w-36" />
         <Skeleton className="h-4 w-full max-w-sm" />
@@ -20,6 +21,6 @@ export default function FreelancerInvitationsLoading() {
           </div>
         ))}
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

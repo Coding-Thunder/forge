@@ -2,13 +2,36 @@ import type * as React from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-function LoadingRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+/**
+ * The busy region of a loading state (every loading.tsx and async section
+ * renders exactly one): role="status" named by `label` ("Loading your jobs"),
+ * which is also read out as text, with aria-busy and polite announcements.
+ * Skeleton parts placed inside one pass `region={false}` so regions never nest.
+ */
+export function LoadingRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
-    <div role="status" aria-live="polite" aria-busy="true" className={cn("w-full", className)}>
+    <div role="status" aria-live="polite" aria-busy="true" aria-label={label} className={cn("w-full", className)}>
       <span className="sr-only">{label}</span>
       {children}
     </div>
   );
+}
+
+/** A skeleton's own busy region, or a plain wrapper inside a page's region (`region={false}`). */
+function SkeletonFrame({ region, label, className, children }: { region: boolean; label: string; className?: string; children: React.ReactNode }) {
+  if (region) {
+    return (
+      <LoadingRegion label={label} className={className}>
+        {children}
+      </LoadingRegion>
+    );
+  }
+  return <div className={cn("w-full", className)}>{children}</div>;
+}
+
+interface SkeletonRegionProps {
+  /** False inside another LoadingRegion (a page's loading.tsx): no region of its own. */
+  region?: boolean;
 }
 
 function HeaderSkeleton() {
@@ -21,9 +44,14 @@ function HeaderSkeleton() {
   );
 }
 
-export function TableSkeleton({ rows = 6, columns = 4, className }: { rows?: number; columns?: number; className?: string }) {
+export function TableSkeleton({
+  rows = 6,
+  columns = 4,
+  className,
+  region = true,
+}: { rows?: number; columns?: number; className?: string } & SkeletonRegionProps) {
   return (
-    <LoadingRegion label="Loading table" className={cn("overflow-hidden rounded-lg border bg-card", className)}>
+    <SkeletonFrame region={region} label="Loading table" className={cn("overflow-hidden rounded-lg border bg-card", className)}>
       <div className="flex items-center gap-4 border-b bg-muted/40 px-3 py-2.5">
         {Array.from({ length: columns }, (_, index) => (
           <Skeleton key={index} className={cn("h-3", index === 0 ? "w-40" : "w-20")} />
@@ -36,13 +64,13 @@ export function TableSkeleton({ rows = 6, columns = 4, className }: { rows?: num
           ))}
         </div>
       ))}
-    </LoadingRegion>
+    </SkeletonFrame>
   );
 }
 
-export function CardsSkeleton({ count = 6, className }: { count?: number; className?: string }) {
+export function CardsSkeleton({ count = 6, className, region = true }: { count?: number; className?: string } & SkeletonRegionProps) {
   return (
-    <LoadingRegion label="Loading" className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", className)}>
+    <SkeletonFrame region={region} label="Loading" className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", className)}>
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="space-y-3 rounded-lg border bg-card p-4">
           <div className="flex items-center gap-3">
@@ -60,13 +88,13 @@ export function CardsSkeleton({ count = 6, className }: { count?: number; classN
           </div>
         </div>
       ))}
-    </LoadingRegion>
+    </SkeletonFrame>
   );
 }
 
-export function StatsSkeleton({ count = 4, className }: { count?: number; className?: string }) {
+export function StatsSkeleton({ count = 4, className, region = true }: { count?: number; className?: string } & SkeletonRegionProps) {
   return (
-    <LoadingRegion label="Loading figures" className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", className)}>
+    <SkeletonFrame region={region} label="Loading figures" className={cn("grid gap-3 sm:grid-cols-2 xl:grid-cols-4", className)}>
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="space-y-2.5 rounded-lg border bg-card p-4">
           <Skeleton className="h-3 w-24" />
@@ -74,13 +102,13 @@ export function StatsSkeleton({ count = 4, className }: { count?: number; classN
           <Skeleton className="h-3 w-20" />
         </div>
       ))}
-    </LoadingRegion>
+    </SkeletonFrame>
   );
 }
 
-export function DetailSkeleton({ className }: { className?: string }) {
+export function DetailSkeleton({ className, region = true }: { className?: string } & SkeletonRegionProps) {
   return (
-    <LoadingRegion label="Loading details" className={cn("grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]", className)}>
+    <SkeletonFrame region={region} label="Loading details" className={cn("grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]", className)}>
       <div className="space-y-4 rounded-lg border bg-card p-5">
         <Skeleton className="h-5 w-1/2" />
         <div className="space-y-2">
@@ -101,13 +129,13 @@ export function DetailSkeleton({ className }: { className?: string }) {
           </div>
         ))}
       </div>
-    </LoadingRegion>
+    </SkeletonFrame>
   );
 }
 
-export function FormSkeleton({ fields = 5, className }: { fields?: number; className?: string }) {
+export function FormSkeleton({ fields = 5, className, region = true }: { fields?: number; className?: string } & SkeletonRegionProps) {
   return (
-    <LoadingRegion label="Loading form" className={cn("max-w-2xl space-y-5 rounded-lg border bg-card p-5", className)}>
+    <SkeletonFrame region={region} label="Loading form" className={cn("max-w-2xl space-y-5 rounded-lg border bg-card p-5", className)}>
       {Array.from({ length: fields }, (_, index) => (
         <div key={index} className="space-y-2">
           <Skeleton className="h-3.5 w-28" />
@@ -115,7 +143,7 @@ export function FormSkeleton({ fields = 5, className }: { fields?: number; class
         </div>
       ))}
       <Skeleton className="h-8 w-32" />
-    </LoadingRegion>
+    </SkeletonFrame>
   );
 }
 

@@ -1,9 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state for a contract page: header, milestones and the side column. */
 export function ContractWorkspaceSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label={label} className="space-y-6">
+    <LoadingRegion label={label} className="space-y-6">
       <div className="space-y-3">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-7 w-full max-w-lg" />
@@ -29,6 +30,6 @@ export function ContractWorkspaceSkeleton({ label }: { label: string }) {
           <Skeleton className="h-40 w-full" />
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

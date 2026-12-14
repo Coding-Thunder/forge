@@ -1,9 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 /** Loading state for the contract lists (header, tabs, cards). */
 export function ContractListSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" aria-label={label} className="space-y-6">
+    <LoadingRegion label={label} className="space-y-6">
       <div className="space-y-2">
         <Skeleton className="h-7 w-40" />
         <Skeleton className="h-4 w-full max-w-md" />
@@ -21,6 +22,6 @@ export function ContractListSkeleton({ label }: { label: string }) {
           </div>
         ))}
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

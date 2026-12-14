@@ -1,8 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 export default function MembershipLoading() {
   return (
-    <div aria-busy="true" aria-label="Loading membership plans" className="flex flex-col gap-8">
+    <LoadingRegion label="Loading membership plans" className="flex flex-col gap-8">
       <div className="space-y-2">
         <Skeleton className="h-7 w-40" />
         <Skeleton className="h-4 w-full max-w-xl" />
@@ -34,6 +35,6 @@ export default function MembershipLoading() {
           <Skeleton className="h-4 w-5/6" />
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   );
 }

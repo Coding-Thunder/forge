@@ -1,11 +1,11 @@
-import { CardsSkeleton } from "@/components/shared/loading-skeleton";
 import { Container } from "@/components/shared/container";
+import { CardsSkeleton, LoadingRegion } from "@/components/shared/loading-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** The home page while it loads (the other public pages have their own loading states). */
 export default function HomeLoading() {
   return (
-    <>
+    <LoadingRegion label="Loading the home page">
       <div className="bg-inverse" aria-hidden>
         <Container className="space-y-5 py-14 md:py-20">
           <Skeleton className="h-3 w-32 bg-inverse-foreground/10" />
@@ -18,8 +18,8 @@ export default function HomeLoading() {
         </Container>
       </div>
       <Container className="py-12 md:py-16">
-        <CardsSkeleton count={8} className="lg:grid-cols-4" />
+        <CardsSkeleton region={false} count={8} className="lg:grid-cols-4" />
       </Container>
-    </>
+    </LoadingRegion>
   );
 }

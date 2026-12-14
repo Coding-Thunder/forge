@@ -1,8 +1,9 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingRegion } from "@/components/shared/loading-skeleton";
 
 export default function ClientApplicationsLoading() {
   return (
-    <div aria-busy="true" aria-label="Loading applicants" className="space-y-6">
+    <LoadingRegion label="Loading applicants" className="space-y-6">
       <div className="space-y-2">
         <Skeleton className="h-7 w-36" />
         <Skeleton className="h-4 w-full max-w-sm" />
@@ -24,6 +25,6 @@ export default function ClientApplicationsLoading() {
           </div>
         ))}
       </div>
-    </div>
+    </LoadingRegion>
   );
 }
