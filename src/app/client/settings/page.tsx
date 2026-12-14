@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { requireRole } from "@/server/auth/viewer";
 import { getProfileChecklist } from "@/server/services/profile/completion";
 import { getClientProfile, getNotificationPrefs, getProfileUser, getTaxonomyOptions } from "@/server/services/profile/read";
+import { listMyReports } from "@/server/services/reports/service";
 
 export const metadata: Metadata = {
   title: "Company profile and settings",
@@ -30,6 +31,9 @@ const COMPANY_NAV: SettingsNavItem[] = [
   { id: "preview", title: "Preview" },
 ];
 
+/** The most recent reports listed under "Your reports". */
+const MY_REPORTS_SHOWN = 20;
+
 /**
  * Client company profile and account settings (§24 `/client/settings`, F3):
  * every company field, the logo, hiring preferences and a preview of the
@@ -38,11 +42,12 @@ const COMPANY_NAV: SettingsNavItem[] = [
  */
 export default async function ClientSettingsPage() {
   const viewer = await requireRole("CLIENT", { membership: "exempt" });
-  const [user, prefs, profile, checklist] = await Promise.all([
+  const [user, prefs, profile, checklist, reports] = await Promise.all([
     getProfileUser(viewer),
     getNotificationPrefs(viewer),
     getClientProfile(viewer.id),
     getProfileChecklist(viewer.id),
+    listMyReports(viewer, { page: 1, pageSize: MY_REPORTS_SHOWN }),
   ]);
   const editable = !viewer.isDemo;
   const taxonomy = editable ? await getTaxonomyOptions({ categories: profile.hiringPreferences.categories }) : null;
@@ -105,7 +110,14 @@ export default async function ClientSettingsPage() {
             <CompanyPreview user={user} profile={profile} />
           </SettingsSection>
 
-          <AccountSettingsSections user={user} prefs={prefs} role="CLIENT" editable={editable} readOnly={Boolean(viewer.supportView)} />
+          <AccountSettingsSections
+            user={user}
+            prefs={prefs}
+            reports={reports}
+            role="CLIENT"
+            editable={editable}
+            readOnly={Boolean(viewer.supportView)}
+          />
         </div>
       </div>
     </>

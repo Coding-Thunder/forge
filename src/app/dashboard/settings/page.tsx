@@ -8,21 +8,29 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { requireRole } from "@/server/auth/viewer";
 import { getNotificationPrefs, getProfileUser } from "@/server/services/profile/read";
+import { listMyReports } from "@/server/services/reports/service";
 
 export const metadata: Metadata = {
   title: "Settings",
   robots: { index: false, follow: false },
 };
 
+/** The most recent reports listed under "Your reports". */
+const MY_REPORTS_SHOWN = 20;
+
 /**
  * Freelancer account settings (§24 `/dashboard/settings`, F3): name,
- * username and photo, email status, password, email preferences and
- * deactivation. Membership-exempt (§18). The profile itself is edited on
+ * username and photo, email status, password, email preferences, the
+ * member's own reports and deactivation. Membership-exempt (§18). The profile itself is edited on
  * /dashboard/profile.
  */
 export default async function FreelancerSettingsPage() {
   const viewer = await requireRole("FREELANCER", { membership: "exempt" });
-  const [user, prefs] = await Promise.all([getProfileUser(viewer), getNotificationPrefs(viewer)]);
+  const [user, prefs, reports] = await Promise.all([
+    getProfileUser(viewer),
+    getNotificationPrefs(viewer),
+    listMyReports(viewer, { page: 1, pageSize: MY_REPORTS_SHOWN }),
+  ]);
   const editable = !viewer.isDemo;
 
   return (
@@ -45,7 +53,14 @@ export default async function FreelancerSettingsPage() {
       <div className="grid gap-6 xl:grid-cols-[12rem_minmax(0,1fr)]">
         <SettingsNav items={accountSettingsNav(editable)} className="xl:sticky xl:top-20 xl:self-start" />
         <div className="min-w-0 space-y-6">
-          <AccountSettingsSections user={user} prefs={prefs} role="FREELANCER" editable={editable} readOnly={Boolean(viewer.supportView)} />
+          <AccountSettingsSections
+            user={user}
+            prefs={prefs}
+            reports={reports}
+            role="FREELANCER"
+            editable={editable}
+            readOnly={Boolean(viewer.supportView)}
+          />
         </div>
       </div>
     </>

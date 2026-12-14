@@ -785,7 +785,7 @@ Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELA
 | `/membership` | A, x | F7 | Plans, checkout and membership state; the Payment Shield's redirect target (`?next=`) |
 | `/membership/status` | A, x | F7 | Checkout status (`?tx=`): waiting, active, failed |
 | `/dashboard` | F, M | F9 | Freelancer home |
-| `/dashboard/profile`, `/dashboard/portfolio`, `/dashboard/settings` | F, x | F3 | Profile (with a preview of how others see it), portfolio, account settings |
+| `/dashboard/profile`, `/dashboard/portfolio`, `/dashboard/settings` | F, x | F3 | Profile (with a preview of how others see it), portfolio, account settings (including "Your reports": the member's own reports with status and dates, no identities, `listMyReports`) |
 | `/dashboard/jobs` | F, M | F2 | Find work: best matches, most recent, filters |
 | `/dashboard/saved-jobs` | F, M | F2 | Saved jobs |
 | `/dashboard/applications`, `/dashboard/applications/[id]` | F, M | F4 | My proposals |
@@ -802,7 +802,7 @@ Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELA
 | `/client/messages` | C, M | F6 | Messaging |
 | `/client/notifications` | C, x | F6 | Notifications |
 | `/client/payments` | C, x | F7 | Membership, payment history, invoices; milestone payments (members) |
-| `/client/settings` | C, x | F3 | Company profile (with a preview) and account settings |
+| `/client/settings` | C, x | F3 | Company profile (with a preview) and account settings (including "Your reports") |
 | `/invoices/[id]` | owner/AD, x | F7 | Printable invoice |
 | `/admin` | AD | F8 | Overview |
 | `/admin/users`, `/admin/users/[id]` | AD | F8 | Users; detail with support view, status, role (SA) |

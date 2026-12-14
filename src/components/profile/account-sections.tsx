@@ -1,11 +1,18 @@
 import type * as React from "react";
+import { FlagIcon } from "lucide-react";
 import { AccountForm, DeactivateAccount, NotificationPrefsForm, PasswordForm } from "@/components/profile/account-settings";
 import { EmailCard } from "@/components/profile/email-card";
 import { PictureUploader } from "@/components/profile/picture-uploader";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Section } from "@/components/shared/section";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
+import { REPORT_REASON_LABELS, REPORT_TARGET_TYPE_LABELS, type ReportStatus } from "@/lib/domain/enums";
+import { formatDate, formatNumber } from "@/lib/format";
+import type { Paginated } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import type { NotificationPrefsDTO, ProfileUserDTO } from "@/server/services/profile/types";
+import type { MyReportDTO } from "@/server/services/reports/types";
 
 /** A settings block with an anchor (`/…/settings#email` and the checklist links point at these ids). */
 export function SettingsSection({
@@ -36,12 +43,59 @@ const ACCOUNT_SETTINGS_NAV: SettingsNavItem[] = [
   { id: "email", title: "Email" },
   { id: "password", title: "Password" },
   { id: "notifications", title: "Email preferences" },
+  { id: "reports", title: "Your reports" },
   { id: "deactivate", title: "Deactivate" },
 ];
 
+const READ_ONLY_BLOCKS = new Set(["account", "email", "reports"]);
+
 /** The blocks `AccountSettingsSections` renders: sample accounts get only the read-only ones. */
 export function accountSettingsNav(editable: boolean): SettingsNavItem[] {
-  return editable ? ACCOUNT_SETTINGS_NAV : ACCOUNT_SETTINGS_NAV.filter((item) => item.id === "account" || item.id === "email");
+  return editable ? ACCOUNT_SETTINGS_NAV : ACCOUNT_SETTINGS_NAV.filter((item) => READ_ONLY_BLOCKS.has(item.id));
+}
+
+/** How a report's status reads to the member who sent it. */
+const MY_REPORT_STATUS: Record<ReportStatus, string> = {
+  OPEN: "Being reviewed",
+  ACTIONED: "Action taken",
+  DISMISSED: "No action taken",
+};
+
+/** The reports the member sent (`listMyReports`): what, why, status and dates. Nobody's identity is shown. */
+export function MyReportsList({ reports }: { reports: Paginated<MyReportDTO> }) {
+  if (reports.items.length === 0) {
+    return (
+      <EmptyState
+        icon={FlagIcon}
+        size="compact"
+        title="You haven't reported anything"
+        description="If a job, profile, proposal, message or review breaks the rules, use its Report option. You can follow what happens to your report here."
+      />
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <ul className="divide-y rounded-lg border">
+        {reports.items.map((report) => (
+          <li key={report.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 px-3 py-2.5">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-medium text-foreground">{`${REPORT_TARGET_TYPE_LABELS[report.targetType]}: ${REPORT_REASON_LABELS[report.reason]}`}</p>
+              <p className="type-caption text-muted-foreground">
+                Sent {formatDate(report.createdAt)}
+                {report.handledAt ? ` · reviewed ${formatDate(report.handledAt)}` : ""}
+              </p>
+            </div>
+            <StatusBadge kind="report" status={report.status} label={MY_REPORT_STATUS[report.status]} />
+          </li>
+        ))}
+      </ul>
+      {reports.total > reports.items.length ? (
+        <p className="type-caption text-muted-foreground">
+          Showing your {formatNumber(reports.items.length)} most recent of {formatNumber(reports.total)} reports.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /** Same-page links to the settings blocks: a scrolling row on small screens, a list beside the content on large ones. */
@@ -75,12 +129,15 @@ export function SettingsNav({ items, className }: { items: SettingsNavItem[]; cl
 export function AccountSettingsSections({
   user,
   prefs,
+  reports,
   role,
   editable,
   readOnly,
 }: {
   user: ProfileUserDTO;
   prefs: NotificationPrefsDTO;
+  /** The member's own reports, newest first (`listMyReports`). */
+  reports: Paginated<MyReportDTO>;
   role: "FREELANCER" | "CLIENT";
   /** False for sample accounts. */
   editable: boolean;
@@ -88,6 +145,15 @@ export function AccountSettingsSections({
   readOnly: boolean;
 }) {
   const photoInputId = "account-photo-upload";
+  const reportsSection = (
+    <SettingsSection
+      id="reports"
+      title="Your reports"
+      description="What you reported to the FORGE team and where each report stands. The member you report is not notified."
+    >
+      <MyReportsList reports={reports} />
+    </SettingsSection>
+  );
   return (
     <>
       <SettingsSection id="account" title="Account" description="Your name and username appear on your profile, proposals, jobs and messages.">
@@ -137,15 +203,20 @@ export function AccountSettingsSections({
             <NotificationPrefsForm prefs={prefs} />
           </SettingsSection>
 
+          {reportsSection}
+
           <SettingsSection id="deactivate" title="Deactivate account" description="Close your listings and stop using FORGE.">
             <DeactivateAccount username={user.username} role={role} />
           </SettingsSection>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Sample accounts can&apos;t change their password, email preferences or account status. Sign out and create your own account to
-          use these settings.
-        </p>
+        <>
+          {reportsSection}
+          <p className="text-sm text-muted-foreground">
+            Sample accounts can&apos;t change their password, email preferences or account status. Sign out and create your own account
+            to use these settings.
+          </p>
+        </>
       )}
     </>
   );
