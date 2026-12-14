@@ -1,7 +1,8 @@
-// What: prepares a FORGE database: marks a local database "development" (a remote one "production"), closes extra open membership checkouts that would block the one-open-checkout index, syncs every model's indexes, inserts missing taxonomy entries and the default platform settings, and removes retired free/premium plan limits.
+// What: prepares a FORGE database: marks a local database "development" (a remote one "production"), closes extra open membership checkouts that would block the one-open-checkout index, syncs every model's indexes, creates the missing indexes on Better Auth's collections (sessions, accounts, verifications, rateLimits; never drops any), inserts missing taxonomy entries and the default platform settings, and removes retired free/premium plan limits.
 // Inputs: MONGODB_URI / MONGODB_DB_NAME (env or .env.local); --confirm-development-database (first run on a local database that already holds accounts); --allow-remote (operator only, production deployments).
 // Outputs: structured log lines (target, index changes, taxonomy and settings counts); exit code 0 on success, 1 on failure, 2 when the target is refused.
-import type { AnyBulkWriteOperation } from "mongoose";
+import mongoose, { type AnyBulkWriteOperation } from "mongoose";
+import { ensureAuthIndexes } from "@/server/auth/indexes";
 import { connectDB, disconnectDB } from "@/server/db/connect";
 import { formatDatabaseTarget, markDatabaseEnvironment, markLocalDevelopmentDatabase } from "@/server/db/safety";
 import { logger } from "@/server/logger";
@@ -147,6 +148,13 @@ async function main(): Promise<void> {
     }
   }
 
+  // Better Auth's collections have no Mongoose models: create their indexes
+  // here (local and remote alike; existing indexes are never dropped).
+  const db = mongoose.connection.db;
+  if (!db) throw new Error("The database connection is not open.");
+  const authIndexes = await ensureAuthIndexes(db);
+  if (authIndexes.created.length > 0) logger.info("db_init.auth_indexes_created", { created: authIndexes.created });
+
   const taxonomy = await insertMissingTaxonomy();
   const settings = await ensurePlatformSettingsDocument();
   const planCleanup = await removeRetiredPlanSettings();
@@ -157,6 +165,8 @@ async function main(): Promise<void> {
     models: indexReports.length,
     indexesCreated: indexReports.reduce((sum, report) => sum + report.created.length, 0),
     indexesDropped: indexReports.reduce((sum, report) => sum + report.dropped.length, 0),
+    authIndexesCreated: authIndexes.created.length,
+    authIndexesPresent: authIndexes.present.length,
     extraOpenCheckoutsClosed,
     ...taxonomy,
     // A production database starts with "Show demo data" off (§17).
