@@ -101,12 +101,12 @@ export function MobileNav({
             <>
               <Button asChild className="w-full">
                 <Link href={PUBLIC_NAV.register} onClick={close}>
-                  Sign up
+                  Create account
                 </Link>
               </Button>
               <Button asChild variant="outline" className="w-full">
                 <Link href={PUBLIC_NAV.login} onClick={close}>
-                  Log in
+                  Sign in
                 </Link>
               </Button>
             </>

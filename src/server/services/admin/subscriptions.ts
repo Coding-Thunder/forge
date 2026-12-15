@@ -67,7 +67,7 @@ export interface AdminSubscriptionListItemDTO {
   periodsPaid: number;
   priceApplied: number;
   grantNote: string | null;
-  /** ACTIVE with a period end still in the future. */
+  /** ACTIVE with a period end still in the future. A stored ACTIVE that is not running is shown (and filtered) as expired. */
   running: boolean;
   isDemo: boolean;
   createdAt: string;
@@ -83,12 +83,20 @@ export async function listAdminSubscriptions(
   await connectDB();
   const query: QueryFilter<SubscriptionAttrs> = { isDemo: filters.source === "DEMO" };
   if (filters.source === "PAYMENT" || filters.source === "COMPLIMENTARY") query.source = filters.source;
-  if (filters.status) query.status = filters.status;
   if (filters.plan) query.plan = filters.plan;
   if (filters.environment) query.environment = filters.environment;
   if (filters.endingWithinDays) {
     query.status = "ACTIVE";
     query.currentPeriodEnd = { $gt: now, $lte: new Date(now.getTime() + filters.endingWithinDays * 24 * 60 * 60 * 1000) };
+  } else if (filters.status === "ACTIVE") {
+    // The effective state, as the Status column shows it: ACTIVE only while the period runs (§18 expiry on read).
+    query.status = "ACTIVE";
+    query.currentPeriodEnd = { $gt: now };
+  } else if (filters.status === "EXPIRED") {
+    // Also a stored ACTIVE whose period has ended but the maintenance run has not expired yet.
+    query.$or = [{ status: "EXPIRED" }, { status: "ACTIVE", currentPeriodEnd: { $not: { $gt: now } } }];
+  } else if (filters.status) {
+    query.status = filters.status;
   }
   const page = await paginateModel(SubscriptionModel, query, {
     params,

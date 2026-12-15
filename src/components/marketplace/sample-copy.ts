@@ -68,6 +68,20 @@ export const SAMPLE_PROFILE_NOTE = "This is a sample profile that shows how FORG
 export const SAMPLE_ACCOUNT_JOB_NOTE = "Sample accounts can only apply to sample listings.";
 export const SAMPLE_ACCOUNT_PROFILE_NOTE = "Sample accounts can only contact sample profiles.";
 
+/**
+ * A real freelancer's empty best matches and recommended jobs while samples
+ * are listed (`getSampleDisclosure()` not null). Matches come from the
+ * viewer's own realm only (§17), so they leave out sample jobs that ask for
+ * the same skills; the empty state says so and points to Most recent.
+ */
+export const SAMPLE_NO_MATCHES: SampleNotice = {
+  title: "No real jobs match your skills yet",
+  body: "Real jobs that match your skills appear here as clients post them. Until then you can browse sample listings, marked “Sample”, under Most recent.",
+};
+
+/** A sample profile's empty review list: a sample is never hired, so no review will come. */
+export const SAMPLE_PROFILE_NO_REVIEWS = "This sample profile has no sample reviews.";
+
 /** Under a sample account's money: none of its amounts were earned or paid (§17). */
 export const SAMPLE_AMOUNTS_NOTE = "Sample amounts. No money moved.";
 

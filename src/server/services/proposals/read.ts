@@ -14,6 +14,7 @@ import { JobInvitationModel } from "@/server/models/job-invitation";
 import { PortfolioProjectModel } from "@/server/models/portfolio-project";
 import { ProposalModel, type ProposalAttrs } from "@/server/models/proposal";
 import { getCategoryById, getSkillsByIds } from "@/server/services/taxonomy";
+import { excerptOf } from "@/server/services/marketplace/mappers";
 import { getDemoVisibility } from "@/server/services/settings/demo";
 import {
   ACTIVE_PROPOSAL_STATUSES,
@@ -484,7 +485,8 @@ export async function getApplyContext(viewer: Viewer, slug: string): Promise<App
       id: job._id.toHexString(),
       slug: job.slug,
       title: job.title,
-      excerpt: excerpt(job.description, 320),
+      // The same excerpt as the job's card: list markers run on ("…: Discovery workshop; Three…").
+      excerpt: excerptOf(job.description, 320),
       status: job.status,
       visibility: job.visibility,
       budgetType: job.budgetType,

@@ -1,6 +1,61 @@
 # FORGE end-to-end results
 
-Recorded on 2026-12-15 (IST): first the deployment-readiness run of release prep 3, then the release verification's runs. Every number below comes from Playwright's JSON report (`test-results/e2e-results.json`) or Vitest's report for that run; nothing is estimated.
+Recorded on 2026-12-15 (IST): first the final verification run, then the deployment-readiness run of release prep 3, then the release verification's runs. Every number below comes from Playwright's JSON report (`test-results/e2e-results.json`), Vitest's report or `pnpm demo:verify`'s output for that run; nothing is estimated.
+
+## Final verification run: 158 passed, 0 failed, 0 flaky, 0 skipped
+
+Final verification of commit `7bd7f4b` (main, 15 December). App: a production build (`pnpm build`, Next.js 16.5.1 with Turbopack, `BUILD_ID` `0vtJP9K4k5ggobhziUa5I`, 88 routes, built at 09:24 IST from `7bd7f4b`), started by the harness as production starts it: `node scripts/start.mjs -p 3200 -H 127.0.0.1`. The run's log has no "Content Security Policy" or "Refused to" line and no "could not determine a client IP" warning. Payments: the Razorpay simulator on 127.0.0.1:4010 with the fixture test keys; Razorpay was never contacted and no real payment was made. Database: `forge_e2e`, reset through the section 27 guards. Browser: Playwright 1.66.0 driving Google Chrome 159.0.8154.59.
+
+`pnpm exec playwright test` (the default configuration: 2 workers, no retries), started 09:26 IST on 15 December, 11.7 minutes.
+
+| Spec file | Project | Passed | Failed | Flaky | Skipped |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `app.setup.ts` | app-server | 1 | 0 | 0 | 0 |
+| `staff.setup.ts` | app-server | 1 | 0 | 0 | 0 |
+| `harness/auth-flows.spec.ts` | desktop | 4 | 0 | 0 | 0 |
+| `harness/auth-flows.spec.ts` | mobile | 4 | 0 | 0 | 0 |
+| `harness/harness-support.spec.ts` | desktop | 3 | 0 | 0 | 0 |
+| `harness/harness-support.spec.ts` | mobile | 3 | 0 | 0 | 0 |
+| `harness/razorpay-checkout.spec.ts` | desktop | 9 | 0 | 0 | 0 |
+| `harness/razorpay-checkout.spec.ts` | mobile | 9 | 0 | 0 | 0 |
+| `journeys/admin.spec.ts` | desktop | 2 | 0 | 0 | 0 |
+| `journeys/admin.spec.ts` | mobile | 2 | 0 | 0 | 0 |
+| `journeys/client.spec.ts` | desktop | 2 | 0 | 0 | 0 |
+| `journeys/client.spec.ts` | mobile | 2 | 0 | 0 | 0 |
+| `journeys/freelancer.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `journeys/freelancer.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `journeys/super-admin.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `journeys/super-admin.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `journeys/wizard.spec.ts` | desktop | 12 | 0 | 0 | 0 |
+| `journeys/wizard.spec.ts` | mobile | 12 | 0 | 0 | 0 |
+| `payment-shield/activation.spec.ts` | desktop | 4 | 0 | 0 | 0 |
+| `payment-shield/activation.spec.ts` | mobile | 4 | 0 | 0 | 0 |
+| `payment-shield/lifecycle.spec.ts` | desktop | 5 | 0 | 0 | 0 |
+| `payment-shield/lifecycle.spec.ts` | mobile | 5 | 0 | 0 | 0 |
+| `payment-shield/unpaid-access.spec.ts` | desktop | 25 | 0 | 0 | 0 |
+| `payment-shield/unpaid-access.spec.ts` | mobile | 25 | 0 | 0 | 0 |
+| `smoke/crawler.spec.ts` | desktop | 3 | 0 | 0 | 0 |
+| `smoke/crawler.spec.ts` | mobile | 3 | 0 | 0 | 0 |
+| `smoke/demo-safety.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `smoke/demo-safety.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `smoke/responsive.spec.ts` | desktop | 4 | 0 | 0 | 0 |
+| `smoke/responsive.spec.ts` | mobile | 4 | 0 | 0 | 0 |
+| `smoke/security-headers.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `smoke/security-headers.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `smoke/showcase-sign-in.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `smoke/showcase-sign-in.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| **Total** | | **158** | **0** | **0** | **0** |
+
+By project: desktop 78 passed, mobile 78 passed, app-server 2 passed (setup).
+
+| Crawl | Desktop pages | Mobile pages | Page limit reached (desktop / mobile) |
+| --- | ---: | ---: | --- |
+| Signed out | 32 | 36 | no / no |
+| Paid freelancer | 52 | 51 | no / no |
+| Paid client | 53 | 55 | no / no |
+| Super admin | 127 | 200 | no / yes (the crawl stops at 200 pages) |
+
+Vitest on the same tree, started 09:18 IST: `pnpm vitest run --maxWorkers=3`, 177 files, 2,235 tests, all passed (0 failed, 0 skipped), 261.5 s. `pnpm demo:verify` on the development database: 9 of 9 integrity checks passed.
 
 ## Deployment-readiness run: 158 passed, 0 failed, 0 flaky, 0 skipped
 

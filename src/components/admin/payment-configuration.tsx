@@ -78,7 +78,7 @@ export function PaymentConfigurationPanel({ config }: { config: PaymentConfigura
               value: config.testModeVisible
                 ? `${formatNumber(config.capturedPayments.LIVE)} live · ${formatNumber(config.capturedPayments.TEST)} test`
                 : `${formatNumber(config.capturedPayments.LIVE)} live`,
-              hint: config.testModeVisible ? "Real records only. Live and test payments are never added together." : "Real records only.",
+              hint: config.testModeVisible ? "Genuine records only. Live and test payments are never added together." : "Genuine records only.",
             },
           ]}
         />
@@ -99,15 +99,17 @@ export function PaymentConfigurationPanel({ config }: { config: PaymentConfigura
 
 /** One line for /admin linking to the full panel (and saying when payments wait for review). */
 export function PaymentConfigurationSummary({ config }: { config: PaymentConfigurationDTO }) {
-  const ready = config.state === "ready";
+  // "Checkout is open" and "Checkout is not open yet" already say it; the other states get a "Checkout closed" badge.
+  const titleSaysCheckout = config.state === "ready" || config.state === "checkout-closed";
   return (
     <Link
       href={adminHref("/admin/payments")}
       className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50"
     >
       <CreditCardIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="font-medium text-foreground">Payments: {config.title.toLowerCase()}</span>
-      <ToneBadge tone={ready ? "success" : "warning"}>{ready ? "Checkout open" : "Checkout closed"}</ToneBadge>
+      {/* Each state title reads on its own ("Payments are not configured", "Checkout is not open yet"). */}
+      <span className="font-medium text-foreground">{config.title}</span>
+      {titleSaysCheckout ? null : <ToneBadge tone="warning">Checkout closed</ToneBadge>}
       <span className="text-muted-foreground">
         {config.keyMode ? (config.keyMode === "live" ? "Live keys" : "Test keys") : "No keys"} · webhook secret{" "}
         {config.webhookSecretSet ? "set" : "not set"}

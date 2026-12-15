@@ -1,5 +1,6 @@
 import { StarIcon } from "lucide-react";
-import { formatNumber, pluralize } from "@/lib/format";
+import { ratingValueLabel } from "@/components/marketplace/labels";
+import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** "★ 4.8 (12 reviews)", or "No reviews yet". */
@@ -8,7 +9,7 @@ export function RatingSummary({ ratingAvg, ratingCount, className }: { ratingAvg
   return (
     <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", className)}>
       <StarIcon aria-hidden className="size-3.5 fill-current text-warning" />
-      <span className="tabular-nums">{formatNumber(ratingAvg, 1)}</span>
+      <span className="tabular-nums">{ratingValueLabel(ratingAvg)}</span>
       <span className="text-muted-foreground">
         ({pluralize(ratingCount, "review")})
       </span>

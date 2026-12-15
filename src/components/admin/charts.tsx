@@ -119,7 +119,7 @@ export interface ColumnChartProps<Row extends object> {
   /** Accessible description of what the chart shows. */
   title: string;
   data: Row[];
-  /** Short axis label per row (e.g. "Dec 26"). */
+  /** Short axis label per row (e.g. "Dec ’26"). */
   xKey: keyof Row & string;
   /** Long label per row for tooltips and the table (e.g. "Dec 2026"). */
   labelKey: keyof Row & string;
@@ -144,9 +144,14 @@ export function ColumnChart<Row extends object>({
   return (
     <figure className={cn("min-w-0", className)}>
       <ChartContainer config={config} className="aspect-auto h-60 w-full" role="img" aria-label={title}>
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="20%">
+        <BarChart data={data} margin={{ top: 8, right: 20, bottom: 0, left: 0 }} barCategoryGap="20%">
           <CartesianGrid vertical={false} strokeDasharray="0" className="stroke-border" />
-          <XAxis dataKey={String(xKey)} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} interval="preserveStartEnd" />
+          {/*
+            Every nth period, counted back from the latest one: evenly spaced, and the current period is always
+            labelled. A latest label that overflowed the chart would be left as the only tick, so the right
+            margin leaves room for it, centred on the last bar, even on a 360 px screen.
+          */}
+          <XAxis dataKey={String(xKey)} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} interval="equidistantPreserveEnd" />
           <YAxis
             tickLine={false}
             axisLine={false}
@@ -225,7 +230,8 @@ export function BarListChart({ title, items, valueLabel, format = "number", labe
             dataKey="label"
             tickLine={false}
             axisLine={false}
-            width={150}
+            // Wide enough for "Active (complimentary)" on one line (recharts measures labels at the 14 px body size).
+            width={176}
             tick={{ fontSize: 12 }}
             interval={0}
           />
@@ -243,7 +249,8 @@ export function BarListChart({ title, items, valueLabel, format = "number", labe
               );
             }}
           />
-          <Bar dataKey="value" name={valueLabel} fill="var(--color-value)" maxBarSize={24} radius={[0, 4, 4, 0]}>
+          {/* minPointSize: a zero row keeps a hairline bar, so its "0" label still shows (recharts drops empty bars). */}
+          <Bar dataKey="value" name={valueLabel} fill="var(--color-value)" maxBarSize={24} radius={[0, 4, 4, 0]} minPointSize={2}>
             <LabelList
               dataKey="value"
               position="right"

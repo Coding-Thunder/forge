@@ -155,7 +155,7 @@ test.describe("responsive layout", { tag: ["@smoke", "@responsive"] }, () => {
       await header.getByRole("button", { name: "Open menu" }).click();
       const menu = page.getByRole("dialog").filter({ has: page.getByRole("navigation", { name: "Main" }) });
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole("link", { name: "Log in" })).toBeVisible();
+      await expect(menu.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expectNoHorizontalOverflow(page, "/ with the menu open");
       await menu.getByRole("link", { name: "Pricing", exact: true }).click();
       await page.waitForURL((url) => url.pathname === "/pricing");

@@ -13,7 +13,7 @@ import RefundPolicyPage from "@/app/(public)/refund-policy/page";
 import ShippingPolicyPage from "@/app/(public)/shipping-policy/page";
 import TermsPage from "@/app/(public)/terms/page";
 import { toClientViewer } from "@/components/layout/client-viewer";
-import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE, CHECKOUT_CLOSED_VISITOR_NOTE } from "@/components/billing/copy";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { DRAFT_NOTICE_TITLE } from "@/components/marketing/draft-notice";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -145,6 +145,9 @@ describe("home page", () => {
     expect(text).toContain("₹799");
     expect(html).toContain('href="/pricing"');
     expect(text).not.toMatch(FORBIDDEN_PLAN_WORDS);
+    // No Razorpay keys here, so checkout is closed: the trust section never describes payments as working (§18).
+    expect(text).toContain("How FORGE handles accounts, support access and payments.");
+    expect(text).toContain("Membership payments will go through Razorpay once checkout opens.");
 
     const structured = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(
       (match) => JSON.parse(match[1] ?? "null") as { "@type": string; url: string },
@@ -176,6 +179,9 @@ describe("categories page", () => {
     expect(html).toContain('href="/jobs?category=web-development&amp;skills=react"');
     expect(html).toContain('href="/jobs?category=design"');
     expect(html).toContain('href="/freelancers?category=design"');
+    // Checkout is closed (no Razorpay keys): visitors are not asked to choose a membership (§18).
+    expect(text).toContain("You can create an account and set up your profile now; membership checkout is not open yet.");
+    expect(text).not.toContain("choose a membership");
   });
 });
 
@@ -197,6 +203,10 @@ describe("pricing page", () => {
     expect(html).toContain('href="/register"');
     expect(html).not.toContain('href="/membership?plan=');
     expect(text).not.toMatch(FORBIDDEN_PLAN_WORDS);
+    // The badge names the offer, not the regular price beside it; checkout is closed here, and visitors are told so.
+    expect(text).toContain("First 2 months ₹79 each");
+    expect(text).not.toContain("Introductory price");
+    expect(text).toContain(CHECKOUT_CLOSED_VISITOR_NOTE);
   });
 
   it("follows a change of prices", async () => {
@@ -327,6 +337,8 @@ describe("company and legal pages", () => {
     const before = (await renderHtml(await AboutPage())).text;
     expect(before).toContain("Accounts confirm their email address before they pay for a membership");
     expect(before).not.toContain("Real accounts confirm");
+    // Checkout is closed here (no Razorpay keys), so the payments point is in the future tense.
+    expect(before).toContain("Membership payments will go through Razorpay once checkout opens.");
 
     await discloseSamples("most");
     const shown = (await renderHtml(await AboutPage())).text;

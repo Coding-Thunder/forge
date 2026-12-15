@@ -43,11 +43,11 @@ function TermsField({ control }: { control: Control<SignUpInput, unknown, SignUp
         <FieldLabel htmlFor={id} className="block font-normal leading-snug">
           I agree to the{" "}
           <Link href={toRoute("/terms")} target="_blank" className="font-medium text-primary underline underline-offset-2">
-            Terms of Service
+            terms of use
           </Link>{" "}
           and the{" "}
           <Link href={toRoute("/privacy")} target="_blank" className="font-medium text-primary underline underline-offset-2">
-            Privacy Policy
+            privacy policy
           </Link>
         </FieldLabel>
         <FieldError id={`${id}-error`} errors={fieldState.error ? [fieldState.error] : undefined} className="type-caption" />

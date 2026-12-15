@@ -6,7 +6,7 @@ import { buildMetadata } from "@/lib/seo";
 import { getSiteFacts, loadSafely, type SiteFactsDTO } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
-  title: "Refund policy",
+  title: "Cancellation and refund policy",
   description:
     "How FORGE memberships are cancelled and refunded: prepaid periods, no automatic charges, access until the end of a cancelled period, when refunds are made and how to ask for one.",
   path: "/refund-policy",

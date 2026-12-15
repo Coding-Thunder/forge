@@ -11,12 +11,14 @@ interface TrustPoint {
 
 /**
  * How milestone payments are recorded, by the platform setting (null when the
- * setting could not be read). Never escrow or payment protection (§21).
+ * setting could not be read), in the future tense for Razorpay while checkout
+ * is closed. Never escrow or payment protection (§21).
  */
-export function milestoneRecordText(mode: PaymentMode | null): string {
+export function milestoneRecordText(mode: PaymentMode | null, checkoutOpen = true): string {
   const record = "Contracts are split into milestones with a record of what was submitted, approved and paid.";
   if (mode === "RAZORPAY") {
-    return `${record} Clients pay approved milestones through Razorpay and each payment is recorded against its milestone. FORGE does not offer escrow or payment protection.`;
+    const pay = checkoutOpen ? "Clients pay approved milestones through Razorpay" : "Once payments open, clients will pay approved milestones through Razorpay";
+    return `${record} ${pay} and each payment is recorded against its milestone. FORGE does not offer escrow or payment protection.`;
   }
   if (mode === "OFF_PLATFORM") {
     return `${record} Clients pay freelancers directly: the client records each payment and the freelancer confirms it. FORGE keeps the record; it does not hold or guarantee project payments.`;
@@ -32,7 +34,18 @@ const EMAIL_POINT = "Accounts confirm their email address before they pay for a 
 const EMAIL_POINT_WITH_SAMPLES =
   "Real accounts confirm their email address before they pay for a membership, post jobs, send proposals or message other members.";
 
-function trustPoints(mode: PaymentMode | null, samples: boolean): TrustPoint[] {
+/**
+ * The payments point, in the future tense while checkout is closed (§18, §21):
+ * it never describes Razorpay checkout as working before it opens.
+ */
+function paymentsPoint(checkoutOpen: boolean): string {
+  const processor = checkoutOpen
+    ? "Membership payments go through Razorpay."
+    : "Membership payments will go through Razorpay once checkout opens.";
+  return `${processor} A membership starts only after FORGE’s server has verified the payment, and every payment comes with a receipt and an invoice.`;
+}
+
+function trustPoints(mode: PaymentMode | null, samples: boolean, checkoutOpen: boolean): TrustPoint[] {
   return [
     {
       id: "email",
@@ -49,13 +62,13 @@ function trustPoints(mode: PaymentMode | null, samples: boolean): TrustPoint[] {
     {
       id: "payments",
       title: "Server-verified membership payments",
-      body: "Membership payments go through Razorpay. A membership starts only after FORGE's server has verified the payment, and every payment comes with a receipt and an invoice.",
+      body: paymentsPoint(checkoutOpen),
       icon: ReceiptTextIcon,
     },
     {
       id: "milestones",
       title: "Milestone records",
-      body: milestoneRecordText(mode),
+      body: milestoneRecordText(mode, checkoutOpen),
       icon: MilestoneIcon,
     },
   ];
@@ -65,14 +78,16 @@ export interface TrustPointsProps {
   milestonePaymentsMode: PaymentMode | null;
   /** Samples are on show (`getSampleDisclosure()` is not null). */
   samples?: boolean;
+  /** `isPaymentsConfigured()`: new membership checkouts can start (§21). */
+  checkoutOpen: boolean;
   className?: string;
 }
 
 /** What FORGE actually does to keep work on the platform clear (no guarantees it does not make). */
-export function TrustPoints({ milestonePaymentsMode, samples = false, className }: TrustPointsProps) {
+export function TrustPoints({ milestonePaymentsMode, samples = false, checkoutOpen, className }: TrustPointsProps) {
   return (
     <ul className={cn("grid gap-4 sm:grid-cols-2", className)}>
-      {trustPoints(milestonePaymentsMode, samples).map((point) => {
+      {trustPoints(milestonePaymentsMode, samples, checkoutOpen).map((point) => {
         const Icon = point.icon;
         return (
           <li key={point.id} className="flex gap-4 rounded-xl border bg-card p-5 shadow-2xs">

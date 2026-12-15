@@ -45,7 +45,7 @@ export default async function NotFound() {
           <Button asChild variant="outline">
             <Link href={toRoute(PATHS.jobs)}>Browse jobs</Link>
           </Button>
-          <Button asChild variant="ghost">
+          <Button asChild variant="outline">
             <Link href={toRoute(PATHS.freelancers)}>Find freelancers</Link>
           </Button>
         </>

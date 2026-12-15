@@ -125,6 +125,20 @@ describe("pricingCtaFor", () => {
     expect(cta.plans?.MONTHLY.href).toBe("/register");
     expect(cta.plans?.ANNUAL.href).toBe("/register");
     expect(cta.manage).toBeNull();
+    expect(cta.note).toBeNull();
+  });
+
+  it("still sends visitors to registration while checkout is closed, and tells them it is not open yet", () => {
+    const cta = pricingCtaFor(null, CLOSED);
+    expect(cta).toMatchObject({
+      audience: "visitor",
+      plans: { MONTHLY: { href: "/register", label: "Create an account" }, ANNUAL: { href: "/register", label: "Create an account" } },
+      manage: null,
+    });
+    expect(cta.note).toBe(
+      "Membership checkout is not open yet. You can create an account and set up your profile now, and buy a membership once payments open.",
+    );
+    expect(cta.note).not.toMatch(/choose a plan|try again/i);
   });
 
   it.each(["NONE", "PENDING", "FAILED", "EXPIRED"] as const)(
@@ -152,18 +166,17 @@ describe("pricingCtaFor", () => {
     (status) => {
       const cta = pricingCtaFor(viewer("FREELANCER", status), CLOSED);
       expect(cta).toMatchObject({ audience: "needs-membership", plans: null, manage: null });
-      expect(cta.note).toBe("Membership checkout is not open yet. You can finish your profile now and come back here once payments open.");
+      expect(cta.note).toBe("Membership checkout is not open yet. Your account is saved, so you can come back here once payments open.");
       expect(cta.note).not.toMatch(/choose a plan|try again/i);
     },
   );
 
-  it("keeps the pending note while checkout is closed, and never closes anything for visitors, members, staff or demo accounts", () => {
+  it("keeps the pending note while checkout is closed, and never closes anything for members, staff or demo accounts", () => {
     for (const role of ["FREELANCER", "CLIENT", null] as const) {
       const pending = pricingCtaFor(viewer(role, "PENDING"), CLOSED);
       expect(pending).toMatchObject({ audience: "needs-membership", plans: null, manage: null });
       expect(pending.note).toMatch(/being processed/);
     }
-    expect(pricingCtaFor(null, CLOSED).plans?.MONTHLY.href).toBe("/register");
     expect(pricingCtaFor(viewer("CLIENT", "ACTIVE"), CLOSED)).toMatchObject({ audience: "member", manage: { href: "/client/payments" } });
     expect(pricingCtaFor(viewer("ADMIN", "STAFF"), CLOSED)).toMatchObject({ audience: "staff", plans: null });
     const demo = pricingCtaFor(viewer("FREELANCER", "DEMO", { isDemo: true }), CLOSED);

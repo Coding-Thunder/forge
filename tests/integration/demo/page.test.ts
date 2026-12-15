@@ -51,6 +51,8 @@ const ROUTER: AppRouterInstance = {
 
 function textOf(markup: string): string {
   return markup
+    // A line-break opportunity (an email wraps after its "@"), not a space.
+    .replace(/<wbr\s*\/?>/g, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
@@ -96,7 +98,7 @@ describe("admin demo-data page", () => {
     expect(text).toContain("Generate batch");
     expect(text).toContain("Run checks");
     expect(text).toContain("There is no demo data to reset.");
-    expect(text).toContain("Change demo mode and sample sign-in in platform settings");
+    expect(text).toContain("Change Show demo data and Showcase sign-ins in platform settings");
     expect(text).not.toContain("Demo data tools are disabled");
   });
 

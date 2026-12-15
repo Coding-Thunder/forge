@@ -6,6 +6,7 @@ import { FilterSheet } from "@/components/marketplace/filter-sheet";
 import { FindWorkTabs } from "@/components/marketplace/find-work-tabs";
 import { JobFilters } from "@/components/marketplace/job-filters";
 import { JobResults } from "@/components/marketplace/job-results";
+import { SAMPLE_NO_MATCHES } from "@/components/marketplace/sample-copy";
 import { hrefWithParams } from "@/components/marketplace/search-href";
 import { SortSelect } from "@/components/marketplace/sort-select";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -27,6 +28,7 @@ import { requireRole } from "@/server/auth/viewer";
 import { getMarketplaceFilterOptions } from "@/server/services/marketplace/filter-options";
 import { listRecommendedJobs, searchJobs } from "@/server/services/marketplace/jobs";
 import { getSavedJobIds } from "@/server/services/marketplace/saved-jobs";
+import { getSampleDisclosure } from "@/server/services/public/sample-disclosure";
 
 export const metadata: Metadata = {
   title: "Find work",
@@ -44,9 +46,10 @@ export default async function FindWorkPage({ searchParams }: PageProps<"/dashboa
   const sort = explicitSort && (explicitSort !== "relevance" || parsed.q) ? explicitSort : "newest";
   const query = { ...parsed, sort };
 
-  const [results, options] = await Promise.all([
+  const [results, options, sampleDisclosure] = await Promise.all([
     tab === "best" ? listRecommendedJobs(viewer, query, query) : searchJobs(viewer, query),
     getMarketplaceFilterOptions(),
+    getSampleDisclosure(),
   ]);
   const savedIds = await getSavedJobIds(
     viewer,
@@ -61,6 +64,15 @@ export default async function FindWorkPage({ searchParams }: PageProps<"/dashboa
     label: JOB_SORT_LABELS[option],
   }));
   const clearHref = hrefWithParams("/dashboard/jobs", {}, { tab: tab === "best" ? null : tab });
+  // Best matches come from the viewer's own realm only (§17). While samples are listed, a real
+  // freelancer's empty matches say that no real job matches yet and point to Most recent, where the samples are.
+  const samplesInRecent = tab === "best" && sampleDisclosure !== null && !viewer.isDemo;
+  const noMatches = samplesInRecent
+    ? SAMPLE_NO_MATCHES
+    : {
+        title: "No matching jobs right now",
+        body: "No open jobs match your skills and category at the moment. Add more skills to your profile or look at the most recent jobs.",
+      };
 
   const empty = searching ? (
     <EmptyState
@@ -73,11 +85,11 @@ export default async function FindWorkPage({ searchParams }: PageProps<"/dashboa
         </Button>
       }
     />
-  ) : tab === "best" && basis === "profile" ? (
+  ) : tab === "best" && (basis === "profile" || samplesInRecent) ? (
     <EmptyState
       icon={SparklesIcon}
-      title="No matching jobs right now"
-      description="No open jobs match your skills and category at the moment. Add more skills to your profile or look at the most recent jobs."
+      title={noMatches.title}
+      description={noMatches.body}
       action={
         <>
           <Button asChild variant="outline">
@@ -134,9 +146,8 @@ export default async function FindWorkPage({ searchParams }: PageProps<"/dashboa
         ) : null}
         <div className="grid gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
           <aside aria-label="Job filters" className="hidden xl:block">
-            <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border bg-card p-4 shadow-2xs">
-              {filters}
-            </div>
+            {/* Grows with the page (no sticky inner scroll), so every filter stays in view. */}
+            <div className="rounded-lg border bg-card p-4 shadow-2xs">{filters}</div>
           </aside>
           <div className="min-w-0 space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

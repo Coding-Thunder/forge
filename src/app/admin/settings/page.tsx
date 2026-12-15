@@ -1,6 +1,6 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
-import { CircleAlertIcon, CircleCheckIcon, LockIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, LockIcon } from "lucide-react";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
@@ -13,10 +13,15 @@ import { getAdminSettings, type ReadinessItemDTO, type ReadinessState } from "@/
 
 export const metadata: Metadata = { title: "Platform settings" };
 
-const STATE_ICONS: Record<ReadinessState, { icon: typeof CircleCheckIcon; className: string; label: string }> = {
+type StateIcon = { icon: typeof CircleCheckIcon; className: string; label: string };
+
+const STATE_ICONS: Record<ReadinessState, StateIcon> = {
   done: { icon: CircleCheckIcon, className: "text-success", label: "Done" },
   missing: { icon: CircleAlertIcon, className: "text-warning", label: "Missing" },
 };
+
+/** A missing optional item (GSTIN) is not a warning: neutral, and never counted as required. */
+const OPTIONAL_MISSING: StateIcon = { icon: CircleDashedIcon, className: "text-muted-foreground", label: "Not added" };
 
 /** Public pages Razorpay reviews (§28); they render what is entered below. */
 const PUBLIC_PAGES: Array<{ href: string; label: string }> = [
@@ -31,7 +36,7 @@ const PUBLIC_PAGES: Array<{ href: string; label: string }> = [
 ];
 
 function ReadinessRow({ item }: { item: ReadinessItemDTO }) {
-  const state = STATE_ICONS[item.state];
+  const state = item.optional && item.state === "missing" ? OPTIONAL_MISSING : STATE_ICONS[item.state];
   const Icon = state.icon;
   return (
     <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">

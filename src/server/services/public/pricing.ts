@@ -1,6 +1,6 @@
 import "server-only";
 import type { Route } from "next";
-import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE, CHECKOUT_CLOSED_VISITOR_NOTE } from "@/components/billing/copy";
 import type { MembershipStatus, Role, SubscriptionPlan } from "@/lib/domain/enums";
 import type { PlatformSettingsValues } from "@/lib/domain/platform-settings";
 import { razorpayConfig } from "@/lib/env";
@@ -81,11 +81,12 @@ export interface PricingCtaOptions {
 }
 
 /**
- * The calls to action for one viewer: visitors create an account; accounts
- * without membership access choose a plan on /membership while checkout is
- * open, and read the closed-checkout sentence while it is not (§18: no plan
- * button and no "Choose a plan" then); members manage their membership;
- * staff and sample accounts get no purchase button.
+ * The calls to action for one viewer: visitors create an account, and read
+ * the visitor form of the closed-checkout sentence while checkout is closed;
+ * accounts without membership access choose a plan on /membership while
+ * checkout is open, and read the closed-checkout sentence while it is not
+ * (§18: no plan button and no "Choose a plan" then); members manage their
+ * membership; staff and sample accounts get no purchase button.
  */
 export function pricingCtaFor(viewer: PricingViewer | null, options: PricingCtaOptions): PricingCta {
   if (!viewer) {
@@ -97,7 +98,7 @@ export function pricingCtaFor(viewer: PricingViewer | null, options: PricingCtaO
         ANNUAL: { href: register, label: "Create an account" },
       },
       manage: null,
-      note: null,
+      note: options.checkoutOpen ? null : CHECKOUT_CLOSED_VISITOR_NOTE,
     };
   }
   if (viewer.role === "ADMIN" || viewer.role === "SUPER_ADMIN") {

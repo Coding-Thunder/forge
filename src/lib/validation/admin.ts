@@ -38,14 +38,14 @@ export const GROWTH_INTERVAL_LABELS: Record<GrowthInterval, string> = {
   month: "Monthly",
 };
 
-/** `?data=` on admin lists. Absent means real records only. */
+/** `?data=` on admin lists. Absent means real (genuine) records only; staff read "Genuine" and "Sample" (§17). */
 export const DATA_REALM_FILTERS = ["demo", "all"] as const;
 export type DataRealmFilter = "real" | (typeof DATA_REALM_FILTERS)[number];
 export const DATA_REALM_OPTIONS = [
-  { value: "demo", label: "Demo records only" },
-  { value: "all", label: "Real and demo records" },
+  { value: "demo", label: "Sample records only" },
+  { value: "all", label: "Genuine and sample records" },
 ] as const;
-export const DATA_REALM_ALL_LABEL = "Real records only";
+export const DATA_REALM_ALL_LABEL = "Genuine records only";
 
 /** Membership filter on /admin/users (stored membership records, not the live computation). */
 export const USER_MEMBERSHIP_FILTERS = ["active", "complimentary", "pending", "failed", "ended", "none"] as const;
@@ -55,7 +55,7 @@ export const USER_MEMBERSHIP_FILTER_LABELS: Record<UserMembershipFilter, string>
   complimentary: "Active (complimentary)",
   pending: "Awaiting payment",
   failed: "Payment failed",
-  ended: "Ended",
+  ended: "Expired",
   none: "No membership",
 };
 

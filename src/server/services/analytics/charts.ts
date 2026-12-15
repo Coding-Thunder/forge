@@ -294,7 +294,8 @@ const MEMBERSHIP_MIX_LABELS = {
   ACTIVE_COMPLIMENTARY: "Active (complimentary)",
   PENDING: "Awaiting payment",
   FAILED: "Payment failed",
-  ENDED: "Ended",
+  // Named like the users list and /admin/subscriptions (MEMBERSHIP_STATUS_LABELS.EXPIRED).
+  ENDED: "Expired",
   NONE: "No membership",
 } as const;
 type MembershipMixKey = keyof typeof MEMBERSHIP_MIX_LABELS;

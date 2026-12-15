@@ -65,13 +65,14 @@ export default async function AboutPage() {
     loadSafely("about.sample_disclosure", getSampleDisclosure),
   ]);
   const share = sample.ok ? sample.data : null;
+  const checkoutOpen = isPaymentsConfigured();
 
   return (
     <>
       <Container size="lg" className="py-8 md:py-12">
         <PageHeader title="About FORGE" description={VALUE_PROPOSITION} />
         <div className="space-y-12">
-          <Section title="What FORGE is">
+          <Section size="marketing" title="What FORGE is">
             <div className={PROSE_CLASS}>
               <p>
                 FORGE is an online marketplace for freelance work. <strong>Clients</strong>, from individuals to businesses, post jobs
@@ -89,27 +90,31 @@ export default async function AboutPage() {
             </div>
           </Section>
 
-          <Section title="How it works">
+          <Section size="marketing" title="How it works">
             <HowItWorks />
           </Section>
 
-          <Section title="What members pay for" description="One membership, paid monthly or yearly, prepaid and never charged automatically.">
+          <Section size="marketing" title="What members pay for" description="One membership, paid monthly or yearly, prepaid and never charged automatically.">
             {facts.ok ? <MembershipSummary pricing={facts.data.pricing} /> : <SectionUnavailable retryHref="/about" />}
           </Section>
 
-          <Section title="What you can rely on">
-            <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} samples={share !== null} />
+          <Section size="marketing" title="What you can rely on">
+            <TrustPoints
+              milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null}
+              samples={share !== null}
+              checkoutOpen={checkoutOpen}
+            />
           </Section>
 
           {share ? (
-            <Section id={SAMPLE_CONTENT_ANCHOR} title="Sample profiles and jobs" className="scroll-mt-24">
+            <Section id={SAMPLE_CONTENT_ANCHOR} size="marketing" title="Sample profiles and jobs" className="scroll-mt-24">
               <div className={cn("rounded-xl border bg-card p-5 shadow-2xs sm:p-6", PROSE_CLASS)}>
                 <SampleContentText share={share} />
               </div>
             </Section>
           ) : null}
 
-          <Section title="Business details">
+          <Section size="marketing" title="Business details">
             <div className="space-y-4">
               {facts.ok && hasCompanyDetails(facts.data.company) ? <CompanyDetailsList details={facts.data.company} /> : null}
               <p className="text-muted-foreground">
@@ -126,7 +131,7 @@ export default async function AboutPage() {
       <ClosingCta
         title="Work on FORGE"
         description="Create an account, choose whether you hire or work, and set up your profile."
-        links={startLinksFor(viewer, { checkoutOpen: isPaymentsConfigured() })}
+        links={startLinksFor(viewer, { checkoutOpen })}
       />
     </>
   );

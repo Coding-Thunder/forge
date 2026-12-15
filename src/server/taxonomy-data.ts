@@ -298,8 +298,9 @@ const definitions: ReadonlyArray<readonly [string, CategoryIconName, string, rea
     "audio-lines",
     "Voice, music and sound, from podcast edits to original scores.",
     [
-      "Voice over",
-      "Hindi voice over",
+      // The slugs stay "voice-over" and "hindi-voice-over" (slugify keeps the hyphen).
+      "Voice-over",
+      "Hindi voice-over",
       "Podcast editing",
       "Podcast production",
       "Audio editing",

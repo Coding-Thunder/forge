@@ -47,10 +47,10 @@ export function PublicHeader({ viewer }: { viewer: ClientViewer | null }) {
           ) : (
             <>
               <Button asChild variant="ghost" className="hidden sm:inline-flex">
-                <Link href={PUBLIC_NAV.login}>Log in</Link>
+                <Link href={PUBLIC_NAV.login}>Sign in</Link>
               </Button>
               <Button asChild className="hidden sm:inline-flex">
-                <Link href={PUBLIC_NAV.register}>Sign up</Link>
+                <Link href={PUBLIC_NAV.register}>Create account</Link>
               </Button>
             </>
           )}

@@ -8,7 +8,7 @@ import { buildMetadata } from "@/lib/seo";
 import { getSampleDisclosure, getSiteFacts, loadSafely, type SampleShare, type SiteFactsDTO } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
-  title: "Terms",
+  title: "Terms of use",
   description: "The terms for using FORGE: accounts and roles, membership, contracts, payments between members, conduct and support access.",
   path: "/terms",
 });
@@ -95,7 +95,7 @@ function sections(facts: SiteFactsDTO | null, sample: SampleShare | null): Legal
             These terms apply to everyone who uses FORGE{operator ? `, which is operated by ${operator}` : ""} (&ldquo;FORGE&rdquo;,
             &ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or using the marketplace you agree to them, together with the{" "}
             <Link href="/privacy">privacy policy</Link>, the <Link href="/refund-policy">refund policy</Link> and the{" "}
-            <Link href="/shipping-policy">delivery policy</Link>.
+            <Link href="/shipping-policy">shipping and delivery policy</Link>.
           </p>
           <p>
             We may update these terms as FORGE changes. When a change affects you, we will say so on the site before it takes effect.

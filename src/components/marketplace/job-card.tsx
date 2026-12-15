@@ -75,7 +75,13 @@ export function JobCard({ job, action, className }: JobCardProps) {
         <div>
           <dt className="sr-only">Budget</dt>
           <dd>
-            <MoneyRange min={job.budgetMin} max={job.budgetMax} per={job.budgetType === "HOURLY" ? "hour" : undefined} compact />
+            {/* Hourly rates in full, as on freelancer cards (₹1,850 – ₹2,600/hr); fixed budgets in short units. */}
+            <MoneyRange
+              min={job.budgetMin}
+              max={job.budgetMax}
+              per={job.budgetType === "HOURLY" ? "hour" : undefined}
+              compact={job.budgetType !== "HOURLY"}
+            />
           </dd>
         </div>
         <div>
@@ -86,7 +92,8 @@ export function JobCard({ job, action, className }: JobCardProps) {
           <dt className="sr-only">Proposals</dt>
           <dd className="text-muted-foreground">{proposalCountLabel(job.proposalCount)}</dd>
         </div>
-        <div className="flex min-w-0 items-center gap-x-2 sm:ml-auto">
+        {/* The client always gets its own left-aligned row, so card footers line up in a grid. */}
+        <div className="flex min-w-0 basis-full items-center gap-x-2">
           <dt className="sr-only">Client</dt>
           <dd className="truncate text-muted-foreground">
             {job.client.displayName}

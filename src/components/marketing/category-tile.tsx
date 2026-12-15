@@ -24,7 +24,7 @@ export function CategoryTile({ category, showDescription = false, className }: C
     <Link
       href={{ pathname: "/jobs", query: { category: category.slug } }}
       className={cn(
-        "group flex h-full items-start gap-3 rounded-lg border bg-card p-4 shadow-2xs transition-colors outline-none hover:border-foreground/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+        "group flex h-full items-center gap-3 rounded-lg border bg-card p-4 shadow-2xs transition-colors outline-none hover:border-foreground/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
         className,
       )}
     >

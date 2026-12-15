@@ -16,13 +16,16 @@ import { SectionError } from "./section-error";
  * cards: each card is a link, and the "Sample" label never goes inside one.
  */
 
+/** The header link's text lines up with the cards: under the title on phones, at the right from sm up. */
+const ALIGNED_LINK = "-ml-2.5 sm:ml-0 sm:-mr-2.5";
+
 export function FreelancerEarningsOverview({ section }: { section: DashboardSection<FreelancerEarningsDTO> }) {
   return (
     <Section
       title="Earnings"
       description="Payments through FORGE and payments recorded outside FORGE are shown separately. FORGE never handles money paid outside it."
       actions={
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="ghost" size="sm" className={ALIGNED_LINK}>
           <Link href="/dashboard/earnings">View earnings</Link>
         </Button>
       }
@@ -72,7 +75,7 @@ export function ClientSpendingOverview({ section }: { section: DashboardSection<
       title="Project spending"
       description="Payments through FORGE and payments you recorded as made outside FORGE are shown separately. Membership fees are not included."
       actions={
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="ghost" size="sm" className={ALIGNED_LINK}>
           <Link href="/client/payments">View payments</Link>
         </Button>
       }

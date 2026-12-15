@@ -62,7 +62,8 @@ export default async function HomePage() {
   ]);
   const samples = sampleDisclosure.ok && sampleDisclosure.data !== null;
   const siteUrl = env().APP_URL;
-  const links = startLinksFor(viewer, { checkoutOpen: isPaymentsConfigured() });
+  const checkoutOpen = isPaymentsConfigured();
+  const links = startLinksFor(viewer, { checkoutOpen });
   const company = facts.ok ? facts.data.company : null;
   const pricing = facts.ok ? facts.data.pricing : null;
 
@@ -206,9 +207,13 @@ export default async function HomePage() {
         id="trust"
         eyebrow="Trust"
         title="What you can rely on"
-        description="How FORGE handles accounts, support access and payments today."
+        description="How FORGE handles accounts, support access and payments."
       >
-        <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} samples={samples} />
+        <TrustPoints
+          milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null}
+          samples={samples}
+          checkoutOpen={checkoutOpen}
+        />
       </MarketingSection>
 
       <ClosingCta

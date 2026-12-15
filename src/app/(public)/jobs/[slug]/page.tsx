@@ -6,14 +6,12 @@ import { ClientInfoCard } from "@/components/marketplace/client-info-card";
 import { JobCard } from "@/components/marketplace/job-card";
 import { JobCtaPanel } from "@/components/marketplace/job-cta-panel";
 import { JobNotices } from "@/components/marketplace/job-notice";
-import { proposalCountLabel } from "@/components/marketplace/labels";
 import { SAMPLE_LISTING } from "@/components/marketplace/sample-copy";
 import { SkillList } from "@/components/marketplace/skill-list";
 import { ReportButton } from "@/components/reports/report-button";
 import { Container } from "@/components/shared/container";
 import { CopyButton } from "@/components/shared/copy-button";
 import { KeyValueList } from "@/components/shared/key-value-list";
-import { MoneyRange } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
@@ -73,7 +71,6 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
                 Posted <RelativeTime date={job.publishedAt} />
               </span>
             ) : null}
-            <span className="type-caption text-muted-foreground">{proposalCountLabel(job.proposalCount)}</span>
           </>
         }
         actions={
@@ -96,21 +93,12 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
           />
 
           <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+            {/* The rate and the proposal count show once, in the action panel beside it. */}
             <Section variant="card" title="Job details">
               <KeyValueList
                 layout="grid"
                 columns={3}
                 items={[
-                  {
-                    label: job.budgetType === "HOURLY" ? "Hourly rate" : "Budget",
-                    value: (
-                      <MoneyRange
-                        min={job.budgetMin}
-                        max={job.budgetMax}
-                        per={job.budgetType === "HOURLY" ? "hour" : undefined}
-                      />
-                    ),
-                  },
                   { label: "Budget type", value: BUDGET_TYPE_LABELS[job.budgetType] },
                   { label: "Experience level", value: EXPERIENCE_LEVEL_LABELS[job.experienceLevel] },
                   { label: "Project length", value: JOB_DURATION_LABELS[job.duration] },

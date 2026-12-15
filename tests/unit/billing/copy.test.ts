@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   annualSavingsText,
   CHECKOUT_CLOSED_NOTE,
+  CHECKOUT_CLOSED_VISITOR_NOTE,
   checkoutStatusHref,
   introOfferText,
   limitsText,
@@ -45,9 +46,10 @@ describe("billing copy", () => {
       proposals: "Send up to 30 proposals a month",
       openJobs: "Keep up to 10 open jobs at a time",
     });
-    const text = [...RENEWAL_TERMS, CHECKOUT_CLOSED_NOTE].join(" ");
+    const text = [...RENEWAL_TERMS, CHECKOUT_CLOSED_NOTE, CHECKOUT_CLOSED_VISITOR_NOTE].join(" ");
     expect(text).toContain("No automatic charges");
     expect(text).toContain("Membership checkout is not open yet.");
+    expect(CHECKOUT_CLOSED_VISITOR_NOTE).toMatch(/^Membership checkout is not open yet\./);
     expect(text).not.toMatch(/!|escrow|guarantee|only \d+ left|hurry/i);
   });
 });

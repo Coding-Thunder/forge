@@ -71,7 +71,7 @@ export function JobFilters({ categories, skills, className }: JobFiltersProps) {
         legend="Budget"
         minParam={JOB_SEARCH_PARAMS.budgetMin}
         maxParam={JOB_SEARCH_PARAMS.budgetMax}
-        hint="Hourly jobs compare the hourly rate."
+        hint="For hourly jobs, this filters by the hourly rate."
       />
       <Separator />
       <CheckboxFilter

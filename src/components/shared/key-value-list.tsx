@@ -10,7 +10,7 @@ export interface KeyValueItem {
 
 export interface KeyValueListProps {
   items: KeyValueItem[];
-  /** `rows`: label left, value right (detail sidebars). `grid`: stacked pairs in columns. */
+  /** `rows`: label left, value right (detail sidebars; on phones a long value goes under its label). `grid`: stacked pairs in columns. */
   layout?: "rows" | "grid";
   columns?: 1 | 2 | 3;
   /** Shown instead of empty values (null, undefined, ""). */
@@ -41,12 +41,14 @@ export function KeyValueList({ items, layout = "rows", columns = 1, emptyValue =
       </dl>
     );
   }
+  // Below sm a value (with its hint) that does not fit beside its label wraps onto its own line, left-aligned under it;
+  // a short value still fits and sits at the right of the label's line. From sm up the value always shares the line.
   return (
     <dl className={cn("divide-y", className)}>
       {items.map((item) => (
-        <div key={item.label} className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+        <div key={item.label} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-0.5 py-2.5 first:pt-0 last:pb-0 sm:flex-nowrap">
           <dt className="shrink-0 text-muted-foreground">{item.label}</dt>
-          <dd className="min-w-0 text-right break-words text-foreground">
+          <dd className="min-w-0 break-words text-foreground sm:text-right">
             {isEmpty(item.value) ? <span className="text-muted-foreground">{emptyValue}</span> : item.value}
             {item.hint ? <div className="type-caption text-muted-foreground">{item.hint}</div> : null}
           </dd>

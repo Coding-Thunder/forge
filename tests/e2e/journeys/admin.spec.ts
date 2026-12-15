@@ -96,8 +96,10 @@ test.describe("admin journey", { tag: "@journey-admin" }, () => {
         const revenue = adminUi.section(page, "Subscription revenue (actual)");
         await expect(revenue.getByText("Live", { exact: true })).toBeVisible();
         await expect(revenue.getByText("Test mode", { exact: true })).toBeVisible();
-        await expect(adminUi.section(page, "Milestone payment volume")).toContainText("off-platform records are not counted as volume");
-        await expect(page.getByRole("link", { name: /^Payments: .*Test keys/ })).toBeVisible();
+        // "1 off-platform record is …" or "N off-platform records are …" (the clause is left out while there are none).
+        await expect(adminUi.section(page, "Milestone payment volume")).toContainText(/off-platform records? (is|are) not counted as volume/);
+        // The payments strip starts with the configuration's own title: test keys outside a real production deployment open checkout.
+        await expect(page.getByRole("link", { name: /^Checkout is open\b.*Test keys/ })).toBeVisible();
         await scope.getByRole("link", { name: "Sample data" }).click();
         await page.waitForURL((url) => url.searchParams.get("scope") === "demo");
         await expect(scope.getByRole("link", { name: "Sample data" })).toHaveAttribute("aria-current", "page");

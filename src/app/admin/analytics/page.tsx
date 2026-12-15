@@ -121,6 +121,8 @@ export default async function AdminAnalyticsPage({ searchParams }: PageProps<"/a
 /**
  * The genuine membership charts. LIVE always; the TEST series and the "Paid
  * (test)" column only while `testModeVisible` (§21), never added to LIVE.
+ * A monthly chart whose series is all zero (live revenue at launch, while
+ * checkout is closed) shows an empty state, like the marketplace cards.
  */
 function MembershipCharts({
   revenue,
@@ -155,14 +157,24 @@ function MembershipCharts({
             }
             description={environment === "LIVE" ? "Real payments, net of refunds." : "Razorpay test mode. No real money moved."}
           >
-            <ColumnChart
-              title={`Membership revenue by month, ${environment === "LIVE" ? "live" : "test mode"} payments`}
-              data={revenue[environment]}
-              xKey="short"
-              labelKey="label"
-              format="money"
-              series={[{ key: "amount", label: "Net revenue" }]}
-            />
+            {revenue[environment].every((point) => point.amount === 0) ? (
+              <EmptyState
+                size="compact"
+                variant="plain"
+                icon={BarChart3Icon}
+                title={environment === "LIVE" ? "No live membership revenue yet" : "No test-mode membership revenue yet"}
+                description="Revenue appears here once members pay through Razorpay."
+              />
+            ) : (
+              <ColumnChart
+                title={`Membership revenue by month, ${environment === "LIVE" ? "live" : "test mode"} payments`}
+                data={revenue[environment]}
+                xKey="short"
+                labelKey="label"
+                format="money"
+                series={[{ key: "amount", label: "Net revenue" }]}
+              />
+            )}
           </Section>
         ))}
         {environments.map((environment) => (
@@ -176,16 +188,26 @@ function MembershipCharts({
             }
             description="A member's first membership payment counts as new; every later payment counts as a renewal."
           >
-            <ColumnChart
-              title={`New and renewing membership payments by month, ${environment === "LIVE" ? "live" : "test mode"}`}
-              data={cohorts[environment]}
-              xKey="short"
-              labelKey="label"
-              series={[
-                { key: "newMembers", label: "New" },
-                { key: "renewals", label: "Renewing" },
-              ]}
-            />
+            {cohorts[environment].every((point) => point.newMembers + point.renewals === 0) ? (
+              <EmptyState
+                size="compact"
+                variant="plain"
+                icon={BarChart3Icon}
+                title={environment === "LIVE" ? "No live membership payments yet" : "No test-mode membership payments yet"}
+                description="New and renewing members appear here once members pay through Razorpay."
+              />
+            ) : (
+              <ColumnChart
+                title={`New and renewing membership payments by month, ${environment === "LIVE" ? "live" : "test mode"}`}
+                data={cohorts[environment]}
+                xKey="short"
+                labelKey="label"
+                series={[
+                  { key: "newMembers", label: "New" },
+                  { key: "renewals", label: "Renewing" },
+                ]}
+              />
+            )}
           </Section>
         ))}
         <Section variant="card" title="Active members by plan" description="Memberships running today, split by how they are held.">

@@ -82,7 +82,8 @@ export function FreelancerCard({ freelancer, action, className }: FreelancerCard
             <dd className="text-muted-foreground">{freelancer.country}</dd>
           </div>
         ) : null}
-        <div className="sm:ml-auto">
+        {/* Always on its own left-aligned row, so the chip sits in the same place on every card. */}
+        <div className="basis-full">
           <dt className="sr-only">Availability</dt>
           <dd>
             <StatusBadge kind="availability" status={freelancer.availability} />

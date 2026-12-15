@@ -32,7 +32,12 @@ function membershipCell(user: AdminUserListItemDTO) {
         <p className="type-caption text-muted-foreground">
           {SUBSCRIPTION_PLAN_LABELS[membership.plan]}
           {membership.source === "COMPLIMENTARY" ? " · complimentary" : ""}
-          {membership.periodEnd ? ` · until ${formatDate(membership.periodEnd)}` : ""}
+          {membership.periodEnd ? (
+            <>
+              {" · until "}
+              <span className="whitespace-nowrap">{formatDate(membership.periodEnd)}</span>
+            </>
+          ) : null}
         </p>
       ) : null}
     </div>
@@ -78,7 +83,7 @@ const COLUMNS: DataTableColumn<AdminUserListItemDTO>[] = [
     ),
   },
   { id: "membership", header: "Membership", cell: membershipCell },
-  { id: "joined", header: "Joined", cell: (user) => formatDate(user.createdAt) },
+  { id: "joined", header: "Joined", cell: (user) => <span className="whitespace-nowrap">{formatDate(user.createdAt)}</span> },
   {
     id: "active",
     header: "Last active",
@@ -130,7 +135,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
               title={filtered ? "No users match these filters" : "No users yet"}
               description={
                 filtered
-                  ? "Try a shorter search or clear the filters. Demo accounts only appear when you choose demo records."
+                  ? "Try a shorter search or clear the filters. Sample accounts only appear when you choose sample records."
                   : "Accounts appear here as people sign up."
               }
               action={

@@ -332,4 +332,23 @@ describe("memberships", () => {
     ]);
     expect(summary.total).toBe(4);
   });
+
+  it("filters a lapsed membership by its effective state before the maintenance run expires it", async () => {
+    const viewer = await adminViewer();
+    const running = await createSubscription();
+    // Still stored ACTIVE, but its period ended an hour ago: no access (§18), so the list shows it as expired.
+    const lapsed = await createSubscription({ currentPeriodStart: daysFromNow(-31), currentPeriodEnd: new Date(Date.now() - 60 * 60 * 1000) });
+    const expired = await createSubscription({ status: "EXPIRED", endedReason: "EXPIRED", currentPeriodEnd: daysFromNow(-3) });
+
+    const all = await listAdminSubscriptions(viewer, parseAdminSubscriptionFilters({}), PAGE);
+    expect(all.items.find((item) => item.id === lapsed._id.toHexString())).toMatchObject({ status: "ACTIVE", running: false });
+    const active = await listAdminSubscriptions(viewer, parseAdminSubscriptionFilters({ status: "ACTIVE" }), PAGE);
+    expect(ids(active)).toEqual([running._id.toHexString()]);
+    const ended = await listAdminSubscriptions(viewer, parseAdminSubscriptionFilters({ status: "EXPIRED" }), PAGE);
+    expect(ids(ended).sort()).toEqual([lapsed._id.toHexString(), expired._id.toHexString()].sort());
+
+    // The cards above the list count running memberships only, so they agree with the filtered list.
+    const summary = await getActiveMembersSummary(viewer);
+    expect(summary.plans[0]).toEqual({ plan: "MONTHLY", paidLive: 0, paidTest: 1, complimentary: 0 });
+  });
 });

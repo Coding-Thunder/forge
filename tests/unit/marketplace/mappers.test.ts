@@ -6,6 +6,7 @@ import {
   locationLabel,
   proposalCountLabel,
   ratingSummaryLabel,
+  ratingValueLabel,
 } from "@/components/marketplace/labels";
 import { hrefWithParams } from "@/components/marketplace/search-href";
 import { canViewJob, type JobAccessSubject } from "@/server/services/marketplace/jobs";
@@ -42,6 +43,24 @@ describe("excerptOf", () => {
 
   it("drops trailing punctuation before the ellipsis", () => {
     expect(excerptOf("alpha beta, gamma delta", 12)).toBe("alpha beta…");
+  });
+
+  it("runs list items on after their lead line instead of showing the markers", () => {
+    const text = [
+      "We need a brand identity for our tea company.",
+      "What you'll work on:\n- Discovery workshop about the brand\n- Three logo concepts",
+      "Deliverables:\n• Logo files\n* A short brand guide",
+      "Thanks for reading.",
+    ].join("\n\n");
+    expect(excerptOf(text, 400)).toBe(
+      "We need a brand identity for our tea company. What you'll work on: Discovery workshop about the brand; Three logo concepts. Deliverables: Logo files; A short brand guide. Thanks for reading.",
+    );
+    expect(excerptOf("- Logo\n- Colours\n\nMore later.")).toBe("Logo; Colours. More later.");
+    // A line right under an item continues it, and a dash with no space after it is no marker.
+    expect(excerptOf("Scope:\n- Review contracts that\n  arrive weekly\n- Flag risky clauses")).toBe(
+      "Scope: Review contracts that arrive weekly; Flag risky clauses",
+    );
+    expect(excerptOf("Discount:\n-5% for early payment")).toBe("Discount: -5% for early payment");
   });
 });
 
@@ -104,6 +123,10 @@ describe("display labels", () => {
     expect(lastActiveLabel(null)).toBeNull();
     expect(ratingSummaryLabel(4.86, 23)).toBe("4.9 out of 5 from 23 reviews");
     expect(ratingSummaryLabel(0, 0)).toBe("No reviews yet");
+    // Always one decimal, so "5.0" and "4.7" line up in a list.
+    expect(ratingValueLabel(5)).toBe("5.0");
+    expect(ratingValueLabel(2)).toBe("2.0");
+    expect(ratingValueLabel(4.66)).toBe("4.7");
     expect(jobsCompletedLabel(0)).toBeNull();
     expect(jobsCompletedLabel(3)).toBe("3 jobs completed");
   });

@@ -11,12 +11,44 @@ export const EXCERPT_LENGTH = 220;
 /** How much of the description the listing queries fetch to build the excerpt. */
 export const EXCERPT_SOURCE_LENGTH = EXCERPT_LENGTH + 40;
 
+/** A list item's marker at the start of a trimmed line: "- ", "• " or "* ". */
+const LIST_MARKER = /^[-•*]\s+/;
+
 /**
- * The description as one line of at most `max` characters, cut at a word
- * boundary and ended with an ellipsis when shortened.
+ * Text on one line with its list markers dropped: items run on after their
+ * lead line, apart with semicolons, and a list followed by a new paragraph
+ * ends with a full stop ("Scope:\n- One\n- Two\n\nNext" → "Scope: One; Two.
+ * Next"). A line right under an item continues it.
+ */
+function runOn(text: string): string {
+  let out = "";
+  let inList = false;
+  let blank = false;
+  for (const raw of text.split(/\r\n?|\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      blank = true;
+      continue;
+    }
+    const marker = LIST_MARKER.exec(line);
+    const content = marker ? line.slice(marker[0].length) : line;
+    if (!out) out = content;
+    else if (marker && inList) out += `; ${content}`;
+    else if (!marker && inList && blank && !".!?:;".includes(out.slice(-1))) out += `. ${content}`;
+    else out += ` ${content}`;
+    inList = marker ? true : inList && !blank;
+    blank = false;
+  }
+  return out;
+}
+
+/**
+ * The description as one line of at most `max` characters, list markers
+ * dropped (`runOn`), cut at a word boundary and ended with an ellipsis when
+ * shortened.
  */
 export function excerptOf(text: string, max = EXCERPT_LENGTH): string {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = runOn(text).replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);
   const lastSpace = cut.lastIndexOf(" ");

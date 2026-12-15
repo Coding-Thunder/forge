@@ -79,7 +79,7 @@ export default async function AdminDisputesPage({ searchParams }: PageProps<"/ad
     <>
       <PageHeader
         title="Disputes"
-        description="Disputes raised on contracts. Open ones are listed oldest first so nobody waits longest. Review the evidence, keep internal notes, then decide the outcome."
+        description="Disputes raised on contracts. Open ones are listed oldest first, so nobody waits too long. Review the evidence, keep internal notes, then decide the outcome."
       />
       <div className="space-y-4">
         <FilterBar

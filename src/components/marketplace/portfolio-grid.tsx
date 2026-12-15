@@ -15,12 +15,33 @@ export interface PortfolioGridProps {
   className?: string;
 }
 
+/** How many skills a cover without an image names. */
+const COVER_SKILLS = 3;
+
+/**
+ * The card's cover: the project's first image or, for a project without one
+ * (every sample project), a text panel with its description and a few skills
+ * instead of an empty frame. The panel repeats what the dialog shows, so it
+ * is hidden from assistive technology and the button's name stays the title.
+ */
 function Cover({ item }: { item: PortfolioItemDTO }) {
   const image = item.images[0];
   if (!image) {
+    const skills = item.skills
+      .slice(0, COVER_SKILLS)
+      .map((skill) => skill.name)
+      .join(" · ");
+    if (!item.description && !skills) {
+      return (
+        <span className="flex min-h-28 w-full items-center justify-center bg-muted text-muted-foreground">
+          <ImageIcon aria-hidden className="size-6" />
+        </span>
+      );
+    }
     return (
-      <span className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground">
-        <ImageIcon aria-hidden className="size-6" />
+      <span aria-hidden className="flex min-h-28 w-full flex-col justify-between gap-3 bg-muted/50 p-3 text-left">
+        {item.description ? <span className="line-clamp-4 text-sm break-words text-muted-foreground">{item.description}</span> : null}
+        {skills ? <span className="type-caption text-muted-foreground">{skills}</span> : null}
       </span>
     );
   }

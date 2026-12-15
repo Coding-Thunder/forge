@@ -9,6 +9,7 @@ import ApplyPage from "@/app/(public)/jobs/[slug]/apply/page";
 import JobPage from "@/app/(public)/jobs/[slug]/page";
 import JobsPage from "@/app/(public)/jobs/page";
 import HomePage from "@/app/(public)/page";
+import FindWorkPage from "@/app/dashboard/jobs/page";
 import MembershipPage from "@/app/membership/page";
 import { MembershipBilling } from "@/components/billing/membership-billing";
 import { MembershipCheckout, type MembershipCheckoutProps } from "@/components/billing/membership-checkout";
@@ -20,7 +21,9 @@ import {
   SAMPLE_CLIENT,
   SAMPLE_JOB_NOTE,
   SAMPLE_LISTING,
+  SAMPLE_NO_MATCHES,
   SAMPLE_PROFILE,
+  SAMPLE_PROFILE_NO_REVIEWS,
   SAMPLE_PROFILE_NOTE,
   SAMPLE_REVIEW,
   SAMPLE_SITE_NOTICE,
@@ -43,6 +46,7 @@ import {
   createJob,
   createPlatformSettings,
   createReview,
+  createSkill,
 } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { setRequestHeaders } from "../../helpers/next";
@@ -292,16 +296,61 @@ describe("job cards and the job page", () => {
     expect(text).toContain("Apply now");
   });
 
+  it("show the lists of a sample job's description as bullets, and run them on in its card's excerpt", async () => {
+    const description =
+      "We sign a few contracts a month and want them reviewed.\n\nWhat you'll work on:\n- Review incoming contracts\n- Mark up risky clauses";
+    const job = await createJob({ isDemo: true, title: "Mark up risky clauses in our contracts", description });
+    await discloseSamples();
+    await signedIn({ role: "FREELANCER" });
+
+    onPage("/jobs");
+    const card = cardOf((await renderHtml(await JobsPage(noParams))).html, job.title);
+    expect(textOf(card)).toContain("What you'll work on: Review incoming contracts; Mark up risky clauses");
+
+    onPage(`/jobs/${job.slug}`);
+    const { html, text } = await renderHtml(await JobPage({ params: Promise.resolve({ slug: job.slug }), searchParams: Promise.resolve({}) }));
+    expect(html).toContain("<li class=\"whitespace-pre-wrap\">Review incoming contracts</li>");
+    expect(text).not.toContain("- Review incoming contracts");
+  });
+
   it("explain on the apply page that a sample listing takes no proposals", async () => {
-    const job = await createJob({ isDemo: true });
+    const job = await createJob({ isDemo: true, budgetType: "HOURLY", budgetMin: 185_000, budgetMax: 260_000 });
     await discloseSamples();
     await signedIn({ role: "FREELANCER" });
     onPage(`/jobs/${job.slug}/apply`);
-    const { text } = await renderHtml(await ApplyPage({ params: Promise.resolve({ slug: job.slug }), searchParams: Promise.resolve({}) }));
+    const { html, text } = await renderHtml(await ApplyPage({ params: Promise.resolve({ slug: job.slug }), searchParams: Promise.resolve({}) }));
 
-    expect(text).toContain("This is a sample listing");
-    expect(text).toContain("Sample listings show how FORGE works and can't receive proposals.");
+    expect(text).toContain("This job can't receive proposals");
+    expect(text).not.toContain("Send a proposal");
+    expect(text).toContain(SAMPLE_JOB_NOTE);
     expect(text).toContain("Back to jobs");
+    expect(text).toContain(SAMPLE_CLIENT);
+    // No allowance for a proposal that can't be sent, and "/hr" already says the job is hourly.
+    expect(text).not.toContain("Proposals this month");
+    expect(text).not.toContain("(hourly)");
+    expect(text).not.toMatch(TECHNICAL_WORDS);
+    expectNoLabelInHeadingsOrLinks(html);
+  });
+
+  it("say in Find work that no real job matches yet, and point to Most recent, while samples are listed", async () => {
+    // Best matches leave samples out (§17), so this sample job asking for the freelancer's skill never shows there.
+    const skill = await createSkill();
+    await createJob({ isDemo: true, category: skill.category, skills: [skill._id] });
+    const user = await signedIn({ role: "FREELANCER" });
+    await createFreelancerProfile({ user: toObjectId(user.userId), skills: [skill._id] });
+    onPage("/dashboard/jobs");
+
+    await samplesWithoutDisclosure();
+    const hidden = (await renderHtml(await FindWorkPage(noParams))).text;
+    expect(hidden).toContain("No matching jobs right now");
+    expect(hidden).not.toContain(SAMPLE_NO_MATCHES.title);
+
+    await discloseSamples();
+    const { text } = await renderHtml(await FindWorkPage(noParams));
+    expect(text).toContain(SAMPLE_NO_MATCHES.title);
+    expect(text).toContain(SAMPLE_NO_MATCHES.body);
+    expect(text).toContain("See the most recent jobs");
+    expect(text).not.toContain("No matching jobs right now");
     expect(text).not.toMatch(TECHNICAL_WORDS);
   });
 });
@@ -371,6 +420,20 @@ describe("freelancer cards and the profile page", () => {
     expect(text).toContain("Member since");
     expect(text).toContain("Active today");
     expect(text).toContain("National Institute of Design");
+  });
+
+  it("never promise reviews to a sample profile without any", async () => {
+    await freelancer("Kavya Menon", { sample: true });
+    await discloseSamples();
+    await signedIn({ role: "CLIENT" });
+    onPage("/freelancers/kavya-menon");
+    const { text } = await renderHtml(
+      await FreelancerProfilePage({ params: Promise.resolve({ username: "kavya-menon" }), searchParams: Promise.resolve({}) }),
+    );
+
+    expect(text).toContain(SAMPLE_PROFILE_NO_REVIEWS);
+    expect(text).not.toContain("Reviews appear here after clients complete contracts");
+    expect(text).toContain("Copy link");
   });
 });
 

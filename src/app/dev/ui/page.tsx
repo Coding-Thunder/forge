@@ -840,7 +840,7 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
                   <Alert variant="info">
                     <InfoIcon aria-hidden />
                     <AlertTitle>Membership checkout is not open yet</AlertTitle>
-                    <AlertDescription>You can finish your profile now and come back here once payments open.</AlertDescription>
+                    <AlertDescription>Your account is saved, so you can come back here once payments open.</AlertDescription>
                   </Alert>
                   <Alert variant="success">
                     <CircleCheckIcon aria-hidden />

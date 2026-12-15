@@ -27,7 +27,7 @@ import { Section } from "@/components/shared/section";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { StatusBadge, ToneBadge } from "@/components/shared/status-badge";
 import { REPORT_REASON_LABELS, REPORT_TARGET_TYPE_LABELS, ROLE_LABELS } from "@/lib/domain/enums";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { GROWTH_INTERVALS, GROWTH_INTERVAL_LABELS } from "@/lib/validation/admin";
 import { requireRole } from "@/server/auth/viewer";
@@ -108,7 +108,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             hint={
               demo
                 ? `${formatNumber(metrics.users.newLast30Days)} in the last 30 days`
-                : `Sample and staff accounts are not counted · ${formatNumber(metrics.users.newLast30Days)} in the last 30 days`
+                : `${formatNumber(metrics.users.newLast30Days)} in the last 30 days. Sample and staff accounts are not counted.`
             }
             icon={UsersRoundIcon}
             badge={simulated}
@@ -185,9 +185,10 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             variant="card"
             title="Milestone payment volume"
             description={
-              metrics.offPlatformRecords === null
-                ? "Milestone payments collected through Razorpay."
-                : `Milestone payments collected through Razorpay. ${formatNumber(metrics.offPlatformRecords)} off-platform records are not counted as volume.`
+              // null in the sample scope; the clause only appears once an off-platform record exists.
+              metrics.offPlatformRecords
+                ? `Milestone payments collected through Razorpay. ${pluralize(metrics.offPlatformRecords, "off-platform record is", "off-platform records are")} not counted as volume.`
+                : "Milestone payments collected through Razorpay."
             }
           >
             {metrics.paymentVolume ? (
@@ -379,9 +380,17 @@ function EnvironmentTotals({ totals, testModeVisible }: { totals: MoneyByEnviron
           <dd className="type-figure text-xl font-medium text-foreground">
             <Money amount={totals[environment].net} />
           </dd>
+          {/* Each figure stays with its word, and a separator never starts a line (no-break space before it). */}
           <dd className="type-caption text-muted-foreground">
-            {formatNumber(totals[environment].payments)} payments · <Money amount={totals[environment].gross} /> captured ·{" "}
-            <Money amount={totals[environment].refunded} /> refunded
+            <span className="whitespace-nowrap">{pluralize(totals[environment].payments, "payment")}</span>
+            {"\u00a0· "}
+            <span className="whitespace-nowrap">
+              <Money amount={totals[environment].gross} /> captured
+            </span>
+            {"\u00a0· "}
+            <span className="whitespace-nowrap">
+              <Money amount={totals[environment].refunded} /> refunded
+            </span>
           </dd>
           {environment === "TEST" ? (
             <dd className="type-caption text-muted-foreground">Razorpay test mode: no real money moved. Never added to live figures.</dd>

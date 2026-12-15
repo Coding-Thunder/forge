@@ -51,7 +51,7 @@ describe("membershipBannerContent", () => {
     for (const status of ["NONE", "FAILED", "EXPIRED"] as const) {
       const content = banner({ status, periodEnd: status === "EXPIRED" ? "2026-12-01T18:30:00.000Z" : null }, { checkoutOpen: false });
       expect(content?.body, status).toContain(
-        "Membership checkout is not open yet. You can finish your profile now and come back here once payments open.",
+        "Membership checkout is not open yet. Your account is saved, so you can come back here once payments open.",
       );
       expect(content?.action, status).toEqual({ label: "About membership", href: "/membership" });
       expect(JSON.stringify(content), status).not.toMatch(/become a member|choose a plan|renew membership|try again/i);
@@ -177,11 +177,11 @@ describe("membershipSidebarSummary", () => {
       expect(closed.detail, status).not.toMatch(/renew|try again/i);
     }
     expect(summary({ status: "EXPIRED", periodEnd: "2026-12-01T18:30:00.000Z" }, false).detail).toBe(
-      "Ended 2 Dec 2026. Membership checkout is not open yet. You can finish your profile now and come back here once payments open.",
+      "Ended 2 Dec 2026. Membership checkout is not open yet. Your account is saved, so you can come back here once payments open.",
     );
     expect(summary({}, false)).toMatchObject({
       title: "No membership yet",
-      detail: "Membership checkout is not open yet. You can finish your profile now and come back here once payments open.",
+      detail: "Membership checkout is not open yet. Your account is saved, so you can come back here once payments open.",
       action: "About membership",
     });
     const endsSoon = summary(

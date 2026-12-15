@@ -51,7 +51,8 @@ describe("analytics time buckets (India time)", () => {
       "2025-12-01",
       "2026-01-01",
     ]);
-    expect(buckets.at(-1)).toMatchObject({ label: "Jan 2026", short: "Jan 26" });
+    // The apostrophe marks the year, so the axis never reads "Jan 26" as a date.
+    expect(buckets.at(-1)).toMatchObject({ label: "Jan 2026", short: "Jan ’26" });
   });
 
   it("truncates in India time with Monday weeks", () => {
@@ -149,7 +150,11 @@ describe("website verification readiness", () => {
     expect(items.find((item) => item.key === "sellerName")?.detail).toContain("brand name");
     // Where the phone appears, as the settings form's "Support contact" description says.
     expect(items.find((item) => item.key === "supportPhone")?.detail).toBe(
-      "Add a phone number for the contact, about and policy pages, the site footer and the home page's structured data.",
+      "Add a phone number for the contact, about and policy pages, the site footer and the home page’s structured data.",
+    );
+    // Copy uses typographic quotes, like the rest of the console.
+    expect(items.find((item) => item.key === "sellerName")?.detail).toBe(
+      "“FORGE” is the brand name, so the public pages show no legal name. Add the registered legal name.",
     );
     expect(items.find((item) => item.key === "gstin")?.optional).toBe(true);
     expect(items.find((item) => item.key === "legalReviewed")).toMatchObject({ label: "Legal pages reviewed by your adviser", optional: false });
@@ -171,8 +176,9 @@ describe("website verification readiness", () => {
     expect(items.find((item) => item.key === "supportEmail")?.detail).toContain("support@telosforge.in");
     // Where the address appears, as the settings form's "Billing details" description says.
     expect(items.find((item) => item.key === "sellerAddress")?.detail).toBe(
-      "Printed on invoices and shown on the contact, about and policy pages, in the site footer and in the home page's structured data.",
+      "Printed on invoices and shown on the contact, about and policy pages, in the site footer and in the home page’s structured data.",
     );
+    expect(items.find((item) => item.key === "sellerName")?.detail).toBe("Shown as “Telos Forge Private Limited”.");
   });
 });
 

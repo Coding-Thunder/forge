@@ -5,11 +5,13 @@ import { MailIcon } from "lucide-react";
 import { ProposalForm } from "@/components/proposals/proposal-form";
 import { toRoute } from "@/components/layout/nav";
 import { ResendVerificationButton } from "@/components/layout/resend-verification-button";
+import { SAMPLE_CLIENT, SAMPLE_JOB_NOTE, SAMPLE_LISTING } from "@/components/marketplace/sample-copy";
 import { Container } from "@/components/shared/container";
 import { KeyValueList } from "@/components/shared/key-value-list";
 import { MoneyRange } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -64,8 +66,8 @@ function blockCopy(reason: ApplyBlockReason, context: ApplyContextDTO): BlockCop
       };
     case "DEMO_LISTING":
       return {
-        title: "This is a sample listing",
-        description: "Sample listings show how FORGE works and can't receive proposals.",
+        title: SAMPLE_LISTING,
+        description: SAMPLE_JOB_NOTE,
         action: { label: "Back to jobs", href: toRoute("/jobs") },
       };
     case "REAL_LISTING":
@@ -106,6 +108,8 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
 
   const { job, usage, invitation } = context;
   const block = context.block ? blockCopy(context.block, context) : null;
+  // A sample job never takes a proposal from a real account (§17): the page says so in its title and leaves out the allowance.
+  const sampleListing = context.block === "DEMO_LISTING";
   const hourly = job.budgetType === "HOURLY";
   const previous = context.previous;
   const usablePortfolio = new Set(context.portfolio.map((item) => item.id));
@@ -113,7 +117,7 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
   return (
     <Container size="lg" className="py-8 lg:py-10">
       <PageHeader
-        title="Send a proposal"
+        title={sampleListing ? "This job can't receive proposals" : "Send a proposal"}
         description={job.title}
         breadcrumbs={[
           { label: "Jobs", href: toRoute("/jobs") },
@@ -185,12 +189,25 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
               <p className="text-muted-foreground">{job.excerpt}</p>
               <KeyValueList
                 items={[
-                  { label: "Client", value: job.clientName },
+                  {
+                    label: "Client",
+                    value: job.isDemo ? (
+                      <span className="inline-flex flex-wrap items-center gap-1.5 sm:justify-end">
+                        {job.clientName}
+                        <SampleBadge label={SAMPLE_CLIENT} />
+                      </span>
+                    ) : (
+                      job.clientName
+                    ),
+                  },
                   {
                     label: "Budget",
-                    value: (
+                    value: hourly ? (
+                      // "/hr" already says the job is hourly.
+                      <MoneyRange min={job.budgetMin} max={job.budgetMax} per="hour" />
+                    ) : (
                       <>
-                        <MoneyRange min={job.budgetMin} max={job.budgetMax} per={hourly ? "hour" : undefined} />{" "}
+                        <MoneyRange min={job.budgetMin} max={job.budgetMax} />{" "}
                         <span className="text-muted-foreground">({BUDGET_TYPE_LABELS[job.budgetType].toLowerCase()})</span>
                       </>
                     ),
@@ -216,7 +233,7 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
             </div>
           </Section>
 
-          {usage ? (
+          {usage && !sampleListing ? (
             <Section variant="card" title="Proposals this month">
               <div className="space-y-2 text-sm">
                 <p>

@@ -63,14 +63,21 @@ const COLUMNS: DataTableColumn<AdminSubscriptionListItemDTO>[] = [
   {
     id: "status",
     header: "Status",
-    cell: (subscription) => (
-      <div className="space-y-0.5">
-        <StatusBadge kind="subscription" status={subscription.status} />
-        {subscription.endedReason ? (
-          <p className="type-caption text-muted-foreground">{SUBSCRIPTION_ENDED_REASON_LABELS[subscription.endedReason]}</p>
-        ) : null}
-      </div>
-    ),
+    cell: (subscription) => {
+      // The effective state (§18 expiry on read): a stored ACTIVE whose period has ended shows as expired
+      // before the maintenance run sweeps it, as the summary, the users list and analytics count it.
+      const lapsed = subscription.status === "ACTIVE" && !subscription.running;
+      return (
+        <div className="space-y-0.5">
+          <StatusBadge kind="subscription" status={lapsed ? "EXPIRED" : subscription.status} />
+          {lapsed ? (
+            <p className="type-caption text-muted-foreground">Period ended</p>
+          ) : subscription.endedReason ? (
+            <p className="type-caption text-muted-foreground">{SUBSCRIPTION_ENDED_REASON_LABELS[subscription.endedReason]}</p>
+          ) : null}
+        </div>
+      );
+    },
   },
   {
     id: "environment",
@@ -117,22 +124,28 @@ export default async function AdminSubscriptionsPage({ searchParams }: PageProps
         description="Membership records for every member. Paid memberships come from verified Razorpay payments; complimentary ones were granted by a super admin and are never revenue."
       />
       <div className="space-y-6">
-        <StatGrid>
+        {/*
+          One card per column on wide screens; on two columns the total spans the row above the plans.
+          A plan's headline is its live paid count only: test-mode memberships are never added to it (§17).
+          The plan cards carry no icon, so "(paid live)" never truncates on a tablet-width column.
+        */}
+        <StatGrid className="xl:grid-cols-3">
           <StatCard
             label="Active members"
             value={formatNumber(summary.total)}
             hint="Genuine accounts whose membership gives access now"
             icon={BadgeCheckIcon}
+            className="sm:col-span-2 xl:col-span-1"
           />
           {summary.plans.map((plan) => (
             <StatCard
               key={plan.plan}
-              label={SUBSCRIPTION_PLAN_LABELS[plan.plan]}
+              label={`${SUBSCRIPTION_PLAN_LABELS[plan.plan]} (paid live)`}
               value={formatNumber(plan.paidLive)}
               hint={
                 summary.testModeVisible
-                  ? `Paid live · ${formatNumber(plan.paidTest)} test mode · ${formatNumber(plan.complimentary)} complimentary`
-                  : `Paid live · ${formatNumber(plan.complimentary)} complimentary`
+                  ? `${formatNumber(plan.paidTest)} test mode · ${formatNumber(plan.complimentary)} complimentary`
+                  : `${formatNumber(plan.complimentary)} complimentary`
               }
             />
           ))}

@@ -360,7 +360,8 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
   PENDING: "Awaiting payment",
   ACTIVE: "Active",
-  EXPIRED: "Ended",
+  /** The same word as MEMBERSHIP_STATUS_LABELS.EXPIRED, so the console names the ended state one way. */
+  EXPIRED: "Expired",
   FAILED: "Payment failed",
 };
 

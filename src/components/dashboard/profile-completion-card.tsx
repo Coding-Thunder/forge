@@ -37,7 +37,9 @@ export function ProfileCompletionCard({ checklist, profileHref, readOnly = false
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <Progress value={checklist.percent} aria-label="Profile completion" className="h-2 flex-1" />
-          <span className="type-figure shrink-0 font-medium text-foreground">{checklist.percent}% complete</span>
+          <span className="shrink-0 font-medium text-foreground">
+            <span className="type-figure">{checklist.percent}%</span> complete
+          </span>
         </div>
         <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           {missing.map((item) => (

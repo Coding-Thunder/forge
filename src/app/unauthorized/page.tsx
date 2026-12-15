@@ -91,11 +91,11 @@ export default async function UnauthorizedPage() {
     <StatusPage
       code="403"
       title="Sign in to continue"
-      description="This page is only available to signed-in members with the right kind of account. Log in, or create an account to get started."
+      description="This page is only available to signed-in members with the right kind of account. Sign in, or create an account to get started."
       actions={
         <>
           <Button asChild>
-            <Link href={toRoute(PATHS.login)}>Log in</Link>
+            <Link href={toRoute(PATHS.login)}>Sign in</Link>
           </Button>
           <Button asChild variant="outline">
             <Link href={toRoute(PATHS.register)}>Create an account</Link>

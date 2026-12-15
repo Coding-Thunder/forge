@@ -20,7 +20,7 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
   parseJobSearchParams,
 } from "@/lib/validation/marketplace";
-import { requireViewer } from "@/server/auth/viewer";
+import { requireViewer, type Viewer } from "@/server/auth/viewer";
 import { getMarketplaceFilterOptions } from "@/server/services/marketplace/filter-options";
 import { searchJobs } from "@/server/services/marketplace/jobs";
 import { getSavedJobIds } from "@/server/services/marketplace/saved-jobs";
@@ -36,11 +36,20 @@ export const metadata: Metadata = {
  * The page's description, and its form while samples are on show (§17). That
  * form also says real jobs rank first in every sort (`genuineFirst`), so a
  * real job listed above a sample with a larger budget under "Highest budget"
- * is what members expect.
+ * is what members expect. Only freelancers can save jobs, and only jobs of
+ * their own realm, so the last sentence follows the viewer.
  */
-const DESCRIPTION = "Open jobs from clients on FORGE. Search by keyword, filter by skill and budget, and save jobs to come back to.";
-const SAMPLE_DESCRIPTION =
-  "Open jobs on FORGE. Sample listings are marked “Sample” and can't receive proposals. Real jobs come first, whichever way you sort. Search by keyword, filter by skill and budget, and save jobs to come back to.";
+const INTRO = "Open jobs from clients on FORGE.";
+const SAMPLE_INTRO =
+  "Open jobs on FORGE. Sample listings are marked “Sample” and can't receive proposals. Real jobs come first, whichever way you sort.";
+
+function jobsDescription(viewer: Pick<Viewer, "role" | "isDemo">, samples: boolean): string {
+  const tools =
+    viewer.role === "FREELANCER"
+      ? `Search by keyword, filter by skill and budget, and save ${samples && !viewer.isDemo ? "real jobs" : "jobs"} to come back to.`
+      : "Search by keyword and filter by skill and budget.";
+  return `${samples ? SAMPLE_INTRO : INTRO} ${tools}`;
+}
 
 /** Member job search (§24 `/jobs`): URL-driven search, filters, sorting and pagination. */
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
@@ -100,10 +109,11 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
 
   return (
     <Container className="py-6 md:py-8">
-      <PageHeader title="Jobs" description={sampleDisclosure ? SAMPLE_DESCRIPTION : DESCRIPTION} />
+      <PageHeader title="Jobs" description={jobsDescription(viewer, sampleDisclosure !== null)} />
       <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside aria-label="Job filters" className="hidden lg:block">
-          <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border bg-card p-4 shadow-2xs">{filters}</div>
+          {/* Grows with the page (no sticky inner scroll), so every filter stays in view. */}
+          <div className="rounded-lg border bg-card p-4 shadow-2xs">{filters}</div>
         </aside>
         <div className="min-w-0 space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

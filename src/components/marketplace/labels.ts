@@ -1,4 +1,4 @@
-import { formatNumber, pluralize } from "@/lib/format";
+import { pluralize } from "@/lib/format";
 import type { LastActiveBucket } from "@/server/services/marketplace/types";
 
 /**
@@ -28,9 +28,9 @@ export function lastActiveLabel(bucket: LastActiveBucket | null): string | null 
   return bucket ? LAST_ACTIVE_LABELS[bucket] : null;
 }
 
-/** "4.8" (one decimal). */
+/** "4.8", "5.0" (always one decimal, so ratings line up in a list). */
 export function ratingValueLabel(ratingAvg: number): string {
-  return formatNumber(Math.round(ratingAvg * 10) / 10, 1);
+  return (Math.round(ratingAvg * 10) / 10).toFixed(1);
 }
 
 /** "4.8 out of 5 from 23 reviews", or "No reviews yet". */

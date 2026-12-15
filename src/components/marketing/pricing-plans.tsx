@@ -18,6 +18,13 @@ interface PlanView {
   lines: string[];
 }
 
+/** "First 2 months ₹79 each" ("First month ₹79" for one payment): the offer itself, since the card's big figure is the regular price. */
+function introBadge(intro: PricingOverviewDTO["intro"]): string | null {
+  if (!intro) return null;
+  const price = formatMoney(intro.price);
+  return intro.periods === 1 ? `First month ${price}` : `First ${intro.periods} months ${price} each`;
+}
+
 function planViews(pricing: PricingOverviewDTO): PlanView[] {
   const compact = (lines: (string | null)[]) => lines.filter((line): line is string => Boolean(line));
   return [
@@ -26,7 +33,7 @@ function planViews(pricing: PricingOverviewDTO): PlanView[] {
       title: "Monthly",
       price: pricing.monthly.price,
       unit: "a month",
-      badge: pricing.intro ? "Introductory price" : null,
+      badge: introBadge(pricing.intro),
       lines: compact([introText(pricing), "Prepaid for 1 month at a time"]),
     },
     {

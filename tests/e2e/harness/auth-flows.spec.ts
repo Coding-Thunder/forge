@@ -24,7 +24,7 @@ const PAGES: Record<string, string> = {
   <label for="password">Password</label><input id="password" type="password">
   <button type="button" aria-label="Show password">Show</button>
   <label for="confirmPassword">Confirm password</label><input id="confirmPassword" type="password">
-  <input id="terms" type="checkbox"><label for="terms">I accept the Terms of Service and the Privacy Policy</label>
+  <input id="terms" type="checkbox"><label for="terms">I agree to the terms of use and the privacy policy</label>
   <button type="submit">Create account</button>
 </form></main>
 <script>

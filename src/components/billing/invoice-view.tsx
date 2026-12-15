@@ -91,21 +91,22 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
           />
         </div>
 
+        {/* Fits a 360 px phone: below sm the description wraps and the money columns keep their width. */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem] text-left">
+          <table className="w-full text-left sm:min-w-[28rem]">
             <caption className="sr-only">Invoice items</caption>
             <thead>
               <tr className="border-b text-muted-foreground">
-                <th scope="col" className="py-2 pr-4 font-medium">
+                <th scope="col" className="py-2 pr-2 font-medium sm:pr-4">
                   Description
                 </th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">
+                <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">
                   Qty
                 </th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">
+                <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">
                   Unit price
                 </th>
-                <th scope="col" className="py-2 pl-4 text-right font-medium">
+                <th scope="col" className="py-2 pl-2 text-right font-medium sm:pl-4">
                   Amount
                 </th>
               </tr>
@@ -113,12 +114,12 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
             <tbody>
               {invoice.lineItems.map((item, index) => (
                 <tr key={`${item.description}-${index}`} className="border-b align-top">
-                  <td className="py-3 pr-4">{item.description}</td>
-                  <td className="px-4 py-3 text-right type-figure">{item.quantity}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="py-3 pr-2 sm:pr-4">{item.description}</td>
+                  <td className="px-2 py-3 text-right type-figure sm:px-4">{item.quantity}</td>
+                  <td className="px-2 py-3 text-right whitespace-nowrap sm:px-4">
                     <Money amount={item.unitAmount} currency={invoice.currency} />
                   </td>
-                  <td className="py-3 pl-4 text-right">
+                  <td className="py-3 pl-2 text-right whitespace-nowrap sm:pl-4">
                     <Money amount={item.amount} currency={invoice.currency} />
                   </td>
                 </tr>
@@ -127,21 +128,22 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
           </table>
         </div>
 
-        <dl className="ml-auto grid w-full max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
+        {/* No column gap: the space before each amount is padding, so the rule above "Total paid" runs unbroken. */}
+        <dl className="ml-auto grid w-full max-w-xs grid-cols-[1fr_auto] gap-y-1.5">
           <dt className="text-muted-foreground">Subtotal</dt>
-          <dd className="text-right">
+          <dd className="pl-6 text-right">
             <Money amount={invoice.subtotal} currency={invoice.currency} />
           </dd>
           {invoice.tax > 0 ? (
             <>
               <dt className="text-muted-foreground">{invoice.taxLabel ?? "Tax"}</dt>
-              <dd className="text-right">
+              <dd className="pl-6 text-right">
                 <Money amount={invoice.tax} currency={invoice.currency} />
               </dd>
             </>
           ) : null}
           <dt className="border-t pt-2 font-medium">Total paid</dt>
-          <dd className="border-t pt-2 text-right font-medium">
+          <dd className="border-t pt-2 pl-6 text-right font-medium">
             <Money amount={invoice.total} currency={invoice.currency} />
           </dd>
         </dl>

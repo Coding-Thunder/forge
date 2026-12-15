@@ -92,7 +92,7 @@ export interface TimeBucket {
   start: Date;
   /** "14 Dec 2026", "Week of 8 Dec 2026", "Dec 2026". */
   label: string;
-  /** Axis label: "14 Dec", "8 Dec", "Dec 26". */
+  /** Axis label: "14 Dec", "8 Dec", "Dec ’26" (the apostrophe marks the year, so a month never reads as a day). */
   short: string;
 }
 
@@ -125,7 +125,7 @@ export function bucketKey(date: Date): string {
 
 function describe(start: Date, interval: GrowthInterval): Pick<TimeBucket, "label" | "short"> {
   const { year, month, day } = istDay(start);
-  if (interval === "month") return { label: `${MONTHS[month]} ${year}`, short: `${MONTHS[month]} ${String(year).slice(2)}` };
+  if (interval === "month") return { label: `${MONTHS[month]} ${year}`, short: `${MONTHS[month]} ’${String(year).slice(2)}` };
   const dayMonth = `${day} ${MONTHS[month]}`;
   if (interval === "week") return { label: `Week of ${dayMonth} ${year}`, short: dayMonth };
   return { label: `${dayMonth} ${year}`, short: dayMonth };

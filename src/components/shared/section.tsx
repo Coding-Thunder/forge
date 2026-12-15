@@ -10,6 +10,8 @@ export interface SectionProps extends Omit<React.ComponentProps<"section">, "tit
   variant?: "plain" | "card";
   /** Remove the inner padding of a `card` section (for full-width tables and lists). */
   flush?: boolean;
+  /** `marketing` gives the heading the larger scale of long marketing pages (/about, /pricing, §23); app screens keep `default`. */
+  size?: "default" | "marketing";
   contentClassName?: string;
 }
 
@@ -20,6 +22,7 @@ export function Section({
   actions,
   variant = "plain",
   flush = false,
+  size = "default",
   className,
   contentClassName,
   children,
@@ -45,7 +48,7 @@ export function Section({
         >
           <div className="min-w-0 space-y-0.5">
             {title ? (
-              <h2 id={headingId} className="type-title-4 text-foreground">
+              <h2 id={headingId} className={cn(size === "marketing" ? "type-title-2" : "type-title-4", "text-foreground")}>
                 {title}
               </h2>
             ) : null}

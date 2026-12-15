@@ -193,14 +193,14 @@ export default async function PricingPage() {
             </p>
           </div>
 
-          <Section title="What membership unlocks" description="Limits come from the current membership terms and apply to every member.">
+          <Section size="marketing" title="What membership unlocks" description="Limits come from the current membership terms and apply to every member.">
             <MembershipUnlocks pricing={overview.data.pricing} />
             <p className="mt-4 text-muted-foreground">
               Without a membership you can still create an account, set up your profile and portfolio, and manage your settings.
             </p>
           </Section>
 
-          <Section title="How billing works">
+          <Section size="marketing" title="How billing works">
             <div className={cn("rounded-xl border bg-card p-5 shadow-2xs sm:p-6", PROSE_CLASS)}>
               <ul>
                 {RENEWAL_TERMS.map((term) => (
@@ -215,7 +215,7 @@ export default async function PricingPage() {
             </div>
           </Section>
 
-          <Section id="faq" title="Questions about membership" className="scroll-mt-24">
+          <Section id="faq" size="marketing" title="Questions about membership" className="scroll-mt-24">
             <FaqList items={faqItems(overview.data.pricing)} />
           </Section>
         </div>

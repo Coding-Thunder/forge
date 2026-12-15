@@ -14,7 +14,7 @@ export interface DemoBadgeProps {
  * Member-facing pages never show it: they mark each sample with `SampleBadge`
  * and explain samples in the site notice (DemoEnvironmentBanner).
  */
-export function DemoBadge({ label = "Demo", className }: DemoBadgeProps) {
+export function DemoBadge({ label = "Sample", className }: DemoBadgeProps) {
   return (
     <Badge
       variant="outline"

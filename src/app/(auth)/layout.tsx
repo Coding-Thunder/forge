@@ -14,7 +14,7 @@ const POINTS = [
   },
   {
     title: "Keep everything together",
-    body: "Messages, files, payments records and reviews stay attached to the work they belong to.",
+    body: "Messages, files, payment records and reviews stay attached to the work they belong to.",
   },
 ] as const;
 

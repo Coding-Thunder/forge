@@ -6,14 +6,16 @@ import ClientDashboardPage from "@/app/client/dashboard/page";
 import FreelancerDashboardPage from "@/app/dashboard/page";
 import { toClientViewer } from "@/components/layout/client-viewer";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
-import { SAMPLE_ACCOUNT_MEMBERSHIP, SAMPLE_AMOUNTS_NOTE } from "@/components/marketplace/sample-copy";
+import { SAMPLE_ACCOUNT_MEMBERSHIP, SAMPLE_AMOUNTS_NOTE, SAMPLE_NO_MATCHES } from "@/components/marketplace/sample-copy";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { requireRole } from "@/server/auth/viewer";
+import { clearCache } from "@/server/cache";
 import { toObjectId } from "@/server/db/dto";
 import {
   createClientUser,
   createContract,
+  createDemoMetadata,
   createFreelancerUser,
   createJob,
   createMilestone,
@@ -127,6 +129,22 @@ describe("freelancer dashboard page", () => {
     for (const href of ["/dashboard/jobs", "/dashboard/applications", "/dashboard/saved-jobs", "/dashboard/earnings", "/dashboard/notifications"]) {
       expect(html).toContain(`href="${href}"`);
     }
+  });
+
+  it("says no real job matches yet, and leads Find work to Most recent, while samples are listed", async () => {
+    await signedInAs({ role: "FREELANCER", fullName: "Meera Iyer" });
+    // Recommendations come from the viewer's own realm only (§17), so a listed sample job never fills them.
+    await createJob({ isDemo: true });
+    await createPlatformSettings({ features: { demoMode: true } });
+    await createDemoMetadata({ status: "COMPLETE" });
+    clearCache();
+
+    const { html, text } = await renderDashboard("FREELANCER");
+
+    expect(text).toContain(SAMPLE_NO_MATCHES.title);
+    expect(text).toContain(SAMPLE_NO_MATCHES.body);
+    expect(text).not.toContain("No matching jobs right now");
+    expect(html).toContain('href="/dashboard/jobs?tab=recent"');
   });
 
   it("charts this week's proposals and lists them in the activity feed", async () => {

@@ -8,7 +8,12 @@ import { jobsCompletedLabel, lastActiveLabel, locationLabel } from "@/components
 import { PortfolioGrid } from "@/components/marketplace/portfolio-grid";
 import { RatingSummary } from "@/components/marketplace/rating-summary";
 import { ReviewList } from "@/components/marketplace/review-list";
-import { SAMPLE_ACCOUNT_PROFILE_NOTE, SAMPLE_PROFILE, SAMPLE_PROFILE_NOTE } from "@/components/marketplace/sample-copy";
+import {
+  SAMPLE_ACCOUNT_PROFILE_NOTE,
+  SAMPLE_PROFILE,
+  SAMPLE_PROFILE_NO_REVIEWS,
+  SAMPLE_PROFILE_NOTE,
+} from "@/components/marketplace/sample-copy";
 import { SkillList } from "@/components/marketplace/skill-list";
 import { MessageButton } from "@/components/messages/message-button";
 import { ReportButton } from "@/components/reports/report-button";
@@ -138,7 +143,7 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
                 {canMessage ? (
                   <MessageButton userId={user.id} context={{ type: "DIRECT" }} label="Message" variant="outline" />
                 ) : null}
-                <CopyButton value={absoluteUrl(`/freelancers/${user.username}`)} label="Copy profile link" variant="outline" />
+                <CopyButton value={absoluteUrl(`/freelancers/${user.username}`)} label="Copy link" showLabel variant="outline" />
                 {canReport ? <ReportButton targetType="USER" targetId={user.id} variant="icon" /> : null}
               </>
             )
@@ -198,7 +203,8 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
               description={stats.ratingCount > 0 ? <RatingSummary ratingAvg={stats.ratingAvg} ratingCount={stats.ratingCount} variant="full" /> : undefined}
             >
               <div className="space-y-4">
-                <ReviewList reviews={reviews.items} />
+                {/* A sample is never hired, so its empty list promises no reviews (§17). */}
+                <ReviewList reviews={reviews.items} emptyDescription={data.isDemo ? SAMPLE_PROFILE_NO_REVIEWS : undefined} />
                 {reviews.totalPages > 1 ? (
                   <Pagination
                     page={reviews.page}

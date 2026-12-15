@@ -38,6 +38,19 @@ function OnOff({ on }: { on: boolean }) {
   return <ToneBadge tone={on ? "success" : "neutral"}>{on ? "On" : "Off"}</ToneBadge>;
 }
 
+/** An email address that wraps after the "@" on narrow screens, never inside a word. */
+function EmailAddress({ email }: { email: string }) {
+  const at = email.lastIndexOf("@");
+  if (at === -1) return email;
+  return (
+    <>
+      {email.slice(0, at + 1)}
+      <wbr />
+      {email.slice(at + 1)}
+    </>
+  );
+}
+
 /** The command the operator runs on production (owner decision 2026-12-15); the page never runs it and names no flags. */
 const PRODUCTION_SEED_COMMAND = "pnpm marketplace:seed-production";
 
@@ -110,7 +123,7 @@ export default async function AdminDemoDataPage() {
           <>
             <DemoBadge label="Demo records" />
             <span className="text-sm text-muted-foreground">{pluralize(overview.total, "demo record")}</span>
-            <ToneBadge tone={demoMode ? "info" : "neutral"}>{demoMode ? "Demo mode on" : "Demo mode off"}</ToneBadge>
+            <ToneBadge tone={demoMode ? "info" : "neutral"}>{demoMode ? "Show demo data: on" : "Show demo data: off"}</ToneBadge>
           </>
         }
       />
@@ -190,12 +203,12 @@ export default async function AdminDemoDataPage() {
               <KeyValueList
                 items={[
                   {
-                    label: "Demo mode",
+                    label: "Show demo data",
                     value: <OnOff on={demoMode} />,
                     hint: "While on, sample listings and profiles appear in the marketplace with their “Sample” labels, and every page shows a short notice that most or some listings are samples.",
                   },
                   {
-                    label: "Sample account sign-in",
+                    label: "Showcase sign-ins",
                     value: <OnOff on={showcaseLogins} />,
                     hint: onProduction
                       ? "Keep it off: the production seed creates no sample sign-in accounts, so no sample account can sign in."
@@ -212,7 +225,7 @@ export default async function AdminDemoDataPage() {
                       ]),
                   ...overview.showcase.accounts.map((account) => ({
                     label: account.role === "FREELANCER" ? "Sample freelancer" : "Sample client",
-                    value: <span className="break-all">{account.email}</span>,
+                    value: <EmailAddress email={account.email} />,
                     hint: onProduction
                       ? "Not created on production: sample sign-in accounts exist only on development databases"
                       : account.exists
@@ -224,7 +237,7 @@ export default async function AdminDemoDataPage() {
               {managesShowcase ? <ShowcaseAccountActions accountsExist={showcaseExists} /> : null}
               <p className="text-sm">
                 <Link href={toRoute(PATHS.admin.settings)} className="font-medium text-primary underline-offset-4 hover:underline">
-                  Change demo mode and sample sign-in in platform settings
+                  Change Show demo data and Showcase sign-ins in platform settings
                 </Link>
               </p>
             </div>

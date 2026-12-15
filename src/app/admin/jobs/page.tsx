@@ -12,7 +12,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { StatusBadge, ToneBadge } from "@/components/shared/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { JOB_STATUSES, JOB_STATUS_LABELS, MODERATION_STATUSES, MODERATION_STATUS_LABELS } from "@/lib/domain/enums";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatNumber, pluralize } from "@/lib/format";
 import { parsePageParams } from "@/lib/pagination";
 import { requireRole } from "@/server/auth/viewer";
 import { listAdminJobs, parseAdminJobFilters, type AdminJobListItemDTO } from "@/server/services/admin/jobs";
@@ -38,10 +38,13 @@ const COLUMNS: DataTableColumn<AdminJobListItemDTO>[] = [
           ) : (
             <span className="font-medium text-foreground">{job.title}</span>
           )}
-          {job.isDemo ? <DemoBadge /> : null}
-          {job.visibility === "INVITE_ONLY" ? <ToneBadge tone="neutral">Invite only</ToneBadge> : null}
         </div>
-        <p className="truncate text-xs text-muted-foreground">{job.categoryName ?? "No category"}</p>
+        {/* The badges sit beside the category, so they never drop under a long title. */}
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="line-clamp-2 min-w-0">{job.categoryName ?? "No category"}</span>
+          {job.visibility === "INVITE_ONLY" ? <ToneBadge tone="neutral">Invite only</ToneBadge> : null}
+          {job.isDemo ? <DemoBadge /> : null}
+        </p>
         {job.moderationReason && job.moderationStatus !== "OK" ? (
           <p className="text-xs text-muted-foreground">Moderation note: {job.moderationReason}</p>
         ) : null}
@@ -68,8 +71,11 @@ const COLUMNS: DataTableColumn<AdminJobListItemDTO>[] = [
     align: "right",
     cell: (job) => (
       <span className="tabular-nums">
-        {formatNumber(job.proposalCount)}
-        <span className="text-muted-foreground"> · {formatNumber(job.hiredCount)}/{formatNumber(job.freelancersNeeded)} hired</span>
+        {pluralize(job.proposalCount, "proposal")}
+        <span className="text-muted-foreground">
+          {" · "}
+          <span className="whitespace-nowrap">{`${formatNumber(job.hiredCount)} of ${formatNumber(job.freelancersNeeded)} hired`}</span>
+        </span>
       </span>
     ),
   },

@@ -7,7 +7,7 @@ import { buildMetadata } from "@/lib/seo";
 import { getSampleDisclosure, getSiteFacts, loadSafely, type SiteFactsDTO } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
-  title: "Privacy",
+  title: "Privacy policy",
   description:
     "What FORGE collects, how it is used, who can see what, how support access and payments work, which cookies are set, and the choices you have.",
   path: "/privacy",

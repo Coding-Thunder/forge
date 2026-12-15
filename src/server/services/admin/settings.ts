@@ -44,9 +44,9 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       label: "Legal business name",
       state: legalName ? "done" : "missing",
       detail: legalName
-        ? `Shown as "${legalName}".`
+        ? `Shown as “${legalName}”.`
         : billing.sellerName.trim()
-          ? `"${billing.sellerName.trim()}" is the brand name, so the public pages show no legal name. Add the registered legal name.`
+          ? `“${billing.sellerName.trim()}” is the brand name, so the public pages show no legal name. Add the registered legal name.`
           : "Add the registered legal name.",
       optional: false,
     },
@@ -55,7 +55,7 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       label: "Registered address",
       state: billing.sellerAddress ? "done" : "missing",
       detail: billing.sellerAddress
-        ? "Printed on invoices and shown on the contact, about and policy pages, in the site footer and in the home page's structured data."
+        ? "Printed on invoices and shown on the contact, about and policy pages, in the site footer and in the home page’s structured data."
         : "Add the registered business address.",
       optional: false,
     },
@@ -79,7 +79,7 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       state: support.phone ? "done" : "missing",
       detail: support.phone
         ? `Shown as ${support.phone}.`
-        : "Add a phone number for the contact, about and policy pages, the site footer and the home page's structured data.",
+        : "Add a phone number for the contact, about and policy pages, the site footer and the home page’s structured data.",
       optional: false,
     },
     {
@@ -88,7 +88,7 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       state: legal.reviewed ? "done" : "missing",
       detail: legal.reviewed
         ? "The terms, privacy, refund and shipping pages show no draft notice."
-        : "Have an adviser review the terms, privacy, refund and shipping pages, then switch on \"Legal pages reviewed\". Until then each page shows a draft notice.",
+        : "Have an adviser review the terms, privacy, refund and shipping pages, then switch on “Legal pages reviewed”. Until then each page shows a draft notice.",
       optional: false,
     },
   ];

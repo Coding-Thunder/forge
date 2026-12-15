@@ -26,6 +26,12 @@ import { updatePlatformSettingsAction } from "@/server/actions/admin/settings";
  * overwrites someone else's newer change.
  */
 
+/**
+ * The details the "Website verification readiness" checklist counts as
+ * required (§28): not marked optional, although the form saves them empty.
+ */
+const VERIFICATION_FIELD = "Needed for Razorpay website verification. Leave empty to hide it.";
+
 function defaultsFrom(settings: PlatformSettingsValues, version: number): AdminSettingsFormInput {
   return {
     expectedVersion: version,
@@ -166,7 +172,7 @@ export function SettingsForm({
 
       <Group
         title="Billing details"
-        description="Printed on invoices and shown on the contact, about and policy pages and in the site footer. The name and address also go in the home page's structured data."
+        description="Printed on invoices and shown on the contact, about and policy pages and in the site footer. The name and address also go in the home page’s structured data."
       >
         <TextField control={control} name="billing.sellerName" label="Legal business name" maxLength={LIMITS.settings.sellerNameMax} />
         <TextField control={control} name="billing.gstin" label="GSTIN" optional maxLength={15} />
@@ -174,7 +180,7 @@ export function SettingsForm({
           control={control}
           name="billing.sellerAddress"
           label="Registered address"
-          optional
+          description={VERIFICATION_FIELD}
           rows={3}
           maxLength={LIMITS.settings.sellerAddressMax}
           className="sm:col-span-2"
@@ -191,10 +197,10 @@ export function SettingsForm({
 
       <Group
         title="Support contact"
-        description="Shown on the contact, about and policy pages, in the site footer and in the home page's structured data. Leave empty to hide. Contact-form copies go to the address in the server's SUPPORT_EMAIL environment variable, or to this address when that variable is not set. Other emails name only SUPPORT_EMAIL, in their Questions? line and as Reply-To."
+        description="Shown on the contact, about and policy pages, in the site footer and in the home page’s structured data. Contact-form copies go to the server’s SUPPORT_EMAIL when it is set, otherwise to this address. Other emails use only SUPPORT_EMAIL for replies."
       >
-        <TextField control={control} name="support.email" label="Support email" type="email" optional />
-        <TextField control={control} name="support.phone" label="Support phone" type="tel" optional />
+        <TextField control={control} name="support.email" label="Support email" type="email" description={VERIFICATION_FIELD} />
+        <TextField control={control} name="support.phone" label="Support phone" type="tel" description={VERIFICATION_FIELD} />
       </Group>
 
       <Section variant="card" title="Legal pages" description="The terms, privacy policy, refund policy and shipping policy.">

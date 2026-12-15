@@ -20,6 +20,7 @@ import { isPaymentsConfigured } from "@/lib/env";
 import { formatNumber, pluralize } from "@/lib/format";
 import { requireRole } from "@/server/auth/viewer";
 import { getFreelancerDashboard, type FreelancerDashboardDTO } from "@/server/services/dashboards";
+import { getSampleDisclosure, loadSafely } from "@/server/services/public";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -57,7 +58,12 @@ function quickActions(data: FreelancerDashboardDTO, readOnly: boolean): QuickAct
  */
 export default async function FreelancerDashboardPage() {
   const viewer = await requireRole("FREELANCER");
-  const data = await getFreelancerDashboard(viewer);
+  const [data, sampleDisclosure] = await Promise.all([
+    getFreelancerDashboard(viewer),
+    loadSafely("dashboard.sample_disclosure", getSampleDisclosure),
+  ]);
+  // Recommendations come from the viewer's own realm only (§17): while samples are listed, an empty list says so.
+  const samplesListed = sampleDisclosure.ok && sampleDisclosure.data !== null && !viewer.isDemo;
   const readOnly = Boolean(viewer.supportView);
   const { proposals, projects } = data;
   const findWork = (
@@ -141,7 +147,7 @@ export default async function FreelancerDashboardPage() {
               }
             />
             <ActivityFeed section={data.activity} role="FREELANCER" emptyAction={findWork} />
-            <RecommendedJobs section={data.recommendedJobs} />
+            <RecommendedJobs section={data.recommendedJobs} samplesListed={samplesListed} />
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <MembershipCard

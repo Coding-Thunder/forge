@@ -66,4 +66,8 @@ export const PROCESSOR_NOTE =
 
 /** What every membership surface says while new checkouts cannot start (docs/ARCHITECTURE.md §21). */
 export const CHECKOUT_CLOSED_NOTE =
-  "Membership checkout is not open yet. You can finish your profile now and come back here once payments open.";
+  "Membership checkout is not open yet. Your account is saved, so you can come back here once payments open.";
+
+/** The same for signed-out visitors, who have no account yet (/pricing, §18). */
+export const CHECKOUT_CLOSED_VISITOR_NOTE =
+  "Membership checkout is not open yet. You can create an account and set up your profile now, and buy a membership once payments open.";

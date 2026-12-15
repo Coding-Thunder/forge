@@ -11,9 +11,10 @@ import { cn } from "@/lib/utils";
 
 type SearchTarget = "jobs" | "talent";
 
+// Short placeholders that fit a 360 px screen; the toggle and the labels say what is searched.
 const TARGETS = {
-  jobs: { action: "/jobs", label: "Search jobs", placeholder: "Search jobs, e.g. React developer or logo design" },
-  talent: { action: "/freelancers", label: "Search freelancers", placeholder: "Search freelancers, e.g. UX researcher or Python" },
+  jobs: { action: "/jobs", label: "Search jobs", placeholder: "e.g. React developer" },
+  talent: { action: "/freelancers", label: "Search freelancers", placeholder: "e.g. UX researcher" },
 } as const;
 
 /**
@@ -41,10 +42,11 @@ export function MarketplaceSearch({ className }: { className?: string }) {
         spacing={0}
         className="bg-card"
       >
-        <ToggleGroupItem value="jobs" className="px-4 data-[state=on]:bg-foreground data-[state=on]:text-background">
+        {/* The selected option takes the ember fill: a dark fill would vanish into the dark hero. */}
+        <ToggleGroupItem value="jobs" className="px-4 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
           Jobs
         </ToggleGroupItem>
-        <ToggleGroupItem value="talent" className="px-4 data-[state=on]:bg-foreground data-[state=on]:text-background">
+        <ToggleGroupItem value="talent" className="px-4 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
           Talent
         </ToggleGroupItem>
       </ToggleGroup>

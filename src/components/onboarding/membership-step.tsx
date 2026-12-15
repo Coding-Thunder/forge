@@ -109,7 +109,7 @@ export function MembershipStep({
       <MembershipValue role={role} data={data} />
       <MembershipCheckout next={toRoute(onboardingStepPath(10))} context="onboarding" hideEmailNotice={state === "VERIFY_EMAIL"} />
       <StepFooter backHref={backHref}>
-        <span className="type-caption text-muted-foreground sm:text-right">The next step opens once your payment is confirmed.</span>
+        <span className="type-caption text-muted-foreground sm:text-right">The next step opens once your membership is active.</span>
       </StepFooter>
     </div>
   );

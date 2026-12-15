@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { CATEGORY_ICONS, CATEGORY_ICON_NAMES, DEFAULT_CATEGORY_ICON, isCategoryIconName } from "@/lib/domain/category-icons";
 import { LIMITS } from "@/lib/domain/limits";
-import { pluralize } from "@/lib/format";
+import { formatNumber, pluralize } from "@/lib/format";
 import { categoryFormSchema, skillFormSchema } from "@/lib/validation/admin";
 import { objectIdSchema } from "@/lib/validation/common";
 import {
@@ -346,12 +346,13 @@ export function CategoryManager({ categories, skills }: { categories: AdminCateg
                     <p className="font-mono text-xs text-muted-foreground">/{category.slug}</p>
                     {category.description ? <p className="text-sm text-muted-foreground">{category.description}</p> : null}
                     <p className="type-caption text-muted-foreground">
-                      {pluralize(category.activeSkillCount, "active skill")} of {category.skillCount} ·{" "}
+                      {formatNumber(category.activeSkillCount)} of {pluralize(category.skillCount, "skill")} active ·{" "}
                       {pluralize(category.jobCount.genuine, "genuine job")}
                       {category.jobCount.sample > 0 ? ` · ${pluralize(category.jobCount.sample, "sample job")}` : null}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1">
+                  {/* Below sm the actions take a row of their own under the text, so the text keeps the card's width. */}
+                  <div className="flex w-full flex-wrap items-center gap-1 pl-13 sm:w-auto sm:pl-0">
                     <MoveButtons category={category} first={index === 0} last={index === categories.length - 1} />
                     <CategoryDialog
                       category={category}

@@ -188,6 +188,9 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
   const membership = user.membership;
   const hasRunningMembership = membership.status === "ACTIVE";
   const subscription = user.subscription;
+  // A membership paid with Razorpay test keys: no money moved, so its source says so.
+  const paidInTestMode =
+    membership.source === "PAYMENT" && subscription !== null && subscription.id === membership.subscriptionId && subscription.environment === "TEST";
   // Portfolio projects and reviews are moderated with admin.reports.manage, like reported content.
   const moderatesContent = can(viewer.role, "admin.reports.manage");
   const [portfolio, reviews] = await Promise.all([
@@ -201,7 +204,10 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
         breadcrumbs={[{ label: "Users", href: "/admin/users" }, { label: user.fullName }]}
         title={
           <span className="flex items-center gap-3">
-            <UserAvatar name={user.fullName} src={user.avatarUrl} seed={user.id} size="lg" />
+            {/* Decorative beside the name: the heading's accessible name is the person's name alone. */}
+            <span aria-hidden="true" className="shrink-0">
+              <UserAvatar name={user.fullName} src={user.avatarUrl} seed={user.id} size="lg" />
+            </span>
             <span className="min-w-0 break-words">{user.fullName}</span>
           </span>
         }
@@ -386,7 +392,11 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
                       { label: "Plan", value: membership.plan ? SUBSCRIPTION_PLAN_LABELS[membership.plan] : null },
                       {
                         label: "Source",
-                        value: user.isDemo ? "Sample data" : membership.source ? SUBSCRIPTION_SOURCE_LABELS[membership.source] : null,
+                        value: user.isDemo
+                          ? "Sample data"
+                          : membership.source
+                            ? `${SUBSCRIPTION_SOURCE_LABELS[membership.source]}${paidInTestMode ? " (test mode)" : ""}`
+                            : null,
                       },
                       {
                         label: membership.status === "ACTIVE" ? "Current period ends" : "Last period ended",

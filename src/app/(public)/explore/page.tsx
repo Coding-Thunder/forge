@@ -66,9 +66,10 @@ function headerAction(viewer: Viewer) {
   return null;
 }
 
+/** A section's "see all" link, its text lined up with the content edge: under the title on phones, at the right from sm up. */
 function SeeAll({ href, label }: { href: "/jobs" | "/freelancers" | "/categories"; label: string }) {
   return (
-    <Button asChild variant="ghost" size="sm">
+    <Button asChild variant="ghost" size="sm" className="-ml-2.5 sm:ml-0 sm:-mr-1.5">
       <Link href={href}>
         {label}
         <ArrowRightIcon data-icon="inline-end" aria-hidden />
@@ -164,7 +165,8 @@ export default async function ExplorePage() {
               }
             />
           ) : (
-            <CategoryGrid categories={categories.data} />
+            // Phones show the first 8, so the other sections are not 20 tiles away; "Skills by category" lists them all.
+            <CategoryGrid categories={categories.data} className="max-sm:[&>li:nth-child(n+9)]:hidden" />
           )}
         </Section>
 

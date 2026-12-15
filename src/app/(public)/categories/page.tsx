@@ -9,6 +9,7 @@ import { Container } from "@/components/shared/container";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
+import { isPaymentsConfigured } from "@/lib/env";
 import { buildMetadata } from "@/lib/seo";
 import { getPublicViewer, listCategoryOverview, loadSafely, type CategoryOverviewDTO, type PublicSkillRefDTO } from "@/server/services/public";
 
@@ -102,7 +103,7 @@ export default async function CategoriesPage() {
         title="Categories"
         description="Every kind of work on FORGE, with the skills clients ask for in each. Pick a category or a skill to see its open jobs."
       />
-      <MarketplaceAccessNote viewer={viewer} className="mb-8" />
+      <MarketplaceAccessNote viewer={viewer} checkoutOpen={isPaymentsConfigured()} className="mb-8" />
       {!overview.ok ? (
         <SectionUnavailable retryHref="/categories" />
       ) : overview.data.length === 0 ? (
@@ -123,7 +124,7 @@ export default async function CategoriesPage() {
               <a
                 key={category.id}
                 href={`#${category.slug}`}
-                className="type-label text-foreground/75 underline-offset-2 hover:text-foreground hover:underline"
+                className="type-label text-foreground/75 underline decoration-foreground/30 underline-offset-4 hover:text-foreground hover:decoration-foreground"
               >
                 {category.name}
               </a>
