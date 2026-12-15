@@ -3,8 +3,9 @@ import Link from "next/link";
 import { limitsText } from "@/components/billing/copy";
 import { LegalDocument, type LegalSection } from "@/components/marketing/legal-document";
 import { operatorName, PolicyContact, priceSentence } from "@/components/marketing/policy-parts";
+import { SAMPLE_CONTENT_ANCHOR } from "@/components/marketplace/sample-copy";
 import { buildMetadata } from "@/lib/seo";
-import { getSiteFacts, loadSafely, type SiteFactsDTO } from "@/server/services/public";
+import { getSampleDisclosure, getSiteFacts, loadSafely, type SampleShare, type SiteFactsDTO } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
   title: "Terms",
@@ -50,10 +51,41 @@ function projectPaymentsText(facts: SiteFactsDTO | null) {
   );
 }
 
-function sections(facts: SiteFactsDTO | null): LegalSection[] {
+/**
+ * The sample-content terms (§17): the facts of /about#sample-content, stated
+ * as terms. "Most" or "Some" follows the data (`getSampleDisclosure`).
+ */
+function sampleContentSection(share: SampleShare): LegalSection {
+  return {
+    id: "sample-content",
+    title: "Sample content",
+    body: (
+      <>
+        <p>
+          {share === "most" ? "Most" : "Some"} of the profiles, jobs and activity on FORGE are samples that FORGE generated to show how
+          the marketplace works. Each sample is marked &ldquo;Sample&rdquo;.
+        </p>
+        <ul>
+          <li>Samples are not offers of work or services, and sample profiles and companies are not real people or businesses.</li>
+          <li>
+            Members can browse samples but cannot apply to, hire, message, invite, save, review or pay them. Nothing on a sample can be
+            accepted, bought or relied on, including its ratings, reviews and completed work.
+          </li>
+          <li>FORGE may remove samples at any time.</li>
+        </ul>
+        <p>
+          <Link href={`/about#${SAMPLE_CONTENT_ANCHOR}`}>How sample content works</Link>.
+        </p>
+      </>
+    ),
+  };
+}
+
+/** The sections in order; the sample-content section only while the sample disclosures are on (`sample` not null, §17). */
+function sections(facts: SiteFactsDTO | null, sample: SampleShare | null): LegalSection[] {
   const operator = operatorName(facts?.company ?? null);
   const limits = facts ? limitsText(facts.pricing.limits) : null;
-  const all: LegalSection[] = [
+  return [
     {
       id: "about",
       title: "About these terms",
@@ -143,16 +175,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
         </>
       ),
     },
-    {
-      id: "sample-data",
-      title: "Sample data",
-      body: (
-        <p>
-          The marketplace currently includes generated sample profiles, jobs and activity alongside real accounts. Sample listings and profiles can be browsed but cannot be applied to, hired, messaged or paid, and sample accounts never pay
-          or receive real money. <Link href="/about#demo-data">How sample data works</Link>.
-        </p>
-      ),
-    },
+    ...(sample ? [sampleContentSection(sample)] : []),
     {
       id: "work",
       title: "Jobs, proposals and contracts",
@@ -260,19 +283,20 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
       ),
     },
   ];
-  // §17: the sample-data section shows only while demo data is disclosed (demo mode on and demo data present).
-  return facts?.demoMode ? all : all.filter((section) => section.id !== "sample-data");
 }
 
 /** Terms (public, F1): how FORGE actually works; shows the draft notice until the legal pages are reviewed (§28). */
 export default async function TermsPage() {
-  const facts = await loadSafely("terms.site_facts", getSiteFacts);
+  const [facts, sample] = await Promise.all([
+    loadSafely("terms.site_facts", getSiteFacts),
+    loadSafely("terms.sample_disclosure", getSampleDisclosure),
+  ]);
   const data = facts.ok ? facts.data : null;
   return (
     <LegalDocument
       title="Terms of use"
       description="The rules for using FORGE as a client or a freelancer, written to match how the platform works today."
-      sections={sections(data)}
+      sections={sections(data, sample.ok ? sample.data : null)}
       reviewed={data?.legalReviewed ?? false}
     >
       <PolicyContact company={data?.company ?? null} />

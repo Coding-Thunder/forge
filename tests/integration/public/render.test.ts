@@ -276,45 +276,116 @@ describe("company and legal pages", () => {
     expect(html).toContain('href="mailto:help@forge.test"');
   });
 
-  it("the about page explains the sample data in a linkable section only while demo data is disclosed", async () => {
+  /** Sample disclosures on (demo mode and a completed batch), with sample jobs leading ("most") or genuine jobs leading ("some"). */
+  async function discloseSamples(share: "most" | "some"): Promise<void> {
     await createPlatformSettings({ features: { demoMode: true } });
-    onPage("/about");
-    // Demo mode on, but no demo data in the database (every production database): nothing simulated to disclose.
-    const empty = await renderHtml(await AboutPage());
-    expect(empty.html).not.toContain('id="demo-data"');
-    expect(empty.text).not.toMatch(/sample data|sample profiles|simulated/i);
-
     await createDemoMetadata({ status: "COMPLETE" });
+    await createJob({ isDemo: true });
+    if (share === "some") {
+      await createJob();
+      await createJob();
+    }
     clearCache();
-    const demo = await renderHtml(await AboutPage());
-    expect(demo.html).toContain('id="demo-data"');
-    expect(demo.text).toContain("FORGE is currently showing a simulated marketplace.");
+  }
 
-    await createPlatformSettings({ features: { demoMode: false } });
-    const real = await renderHtml(await AboutPage());
-    expect(real.html).not.toContain('id="demo-data"');
-    expect(real.text).not.toMatch(/sample data|sample profiles|simulated/i);
-  });
+  /** The `<section>` with this id as HTML and text (sections on these pages do not nest). */
+  function sectionOf(html: string, id: string): { html: string; text: string } {
+    const inner = new RegExp(`<section[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)</section>`).exec(html)?.[1];
+    expect(inner, `section #${id}`).toBeDefined();
+    return { html: inner ?? "", text: textOf(inner ?? "") };
+  }
+
+  // Public copy calls seeded content "Sample", never by a technical name (§17).
+  const TECHNICAL_WORDS = /demo|seed|batch|showcase|fake|simulated/i;
 
   it.each([
+    ["/about", AboutPage],
     ["/terms", TermsPage],
     ["/privacy", PrivacyPage],
-  ] as const)("%s has a sample-data section only while demo data is disclosed", async (path, Page) => {
+  ] as const)("%s says nothing about samples while the sample disclosures are off", async (path, Page) => {
     await createPlatformSettings({ features: { demoMode: true } });
     onPage(path);
+    // Demo mode on, but no completed sample batch (a database that was never seeded): nothing to disclose.
     const empty = await renderHtml(await Page());
-    expect(empty.html).not.toContain('id="sample-data"');
-    expect(empty.text).not.toMatch(/sample data|sample profiles|sample-data notice/i);
+    expect(empty.html).not.toContain('id="sample-content"');
+    expect(empty.text).not.toMatch(/\bsamples?\b|simulated/i);
 
+    // Samples in the database but "Show demo data" off: they are hidden, and so is the disclosure.
     await createDemoMetadata({ status: "COMPLETE" });
-    clearCache();
-    const demo = await renderHtml(await Page());
-    expect(demo.html).toContain('id="sample-data"');
-    expect(demo.text).toMatch(/sample profiles/i);
-
+    await createJob({ isDemo: true });
     await createPlatformSettings({ features: { demoMode: false } });
-    const real = await renderHtml(await Page());
-    expect(real.html).not.toContain('id="sample-data"');
+    clearCache();
+    const off = await renderHtml(await Page());
+    expect(off.html).not.toContain('id="sample-content"');
+    expect(off.text).not.toMatch(/\bsamples?\b|simulated/i);
+  });
+
+  // Sample accounts never confirmed an email address, so the trust point speaks of real accounts while samples are on show.
+  it("the about page's email point speaks of real accounts only while samples are on show", async () => {
+    await createPlatformSettings({ features: { demoMode: true } });
+    onPage("/about");
+    const before = (await renderHtml(await AboutPage())).text;
+    expect(before).toContain("Accounts confirm their email address before they pay for a membership");
+    expect(before).not.toContain("Real accounts confirm");
+
+    await discloseSamples("most");
+    const shown = (await renderHtml(await AboutPage())).text;
+    expect(shown).toContain("Real accounts confirm their email address before they pay for a membership");
+  });
+
+  describe.each(["most", "some"] as const)("while the sample disclosures say %s", (share) => {
+    const opening = `${share === "most" ? "Most" : "Some"} of the profiles, jobs and activity on FORGE are samples that FORGE generated`;
+    const otherOpening = `${share === "most" ? "Some" : "Most"} of the profiles`;
+
+    it("the about page explains sample content at #sample-content", async () => {
+      await discloseSamples(share);
+      onPage("/about");
+      const { html } = await renderHtml(await AboutPage());
+      expect(html).not.toContain('id="demo-data"');
+      const section = sectionOf(html, "sample-content").text;
+      expect(section).toContain("Sample profiles and jobs");
+      expect(section).toContain(`FORGE is new. ${opening} to show how the marketplace works. Each sample is marked “Sample”.`);
+      expect(section).not.toContain(otherOpening);
+      expect(section).toContain("Members can browse samples, but they can’t apply to, hire, message, invite, save, review or pay them.");
+      expect(section).toContain("Sample ratings, reviews and completed work aren’t anyone’s track record or earnings.");
+      expect(section).toContain("Sample profiles and companies aren’t real people or businesses. They hold no one’s personal data");
+      expect(section).toContain("email addresses that can’t receive mail");
+      expect(section).toContain("Genuine listings are shown first, and samples are retired as genuine activity grows.");
+      expect(section).not.toMatch(TECHNICAL_WORDS);
+    });
+
+    it("the terms state what samples are and link to the explanation", async () => {
+      await discloseSamples(share);
+      onPage("/terms");
+      const { html } = await renderHtml(await TermsPage());
+      expect(html).toContain('href="#sample-content"');
+      const section = sectionOf(html, "sample-content");
+      expect(section.text).toContain("Sample content");
+      expect(section.text).toContain(opening);
+      expect(section.text).not.toContain(otherOpening);
+      expect(section.text).toContain("Samples are not offers of work or services, and sample profiles and companies are not real people or businesses.");
+      expect(section.text).toContain("Members can browse samples but cannot apply to, hire, message, invite, save, review or pay them.");
+      expect(section.text).toContain("Nothing on a sample can be accepted, bought or relied on, including its ratings, reviews and completed work.");
+      expect(section.text).toContain("FORGE may remove samples at any time.");
+      expect(section.html).toContain('href="/about#sample-content"');
+      expect(section.text).not.toMatch(TECHNICAL_WORDS);
+    });
+
+    it("the privacy policy says samples hold no one's personal data and names the notice cookie", async () => {
+      await discloseSamples(share);
+      onPage("/privacy");
+      const { html, text } = await renderHtml(await PrivacyPage());
+      expect(html).toContain('href="#sample-content"');
+      const section = sectionOf(html, "sample-content");
+      expect(section.text).toContain("Sample profiles, companies, jobs, reviews and messages are generated by FORGE");
+      expect(section.text).toContain("they contain no one’s personal data");
+      expect(section.text).toContain("any likeness to a real person or business is a coincidence");
+      expect(section.text).toContain("Sample profiles and companies show initials instead of photos or logos");
+      expect(section.text).toContain("FORGE does not use members’ personal data to make samples");
+      expect(section.html).toContain('href="/about#sample-content"');
+      expect(section.text).not.toMatch(TECHNICAL_WORDS);
+      expect(text).toContain("A sample-content notice cookie remembers that you closed the notice");
+    });
   });
 });
 

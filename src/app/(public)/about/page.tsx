@@ -9,13 +9,14 @@ import { PROSE_CLASS } from "@/components/marketing/legal-document";
 import { MembershipSummary } from "@/components/marketing/membership-summary";
 import { SectionUnavailable } from "@/components/marketing/section-unavailable";
 import { TrustPoints } from "@/components/marketing/trust-points";
+import { SAMPLE_CONTENT_ANCHOR } from "@/components/marketplace/sample-copy";
 import { Container } from "@/components/shared/container";
 import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
 import { isPaymentsConfigured } from "@/lib/env";
 import { buildMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
-import { getPublicViewer, getSiteFacts, loadSafely } from "@/server/services/public";
+import { getPublicViewer, getSampleDisclosure, getSiteFacts, loadSafely, type SampleShare } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
   title: "About",
@@ -24,33 +25,27 @@ export const metadata: Metadata = buildMetadata({
   path: "/about",
 });
 
-/** What the demo-data section says. It renders only while demo data is disclosed (§17: demo mode on and demo data present). */
-function DemoDataText() {
+/**
+ * What the sample-content section says (§17). It renders only while the
+ * sample disclosures are on (`getSampleDisclosure`), and its opening follows
+ * the data: "Most" while samples outnumber genuine listings, "Some" once
+ * genuine ones lead.
+ */
+function SampleContentText({ share }: { share: SampleShare }) {
   return (
     <>
       <p>
-        <strong>FORGE is currently showing a simulated marketplace.</strong> Alongside real accounts, the marketplace shows sample
-        profiles, jobs and activity that show how the platform works. A notice at the top of each page says so while this is the
-        case; you can hide it until you close your browser.
+        FORGE is new. <strong>{share === "most" ? "Most" : "Some"} of the profiles, jobs and activity on FORGE are samples</strong>{" "}
+        that FORGE generated to show how the marketplace works. Each sample is marked &ldquo;Sample&rdquo;.
       </p>
       <ul>
+        <li>Members can browse samples, but they can&rsquo;t apply to, hire, message, invite, save, review or pay them.</li>
+        <li>Sample ratings, reviews and completed work aren&rsquo;t anyone&rsquo;s track record or earnings.</li>
         <li>
-          Sample profiles, jobs, proposals, contracts and reviews are generated. They do not describe real people or businesses:
-          sample profiles use generated names and initials instead of photos, and their email addresses cannot receive mail.
+          Sample profiles and companies aren&rsquo;t real people or businesses. They hold no one&rsquo;s personal data, and sample
+          accounts use email addresses that can&rsquo;t receive mail.
         </li>
-        <li>
-          You can browse sample listings and profiles, but you cannot apply to them, hire, message or pay them. Where you could
-          otherwise be misled, they are labelled: reviews from sample contracts say &ldquo;Sample review&rdquo; and amounts from
-          sample contracts say &ldquo;Simulated&rdquo;.
-        </li>
-        <li>
-          Sample data is never counted in the figures FORGE shows to visitors, and it is never presented as a testimonial, as
-          earnings or as hiring activity.
-        </li>
-        <li>
-          Sample accounts can never pay or receive real money. A membership is for working with real accounts.
-        </li>
-        <li>When sample data is switched off, listings and search show real accounts only.</li>
+        <li>Genuine listings are shown first, and samples are retired as genuine activity grows.</li>
       </ul>
     </>
   );
@@ -58,12 +53,18 @@ function DemoDataText() {
 
 /**
  * About (public, F1): what FORGE is and who it serves, how it works, what
- * members pay for, what FORGE does to keep things clear, how sample data
- * appears (`#demo-data`, linked from the demo banner, §17) and the business
- * details from the settings (§28). No invented facts.
+ * members pay for, what FORGE does to keep things clear, how sample content
+ * appears (`#sample-content`, linked from the site notice and from the terms
+ * and privacy pages, §17) and the business details from the settings (§28).
+ * No invented facts.
  */
 export default async function AboutPage() {
-  const [viewer, facts] = await Promise.all([getPublicViewer(), loadSafely("about.site_facts", getSiteFacts)]);
+  const [viewer, facts, sample] = await Promise.all([
+    getPublicViewer(),
+    loadSafely("about.site_facts", getSiteFacts),
+    loadSafely("about.sample_disclosure", getSampleDisclosure),
+  ]);
+  const share = sample.ok ? sample.data : null;
 
   return (
     <>
@@ -97,13 +98,13 @@ export default async function AboutPage() {
           </Section>
 
           <Section title="What you can rely on">
-            <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} />
+            <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} samples={share !== null} />
           </Section>
 
-          {facts.ok && facts.data.demoMode ? (
-            <Section id="demo-data" title="Sample data in the marketplace" className="scroll-mt-24">
+          {share ? (
+            <Section id={SAMPLE_CONTENT_ANCHOR} title="Sample profiles and jobs" className="scroll-mt-24">
               <div className={cn("rounded-xl border bg-card p-5 shadow-2xs sm:p-6", PROSE_CLASS)}>
-                <DemoDataText />
+                <SampleContentText share={share} />
               </div>
             </Section>
           ) : null}
