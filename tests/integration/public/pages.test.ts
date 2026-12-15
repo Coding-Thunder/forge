@@ -1,5 +1,5 @@
 import { isValidElement, type JSXElementConstructor } from "react";
-import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import AboutPage from "@/app/(public)/about/page";
 import CategoriesPage from "@/app/(public)/categories/page";
 import ContactPage from "@/app/(public)/contact/page";
@@ -10,10 +10,11 @@ import PrivacyPage from "@/app/(public)/privacy/page";
 import RefundPolicyPage from "@/app/(public)/refund-policy/page";
 import ShippingPolicyPage from "@/app/(public)/shipping-policy/page";
 import TermsPage from "@/app/(public)/terms/page";
-import { DEMO_MARKETPLACE_NOTE } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE, DEMO_MARKETPLACE_NOTE } from "@/components/billing/copy";
 import { ContactForm } from "@/components/marketing/contact-form";
 import { PricingPlans } from "@/components/marketing/pricing-plans";
 import { AlertDescription } from "@/components/ui/alert";
+import { resetEnvCache } from "@/lib/env";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { logger } from "@/server/logger";
 import { clearCache } from "@/server/cache";
@@ -171,7 +172,17 @@ describe("/pricing", () => {
     expect((await renderPricing()).notes).not.toContain(DEMO_MARKETPLACE_NOTE);
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetEnvCache();
+  });
+
   it("offers each viewer the right call to action", async () => {
+    // Checkout open: test keys in a test process (fixture values, never real keys).
+    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_pricingactions");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "pricing-actions-secret-for-tests");
+    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "pricing-actions-webhook-secret-for-tests");
+    resetEnvCache();
     expect((await renderPricing()).plans?.cta).toMatchObject({
       audience: "visitor",
       plans: { MONTHLY: { href: "/register" }, ANNUAL: { href: "/register" } },
@@ -192,6 +203,11 @@ describe("/pricing", () => {
 
     await signedIn({ role: "ADMIN" });
     expect((await renderPricing()).plans?.cta).toMatchObject({ audience: "staff", plans: null, manage: null });
+  });
+
+  it("offers no purchase while checkout is closed, and says so", async () => {
+    await signedIn({ role: "FREELANCER", membership: "expired" });
+    expect((await renderPricing()).plans?.cta).toMatchObject({ audience: "needs-membership", plans: null, manage: null, note: CHECKOUT_CLOSED_NOTE });
   });
 });
 
