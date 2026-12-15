@@ -42,8 +42,12 @@ const COUNTRY_OPTIONS = COUNTRIES.map((country) => ({ value: country, label: cou
 const EXPERIENCE_OPTIONS = EXPERIENCE_LEVELS.map((level) => ({ value: level, label: EXPERIENCE_LEVEL_LABELS[level] }));
 const AVAILABILITY_OPTIONS = AVAILABILITY_STATUSES.map((status) => ({ value: status, label: AVAILABILITY_LABELS[status] }));
 const VISIBILITY_OPTIONS = [
-  { value: "PUBLIC", label: "Public", description: "Members can find you in search and open your profile." },
-  { value: "PRIVATE", label: "Private", description: "Hidden from freelancer search, and your profile page shows as private." },
+  {
+    value: "PUBLIC",
+    label: "Public",
+    description: "Members can find you in search and open your profile. Your card can also appear in the preview on FORGE's home page, which anyone can see.",
+  },
+  { value: "PRIVATE", label: "Private", description: "Hidden from freelancer search and the home page, and your profile page shows as private." },
 ];
 
 /** Saves one section; on success the form's current values become its new baseline. */

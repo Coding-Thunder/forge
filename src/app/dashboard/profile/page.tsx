@@ -126,7 +126,7 @@ export default async function FreelancerProfilePage() {
               <EditSection id="links" title="Links" description="Your website, portfolio, GitHub and LinkedIn.">
                 <LinksSectionForm profile={profile} />
               </EditSection>
-              <EditSection id="visibility" title="Visibility" description="Choose whether members can find and open your profile.">
+              <EditSection id="visibility" title="Visibility" description="Choose whether members can find and open your profile, and whether it can appear on the home page.">
                 <VisibilitySectionForm profile={profile} />
               </EditSection>
             </TabsContent>

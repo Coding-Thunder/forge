@@ -55,9 +55,16 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             if you were signed in.
           </li>
           <li>
-            <strong>Security records:</strong> IP addresses to limit repeated attempts and prevent abuse, a record of the emails we
-            send you, and an audit log of important actions such as staff actions on accounts and support views.
+            <strong>Security records:</strong> the IP address and browser of each sign-in session, IP addresses to limit repeated
+            attempts and prevent abuse, a record of the emails we send you, and an audit log of important actions, such as staff
+            actions on accounts and support views, with the IP address and browser they came from.
           </li>
+          {facts?.milestonePaymentsMode === "RAZORPAY" ? (
+            <li>
+              <strong>Payouts:</strong> when a freelancer requests a withdrawal, the payout details they enter (such as a UPI ID or bank
+              account). They are stored encrypted and shown only in masked form, except to the FORGE staff who process the payout.
+            </li>
+          ) : null}
         </ul>
       ),
     },
@@ -86,6 +93,12 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
           <li>
             Freelancer profiles, client profiles and open jobs are shown to signed-in members. A freelancer profile set to private is
             left out of the freelancer directory.
+          </li>
+          <li>
+            The FORGE home page previews a few recent open jobs and public freelancer profiles to everyone, signed in or not. A job
+            card shows its title, the start of its description, budget, skills and proposal count, with the client&rsquo;s display name,
+            country and rating. A freelancer card shows the name, photo, headline, hourly rate, skills, country, availability, rating
+            and completed jobs. Private freelancer profiles never appear there.
           </li>
           <li>
             A proposal is seen by the freelancer who sent it and by the client of the job. A contract, its milestones and delivered
@@ -176,6 +189,9 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
               </li>
             ) : null}
             <li>
+              <strong>A sidebar cookie</strong> remembers whether you collapsed the side menu of your dashboard, for 7 days.
+            </li>
+            <li>
               <strong>A support-view cookie</strong> is set only for FORGE staff while they use a support view, for up to 30 minutes.
             </li>
           </ul>
@@ -194,7 +210,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             payments and invoices.
           </li>
           <li>Payment records and invoices are kept for as long as tax and accounting rules require.</li>
-          <li>Contact form messages are kept until FORGE staff delete them.</li>
+          <li>Contact form messages are kept so FORGE can follow up on them, including after they are marked as handled.</li>
           <li>Records used to limit repeated attempts expire automatically after their time window.</li>
           <li>Audit log entries are kept to show who did what on FORGE.</li>
         </ul>

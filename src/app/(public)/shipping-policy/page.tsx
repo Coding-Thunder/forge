@@ -34,8 +34,10 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             finishes. You can use the marketplace straight away, signed in to the account you paid from.
           </p>
           <p>
-            If the confirmation takes longer, the membership status page you see after checkout keeps checking and updates on its own
-            once Razorpay confirms the payment.
+            If the confirmation takes longer, the membership status page you see after checkout checks again for about two minutes and
+            updates on its own once Razorpay confirms the payment. After that, &ldquo;Check again&rdquo; on the same page asks Razorpay
+            directly. FORGE also receives Razorpay&rsquo;s confirmation on its own, so a confirmed payment starts your membership even
+            if you have closed the page.
           </p>
         </>
       ),
