@@ -24,7 +24,7 @@ import { assertAdminPermission, excerpt, type AdminViewer } from "./shared";
  * Removal is a soft delete (`deletedAt`) plus a `moderation` record, so every
  * read that skips deleted projects (the public profile, the proposal form,
  * the owner's portfolio and its 30-project limit) stops showing it, and
- * proposals that included it show it as removed; restoring clears both.
+ * proposals that included it leave it out entirely; restoring clears both.
  * Profile completion is recomputed, both moves are audited and a real
  * freelancer is told.
  *
@@ -148,7 +148,7 @@ export async function moderatePortfolioProject(
       type: "SYSTEM",
       title: removing ? "Your portfolio project was removed" : "Your portfolio project is visible again",
       body: removing
-        ? `The FORGE team removed "${project.title}" from your portfolio. It no longer appears on your profile, and proposals show it as removed. Reason: ${reason}`
+        ? `The FORGE team removed "${project.title}" from your portfolio. It no longer appears on your profile or in proposals that included it. Reason: ${reason}`
         : `The FORGE team restored "${project.title}". It appears on your profile again.`,
       link: "/dashboard/portfolio",
       email: {

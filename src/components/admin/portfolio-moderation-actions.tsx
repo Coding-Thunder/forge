@@ -10,7 +10,7 @@ import { moderatePortfolioProjectAction } from "@/server/actions/admin/portfolio
 
 /**
  * Remove or restore a freelancer's portfolio project with a reason (F8,
- * §17). Removal hides it from the profile, and proposals show it as removed.
+ * §17). Removal hides it from the profile and from proposals that included it.
  * Sample projects are moderated the same way; their freelancers are never told.
  */
 export function PortfolioModerationActions({
@@ -49,8 +49,8 @@ export function PortfolioModerationActions({
           title="Remove this project?"
           description={
             project.isDemo
-              ? `"${project.title}" is a sample project. It disappears from the profile, and proposals show it as removed. You can restore it later.`
-              : `"${project.title}" disappears from the profile, proposals show it as removed, and the freelancer gets an email with the reason. You can restore it later.`
+              ? `"${project.title}" is a sample project. It disappears from the profile and from proposals that included it. You can restore it later.`
+              : `"${project.title}" disappears from the profile and from proposals that included it, and the freelancer gets an email with the reason. You can restore it later.`
           }
           confirmLabel="Remove project"
           destructive

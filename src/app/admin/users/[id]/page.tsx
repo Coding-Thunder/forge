@@ -417,7 +417,7 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
         {portfolio ? (
           <Section
             title="Portfolio"
-            description="Projects on this freelancer's profile, newest first, and any the FORGE team removed. Removing a project hides it from the profile, and proposals show it as removed."
+            description="Projects on this freelancer's profile, newest first, and any the FORGE team removed. Removing a project hides it from the profile and from proposals that included it."
           >
             <DataTable
               columns={PORTFOLIO_COLUMNS}
