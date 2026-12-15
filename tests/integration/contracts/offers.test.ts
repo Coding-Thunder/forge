@@ -1,5 +1,12 @@
+import { createElement, type ComponentProps } from "react";
+import { renderToString } from "react-dom/server";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { describe, expect, it, vi } from "vitest";
-import { createContractSchema } from "@/lib/validation/contracts";
+import { HireForm } from "@/components/contracts/hire-form";
+import { toClientViewer } from "@/components/layout/client-viewer";
+import { toRoute } from "@/components/layout/nav";
+import { ViewerProvider } from "@/components/layout/viewer-provider";
+import { contractTitleFromJob, createContractSchema } from "@/lib/validation/contracts";
 import {
   ConflictError,
   DemoRestrictedError,
@@ -13,6 +20,7 @@ import { JobModel } from "@/server/models/job";
 import { MilestoneModel } from "@/server/models/milestone";
 import { NotificationModel } from "@/server/models/notification";
 import { ProposalModel } from "@/server/models/proposal";
+import { SAMPLE_ACCOUNT_REFUSALS } from "@/server/security/demo-guard";
 import {
   acceptOffer,
   createContractFromProposal,
@@ -22,14 +30,82 @@ import {
 import { createProposal } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { catchError } from "../../helpers/errors";
-import { clientMember, contractInput, freelancerMember, hireSetup, notificationsOf, offerSetup } from "./helpers";
+import {
+  clientMember,
+  contractForm,
+  contractInput,
+  freelancerMember,
+  hireSetup,
+  notificationsOf,
+  offerSetup,
+  type Member,
+} from "./helpers";
 
 vi.mock("@/server/services/messaging/service", () => ({
   ensureConversation: vi.fn(async () => ({ conversationId: "64b7f0c2a1b2c3d4e5f60799" })),
   postSystemMessage: vi.fn(async () => undefined),
 }));
 
+// The shared next/navigation mock plus the client hooks the hire form calls.
+vi.mock("next/navigation", async () => {
+  const { nextNavigationModule } = await import("../../setup/next-mocks");
+  const router = {
+    back: () => undefined,
+    forward: () => undefined,
+    refresh: () => undefined,
+    push: () => undefined,
+    replace: () => undefined,
+    prefetch: () => undefined,
+  };
+  return {
+    ...nextNavigationModule,
+    useRouter: () => router,
+    usePathname: () => "/client/contracts/new",
+    useSearchParams: () => new URLSearchParams(),
+    useParams: () => ({}),
+  };
+});
+
 setupTestDatabase();
+
+// For next/link, which reads the app router from context.
+const ROUTER: AppRouterInstance = {
+  back: () => undefined,
+  forward: () => undefined,
+  refresh: () => undefined,
+  push: () => undefined,
+  replace: () => undefined,
+  prefetch: () => undefined,
+  bfcacheId: "test",
+};
+
+/** The hire form as `member` sees it, prefilled with `title`, rendered to HTML. */
+function hireFormHtml(member: Member, proposalId: string, title: string): string {
+  const form = createElement(HireForm, {
+    defaults: contractForm(proposalId, { title }),
+    type: "FIXED",
+    freelancerName: "Vikram Shah",
+    bidText: "Their bid: ₹30,000, delivery in 14 days.",
+    today: "2026-12-15",
+    cancelHref: toRoute("/client/contracts"),
+  });
+  return renderToString(
+    createElement(
+      AppRouterContext.Provider,
+      { value: ROUTER },
+      createElement(ViewerProvider, { viewer: toClientViewer(member.actor) } as ComponentProps<typeof ViewerProvider>, form),
+    ),
+  );
+}
+
+function text(markup: string): string {
+  return markup
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+}
 
 describe("createContractFromProposal", () => {
   it("hires from a shortlisted proposal too", async () => {
@@ -154,12 +230,64 @@ describe("createContractFromProposal", () => {
   });
 
   it("works in the demo realm for demo accounts", async () => {
-    const { client, freelancer, proposal } = await hireSetup({ isDemo: true });
-    const { contractId } = await createContractFromProposal(client.actor, contractInput(proposal._id.toHexString()));
+    const { client, freelancer, job, proposal } = await hireSetup({ isDemo: true });
+    const { contractId } = await createContractFromProposal(client.actor, contractInput(proposal._id.toHexString(), { title: job.title }));
     expect(await ContractModel.findById(contractId).orFail().lean()).toMatchObject({ isDemo: true });
     expect(await MilestoneModel.countDocuments({ contract: contractId, isDemo: true })).toBe(2);
     await acceptOffer(freelancer.actor, contractId);
     expect((await ContractModel.findById(contractId).orFail().lean()).status).toBe("ACTIVE");
+  });
+
+  // Every visitor shares the sample accounts, and review cards on profile pages show the contract title (§17).
+  it("refuses a changed contract title from a sample account and creates nothing", async () => {
+    const { client, freelancer, job, proposal } = await hireSetup({ isDemo: true });
+    const error = await catchError(
+      createContractFromProposal(client.actor, contractInput(proposal._id.toHexString(), { title: `${job.title}, with my own words` })),
+    );
+    expect(error).toBeInstanceOf(DemoRestrictedError);
+    expect((error as DemoRestrictedError).message).toBe(SAMPLE_ACCOUNT_REFUSALS.contractTitle);
+    expect(await ContractModel.countDocuments()).toBe(0);
+    expect(await MilestoneModel.countDocuments()).toBe(0);
+    expect((await ProposalModel.findById(proposal._id).orFail().lean()).status).toBe("SUBMITTED");
+    expect(await notificationsOf(freelancer.user._id, "CONTRACT_OFFERED")).toHaveLength(0);
+  });
+
+  it("sends a sample account's offer with the job's title as the hire form prefills it", async () => {
+    const { client, job, proposal } = await hireSetup({ isDemo: true });
+    const { contractId } = await createContractFromProposal(
+      client.actor,
+      contractInput(proposal._id.toHexString(), { title: contractTitleFromJob(job.title) }),
+    );
+    expect(await ContractModel.findById(contractId).orFail().lean()).toMatchObject({
+      title: job.title,
+      status: "PENDING_ACCEPTANCE",
+      isDemo: true,
+    });
+  });
+
+  it("lets a real client change the contract title", async () => {
+    const { client, job, proposal } = await hireSetup();
+    const title = "Booking dashboard, first release";
+    expect(job.title).not.toBe(title);
+    const { contractId } = await createContractFromProposal(client.actor, contractInput(proposal._id.toHexString(), { title }));
+    expect((await ContractModel.findById(contractId).orFail().lean()).title).toBe(title);
+  });
+});
+
+describe("the hire form", () => {
+  it("shows a sample account the job's title as text, with no title input", async () => {
+    const { client, job, proposal } = await hireSetup({ isDemo: true });
+    const html = hireFormHtml(client, proposal._id.toHexString(), job.title);
+    expect(html).not.toContain('name="title"');
+    expect(text(html)).toContain(job.title);
+    expect(text(html)).toContain(SAMPLE_ACCOUNT_REFUSALS.contractTitle);
+  });
+
+  it("lets a real client edit the title", async () => {
+    const { client, job, proposal } = await hireSetup();
+    const html = hireFormHtml(client, proposal._id.toHexString(), job.title);
+    expect(html).toContain('name="title"');
+    expect(text(html)).not.toContain(SAMPLE_ACCOUNT_REFUSALS.contractTitle);
   });
 });
 

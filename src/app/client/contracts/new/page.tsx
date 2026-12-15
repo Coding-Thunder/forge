@@ -19,7 +19,7 @@ import { pluralize, toIstDateInputValue } from "@/lib/format";
 import { rupeesInputFromMinor } from "@/lib/forms";
 import { formatMoney } from "@/lib/money";
 import { searchParamObjectId } from "@/lib/validation/common";
-import { CONTRACT_TITLE_MAX, type CreateContractFormValues } from "@/lib/validation/contracts";
+import { contractTitleFromJob, type CreateContractFormValues } from "@/lib/validation/contracts";
 import { isActor, requireRole } from "@/server/auth/viewer";
 import { NotFoundError } from "@/server/errors";
 import { getProposalForHire } from "@/server/services/proposals/service";
@@ -38,7 +38,7 @@ function hireDefaults(hire: ProposalHireDTO, now: Date): CreateContractFormValue
     type === "FIXED" && hire.proposal.deliveryDays > 0 ? toIstDateInputValue(now.getTime() + hire.proposal.deliveryDays * DAY_MS) : "";
   return {
     proposalId: hire.proposal.id,
-    title: hire.job.title.slice(0, CONTRACT_TITLE_MAX),
+    title: contractTitleFromJob(hire.job.title),
     terms: termsTemplate({ jobTitle: hire.job.title, freelancerName: hire.freelancer.fullName, type }),
     type,
     amount,

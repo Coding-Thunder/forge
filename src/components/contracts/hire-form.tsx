@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useId, useTransition } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,10 +12,11 @@ import { DateField, MoneyField, TextareaField, TextField } from "@/components/fo
 import { FormRootError } from "@/components/forms/form-root-error";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { toRoute } from "@/components/layout/nav";
+import { useViewer } from "@/components/layout/viewer-provider";
 import { Section } from "@/components/shared/section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { FieldGroup } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldTitle } from "@/components/ui/field";
 import { CONTRACT_TYPE_LABELS, type ContractType } from "@/lib/domain/enums";
 import { formatMoney, moneyRupeesSchema } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -121,6 +122,28 @@ function ContractTypeError({ control }: { control: HireControl }) {
   );
 }
 
+/**
+ * A sample account keeps the job's title (§17), so the title is shown as text
+ * with no input. The value stays in the form's default values and goes to the
+ * action unchanged.
+ */
+function SampleContractTitle({ control, title }: { control: HireControl; title: string }) {
+  const id = useId();
+  const { errors } = useFormState({ control, name: "title" });
+  return (
+    <Field aria-labelledby={id} data-invalid={Boolean(errors.title)} className="gap-1.5">
+      <FieldTitle id={id} className="type-label">
+        Contract title
+      </FieldTitle>
+      <p className="text-sm break-words">{title}</p>
+      <FieldDescription className="type-caption">
+        This is a sample account in FORGE&apos;s simulated marketplace, so a contract keeps its job&apos;s title.
+      </FieldDescription>
+      <FieldError errors={errors.title ? [errors.title] : undefined} className="type-caption" />
+    </Field>
+  );
+}
+
 export interface HireFormProps {
   defaults: CreateContractFormValues;
   type: ContractType;
@@ -137,10 +160,13 @@ export interface HireFormProps {
  * The client's contract offer to a freelancer, prefilled from their proposal:
  * title, amount, dates, terms and the milestone plan. For a fixed-price
  * contract the milestones must add up to the amount; for an hourly contract
- * the amount is the hourly rate and each milestone is a billing period.
+ * the amount is the hourly rate and each milestone is a billing period. A
+ * sample account can't change the title.
  */
 export function HireForm({ defaults, type, freelancerName, bidText, today, cancelHref }: HireFormProps) {
   const router = useRouter();
+  const { viewer } = useViewer();
+  const sampleAccount = Boolean(viewer?.isDemo);
   const [isPending, startTransition] = useTransition();
   const form = useForm<CreateContractFormValues, unknown, CreateContractInput>({
     resolver: zodResolver(createContractSchema),
@@ -179,7 +205,11 @@ export function HireForm({ defaults, type, freelancerName, bidText, today, cance
             </Alert>
           ) : null}
           <ContractTypeError control={form.control} />
-          <TextField control={form.control} name="title" label="Contract title" maxLength={CONTRACT_TITLE_MAX} showCount />
+          {sampleAccount ? (
+            <SampleContractTitle control={form.control} title={defaults.title} />
+          ) : (
+            <TextField control={form.control} name="title" label="Contract title" maxLength={CONTRACT_TITLE_MAX} showCount />
+          )}
           <div className="grid gap-5 sm:grid-cols-3">
             <MoneyField
               control={form.control}

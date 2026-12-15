@@ -1,6 +1,6 @@
 import type { Types } from "mongoose";
 import type { NotificationType, UploadPurpose } from "@/lib/domain/enums";
-import { createContractSchema, type CreateContractFormValues, type CreateContractInput } from "@/lib/validation/contracts";
+import { contractTitleFromJob, createContractSchema, type CreateContractFormValues, type CreateContractInput } from "@/lib/validation/contracts";
 import type { Actor, Viewer } from "@/server/auth/viewer";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { FileModel, type FileDocument } from "@/server/models/file";
@@ -168,9 +168,11 @@ export async function offerSetup(
           ...options.form,
         }
       : (options.form ?? {});
+  // A sample account's offer keeps the job's title (§17).
+  const title = setup.job.isDemo ? { title: contractTitleFromJob(setup.job.title) } : {};
   const { contractId } = await createContractFromProposal(
     setup.client.actor,
-    contractInput(setup.proposal._id.toHexString(), form),
+    contractInput(setup.proposal._id.toHexString(), { ...title, ...form }),
   );
   const milestones = await MilestoneModel.find({ contract: contractId }).sort({ order: 1 }).lean();
   return { ...setup, contractId, milestoneIds: milestones.map((milestone) => milestone._id.toHexString()) };

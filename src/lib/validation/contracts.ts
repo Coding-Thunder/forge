@@ -21,6 +21,14 @@ function isDate(value: unknown): value is Date {
 
 export const CONTRACT_TITLE_MIN = 3;
 export const CONTRACT_TITLE_MAX = C.titleMax;
+
+/**
+ * The contract title the hire form starts with: the job's title, cut to the
+ * contract title limit. A sample account's offer must keep it (§17).
+ */
+export function contractTitleFromJob(jobTitle: string): string {
+  return jobTitle.slice(0, CONTRACT_TITLE_MAX).trim();
+}
 export const CONTRACT_TERMS_MIN = 50;
 export const CONTRACT_TERMS_MAX = C.termsMax;
 /** Smallest contract amount (total or hourly rate), in rupees. */

@@ -19,13 +19,16 @@ export function assertSameDataRealm(actor: Actor, entity: { isDemo: boolean }): 
 /**
  * Every visitor signs in to the same two showcase accounts (§17), so a demo
  * account never puts new text on a public page: it can save and edit job
- * drafts but not publish one or change a listed job, and its reviews carry a
- * star rating only. Seeded text is the only demo text the public sees.
+ * drafts but not publish one or change a listed job, its reviews carry a
+ * star rating only, and its contracts keep their job's title (review cards on
+ * profile pages show the contract title). Seeded text is the only demo text
+ * the public sees.
  */
 export const SAMPLE_ACCOUNT_REFUSALS = {
   publishJob: "This is a sample account in FORGE's simulated marketplace, so it can save job drafts but can't publish them. Create your own account to post a job.",
   editListedJob: "This is a sample account in FORGE's simulated marketplace, so it can edit job drafts but not a listed job.",
   reviewComment: "This is a sample account in FORGE's simulated marketplace, so its reviews carry a star rating only. Remove the comment to publish the rating.",
+  contractTitle: "This is a sample account in FORGE's simulated marketplace, so a contract keeps its job's title.",
 } as const;
 
 export function assertNotSampleAccount(actor: Pick<Actor, "isDemo">, refusal: keyof typeof SAMPLE_ACCOUNT_REFUSALS): void {

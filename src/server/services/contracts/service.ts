@@ -3,6 +3,7 @@ import { Types, type ClientSession } from "mongoose";
 import type { ContractStatus, ProposalStatus } from "@/lib/domain/enums";
 import { formatMoney } from "@/lib/money";
 import {
+  contractTitleFromJob,
   milestoneTotal,
   type CancelContractValues,
   type CreateContractInput,
@@ -25,7 +26,7 @@ import { MilestoneModel } from "@/server/models/milestone";
 import { ProposalModel } from "@/server/models/proposal";
 import { UserModel } from "@/server/models/user";
 import { notify } from "@/server/notifications";
-import { assertSameDataRealm } from "@/server/security/demo-guard";
+import { assertNotSampleAccount, assertSameDataRealm } from "@/server/security/demo-guard";
 import { publicListingsChanged, recordHire } from "@/server/services/jobs/service";
 import { acceptProposalForContract, revertAcceptedProposal } from "@/server/services/proposals/service";
 import { getPlatformSettings } from "@/server/services/settings";
@@ -103,6 +104,8 @@ function assertMilestoneDrafts(input: CreateContractInput): void {
 /**
  * The client turns a proposal into a contract offer (PENDING_ACCEPTANCE) with
  * its milestones; the proposal becomes ACCEPTED and the freelancer is told.
+ * A sample account keeps the job's title (review cards on profile pages show
+ * it, §17).
  */
 export async function createContractFromProposal(actor: Actor, input: CreateContractInput): Promise<{ contractId: string }> {
   assertCanParticipate(actor);
@@ -125,6 +128,7 @@ export async function createContractFromProposal(actor: Actor, input: CreateCont
   ]);
   if (!job || job.deletedAt) throw new NotFoundError("Job not found.");
   if (job.moderation?.status === "REMOVED") throw new ConflictError("This job was removed by the FORGE team, so it can't be hired for.");
+  if (input.title.trim() !== contractTitleFromJob(job.title)) assertNotSampleAccount(actor, "contractTitle");
   if (!freelancer || freelancer.deletedAt || freelancer.status !== "ACTIVE") {
     throw new ConflictError("This freelancer's account is not active, so they can't receive a contract offer.");
   }
