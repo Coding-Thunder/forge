@@ -49,14 +49,14 @@ export default async function FreelancerEarningsPage() {
       <div className="flex flex-col gap-10">
         <FreelancerEarningsCards summary={summary} />
 
-        <Section title="By contract" description="The same totals for each of your contracts, newest first.">
+        <Section title="By contract" description="The same totals per contract, newest first (your latest 50 contracts).">
           <ContractEarningsTable rows={contracts} />
         </Section>
 
         {payments.length > 0 ? (
           <Section
             title="Payments through FORGE"
-            description="Milestones your clients paid through FORGE, newest first. A refunded payment no longer counts towards your earnings."
+            description="Milestones your clients paid through FORGE, newest first (the latest 50). A refunded payment no longer counts towards your earnings."
           >
             <MilestonePaymentHistoryTable rows={payments} party="freelancer" />
           </Section>

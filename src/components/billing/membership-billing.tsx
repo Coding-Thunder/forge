@@ -73,12 +73,12 @@ export async function MembershipBilling({ viewer, billingPath, plan }: Membershi
 
       <Section
         title="Membership payments"
-        description="Every checkout for your membership, including ones that did not go through."
+        description="Your latest 24 membership checkouts, including ones that did not go through."
       >
         <MembershipHistoryTable items={overview.history} emptyAction={seePlans} />
       </Section>
 
-      <Section title="Invoices" description="Open an invoice to view or print it.">
+      <Section title="Invoices" description="Your latest 50 invoices. Open one to view or print it.">
         <InvoiceList invoices={invoices} emptyAction={seePlans} />
       </Section>
     </div>

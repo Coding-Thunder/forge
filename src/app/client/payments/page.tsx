@@ -35,7 +35,7 @@ async function MilestonePayments({ viewer }: { viewer: Viewer }) {
       <Section title="Approved, not yet paid" description="Pay through FORGE where the contract allows it, or record a payment you made directly.">
         <UnpaidMilestones milestones={unpaid} checkoutOpen={checkout.open} checkoutClosedMessage={checkout.message} />
       </Section>
-      <Section title="Payments made through FORGE" description="Milestones you paid with Razorpay, with refunds and invoices.">
+      <Section title="Payments made through FORGE" description="Milestones you paid with Razorpay, with refunds and invoices (the latest 50).">
         <MilestonePaymentHistoryTable
           rows={history}
           emptyAction={
