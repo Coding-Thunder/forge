@@ -61,7 +61,7 @@ export const PORTFOLIO_CLIENTS: Readonly<Record<string, readonly string[]>> = {
   "Founder support": ["a consulting firm", "a design agency", "a growing D2C brand"],
   "Marketplace catalogue setup": ["a kitchenware brand", "a toy company", "a home decor brand"],
   "Books catch-up and GST clean-up": ["a trading company", "a small manufacturer", "a design studio"],
-  "Seed round financial model": ["an agritech startup", "a SaaS startup", "a healthtech startup"],
+  "Early-stage financial model": ["an agritech startup", "a SaaS startup", "a healthtech startup"],
   "SaaS customer terms": ["a SaaS company", "an HR software startup", "a fintech startup"],
   "Brand protection": ["a skincare brand", "a coffee chain", "a fashion label"],
   "Contract templates": ["an IT services firm", "a digital agency", "a consulting company"],

@@ -22,6 +22,7 @@
     "demo:reset": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/demo.ts reset",
     "demo:verify": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/demo.ts verify",
     "demo:generate": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/demo.ts generate",
+    "marketplace:seed-production": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/seed-production.ts",
     "maintenance:run": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/maintenance.ts",
     "razorpay:check": "tsx --tsconfig tsconfig.scripts.json --env-file-if-exists=.env.local scripts/razorpay-check.ts"
   },

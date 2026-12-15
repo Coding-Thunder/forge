@@ -143,9 +143,9 @@ export const INDUSTRIES: readonly IndustryProfile[] = [
     categories: ["sales-and-marketing", "design-and-creative", "writing-and-content", "web-development", "finance-and-accounting", "video-and-animation"],
     nameNouns: ["Foods", "Kitchen", "Provisions", "Bakehouse", "Organics"],
     descriptions: [
-      "We make small-batch sauces and pickles sold in grocery chains and online.",
+      "We make sauces and pickles in small runs and sell them in grocery chains and online.",
       "We run cloud kitchens in {place} serving regional home-style meals.",
-      "We roast and sell single-estate coffee and ship fresh batches every week from {place}.",
+      "We roast and sell single-estate coffee and ship fresh roasts every week from {place}.",
     ],
   },
   {

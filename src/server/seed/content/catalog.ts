@@ -11,7 +11,11 @@ import type { BudgetType, ExperienceLevel, JobDuration } from "@/lib/domain/enum
  */
 
 export interface JobTemplate {
-  /** Title variants, 10–120 characters. */
+  /**
+   * Title variants, 10–120 characters. Open jobs of a batch each take one no
+   * other open job uses while variants remain, so the busiest templates need
+   * the most (about as many as their open jobs in a full seed).
+   */
   titles: readonly string[];
   /** Opening paragraphs: what the work is and why. */
   summaries: readonly string[];
@@ -32,10 +36,19 @@ export interface JobTemplate {
   milestones: readonly string[];
   /** What gets handed over, for messages ("the dashboard", "the first cut"). */
   deliverableNoun: string;
+  /** The whole piece of work as a review names it mid-sentence ("the dashboard rebuild"). */
+  projectNoun: string;
 }
 
 export interface PortfolioTemplate {
+  /** The project's name; also the key of its client list (clients.ts). */
   title: string;
+  /**
+   * Other names for the same project, so portfolios across the marketplace
+   * rarely share a title. "{client}" is the client the description names
+   * ("Booking system for {client}"); never at the start of a title.
+   */
+  titles: readonly string[];
   /** Two to four sentences; {client} is a short client description. */
   description: string;
   skills: readonly string[];

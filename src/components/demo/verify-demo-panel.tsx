@@ -11,8 +11,12 @@ import { formatDateTime, formatNumber, pluralize } from "@/lib/format";
 import { verifyDemoDataAction } from "@/server/actions/demo";
 import type { IntegrityReport } from "@/server/seed/types";
 
-/** Runs the integrity checks of the demo data and shows the report (read-only, recorded in the audit log). */
-export function VerifyDemoPanel() {
+/**
+ * Runs the integrity checks of the demo data and shows the report (read-only,
+ * recorded in the audit log). `production`: the database is marked production,
+ * where the sample marketplace has no sample sign-in accounts.
+ */
+export function VerifyDemoPanel({ production = false }: { production?: boolean }) {
   const { readOnly } = useViewer();
   const [report, setReport] = useState<IntegrityReport | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -69,8 +73,9 @@ export function VerifyDemoPanel() {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          The checks confirm that references resolve, demo and real records stay apart, statuses, counters and timestamps agree, and only
-          the sample accounts can sign in.
+          {production
+            ? "The checks confirm that references resolve, sample and real records stay apart, statuses, counters and timestamps agree, and no sample account can sign in or holds a membership or payment record."
+            : "The checks confirm that references resolve, demo and real records stay apart, statuses, counters and timestamps agree, and only the sample accounts can sign in."}
         </p>
       )}
     </div>

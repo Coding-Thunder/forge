@@ -28,10 +28,12 @@ const DEMO_DATA_CACHE_KEY = "demo:present";
 const DEMO_DATA_TTL_MS = 60_000;
 
 /**
- * The database holds demo data: at least one completed demo batch (§17). One
- * `exists` query on the small demoMetadata collection, cached for a minute per
- * server instance; seeding, generating and resetting clear it
- * (`invalidateDemoDataPresence`).
+ * The database holds demo data: at least one completed demo batch (§17),
+ * including the production marketplace seed's batch. One `exists` query on
+ * the small demoMetadata collection, cached for a minute per server instance;
+ * seeding, generating and resetting clear it in their own process
+ * (`invalidateDemoDataPresence`). `pnpm marketplace:seed-production` runs as a
+ * separate process, so web instances notice its batch within a minute.
  */
 export function hasDemoData(): Promise<boolean> {
   return memoizeWithTtl(DEMO_DATA_CACHE_KEY, DEMO_DATA_TTL_MS, async () => {
@@ -47,9 +49,14 @@ export function invalidateDemoDataPresence(): void {
 /**
  * Whether the demo disclosures render (the DemoEnvironmentBanner, the
  * sample-listing notes on /pricing, /membership and the onboarding membership
- * step, the demo-data text on /about and /terms): only while demo mode is on
- * AND the database actually holds demo data. A production database that never
- * had demo data shows none of them even if "Show demo data" was left on.
+ * step, the sample-content sections of /about, /terms and /privacy and the
+ * sample wording of the trust points): only while demo mode is on
+ * AND the database actually holds demo data. A database without a completed
+ * batch shows none of them even if "Show demo data" was left on. On a
+ * production database the only batch is the sample marketplace of `pnpm
+ * marketplace:seed-production` (owner decision 2026-12-15), and "Show demo
+ * data" turns on there only once that seed has finished
+ * (`updatePlatformSettings`).
  */
 export async function showDemoDisclosures(): Promise<boolean> {
   const { demoMode } = await getDemoVisibility();

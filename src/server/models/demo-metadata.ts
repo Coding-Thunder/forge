@@ -20,11 +20,23 @@ import { optionalRef, wholeNumber } from "./_fields";
  * - `anchorAt` is the moment the batch's timestamps are relative to.
  * - `progress` and `heartbeatAt` let the admin page show a running batch and
  *   tell an interrupted one (no heartbeat for a while) from a live one.
+ * - `profile` is "PRODUCTION" for the batch of the production marketplace
+ *   seed (`pnpm marketplace:seed-production`, owner decision 2026-12-15) and
+ *   null for development batches. Only that batch uses `worldDigest`,
+ *   `taxonomyDigest`, `claimToken` and `attempts`, which let an interrupted
+ *   run resume the same batch (src/server/seed/production.ts).
  *
  * Referential policy: kept after a reset (status RESET) as history.
  */
 
 export const DEMO_BATCH_LOCK = "demo-data";
+
+/** `profile` of the production marketplace seed's batch. */
+export const PRODUCTION_BATCH_PROFILE = "PRODUCTION";
+export type DemoBatchProfile = typeof PRODUCTION_BATCH_PROFILE;
+
+/** Length of a hex SHA-256 digest (`worldDigest`, `taxonomyDigest`). */
+const DIGEST_LENGTH = 64;
 
 export interface DemoBatchProgress {
   stage: string;
@@ -49,6 +61,16 @@ export interface DemoMetadataAttrs extends TimestampAttrs {
   progress?: DemoBatchProgress | null;
   heartbeatAt?: Date | null;
   resetAt?: Date | null;
+  /** "PRODUCTION" for the production marketplace seed; null (or missing) for development batches. */
+  profile?: DemoBatchProfile | null;
+  /** Production seed: SHA-256 of the documents the first attempt built; every resume must build the same. */
+  worldDigest?: string | null;
+  /** Production seed: SHA-256 of the taxonomy the first attempt built from (explains a changed world). */
+  taxonomyDigest?: string | null;
+  /** Production seed: random token of the run that holds the batch; its updates filter on it. */
+  claimToken?: string | null;
+  /** Production seed: how many runs have claimed the batch (1 when the first run finished it). */
+  attempts?: number;
 }
 
 export type DemoMetadataDocument = HydratedDocument<DemoMetadataAttrs>;
@@ -95,6 +117,11 @@ const demoMetadataSchema = new Schema<DemoMetadataAttrs>(
     progress: { type: progressSchema, default: null },
     heartbeatAt: { type: Date, default: null },
     resetAt: { type: Date, default: null },
+    profile: { type: String, default: null, enum: [PRODUCTION_BATCH_PROFILE, null] },
+    worldDigest: { type: String, default: null, minlength: DIGEST_LENGTH, maxlength: DIGEST_LENGTH },
+    taxonomyDigest: { type: String, default: null, minlength: DIGEST_LENGTH, maxlength: DIGEST_LENGTH },
+    claimToken: { type: String, default: null, maxlength: 64 },
+    attempts: { type: Number, default: 0, min: 0, validate: wholeNumber },
   },
   { collection: "demoMetadata", timestamps: true, minimize: false },
 );

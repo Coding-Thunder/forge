@@ -1,5 +1,6 @@
 import "server-only";
 import type { CompanySize, ExperienceLevel, LanguageProficiency } from "@/lib/domain/enums";
+import { LIMITS } from "@/lib/domain/limits";
 import { isReservedUsername, isValidUsernameFormat } from "@/lib/domain/reserved-usernames";
 import { usernameBase } from "@/server/auth/username";
 import { BIO_APPROACH, BIO_AVAILABILITY } from "../content/catalog";
@@ -25,6 +26,7 @@ import type { PortfolioTemplate } from "../content";
 import type { Random } from "../random";
 import type { Taxonomy, TaxonomyCategory, TaxonomySkill } from "../taxonomy";
 import { addDays, addMs, between, daysBefore, HOUR_MS, MINUTE_MS } from "../time";
+import { pickLeastUsed, type UsageCount, type WritingUsage } from "../variety";
 import type { WorldClient, WorldFreelancer, WorldPortfolio } from "../world";
 import { asciiLetters, fillTemplate, yearsText } from "./text";
 
@@ -49,6 +51,8 @@ export interface PeopleContext {
   taken: TakenIdentifiers;
   /** "seed": accounts up to a year old; "generate": newer accounts. */
   ages: "seed" | "generate";
+  /** The batch's writing so far, so headlines and portfolio titles rarely repeat (one per world build). */
+  usage: WritingUsage;
 }
 
 export interface Identity {
@@ -366,25 +370,59 @@ function hourlyRate(rng: Random, skeletonEntry: FreelancerSkeleton): number {
   return Math.max(100, Math.round(rupees / 50) * 50) * 100;
 }
 
+/**
+ * The project's name or one of its variants ("{client}" filled with the
+ * client its description names): never a title this freelancer already
+ * shows, and the one the fewest portfolios of the batch use.
+ */
+function portfolioTitle(rng: Random, template: PortfolioTemplate, client: string, shown: ReadonlySet<string>, used: UsageCount): string {
+  const candidates = [template.title, ...template.titles]
+    .map((title) => fillTemplate(title, { client }))
+    .filter((title) => title.length <= LIMITS.portfolio.titleMax && !shown.has(title));
+  const title = candidates.length > 0 ? pickLeastUsed(rng, candidates, (candidate) => used.of(candidate)) : template.title;
+  used.add(title);
+  return title;
+}
+
 function portfolioProjects(
   rng: Random,
   freelancer: WorldFreelancer,
   templates: readonly PortfolioTemplate[],
   anchor: Date,
   taxonomy: Taxonomy,
+  used: UsageCount,
 ): WorldPortfolio[] {
   const owned = new Map(freelancer.skills.map((skill) => [skill.slug, skill]));
+  const shown = new Set<string>();
   return templates.map((template, position) => {
     const projectRng = rng.fork(`portfolio:${position}`);
     let skills = template.skills.map((slug) => owned.get(slug)).filter((skill): skill is TaxonomySkill => Boolean(skill));
     if (skills.length === 0) skills = projectRng.sample(freelancer.skills, Math.min(3, freelancer.skills.length));
     const firstSkills = skillNames(skills);
-    const description = fillTemplate(template.description, { client: projectRng.pick(portfolioClients(template.title)), ...firstSkills });
+    const client = projectRng.pick(portfolioClients(template.title));
+    const description = fillTemplate(template.description, { client, ...firstSkills });
     const createdAt = between(() => projectRng.next(), addMs(freelancer.createdAt, 2 * HOUR_MS), daysBefore(anchor, 0.5));
     const completedAt = addDays(createdAt, -projectRng.float(3, 400));
+    // Drawn after everything else the project draws, so the choice of title never moves its dates.
+    const title = portfolioTitle(projectRng, template, client, shown, used);
+    shown.add(title);
     const category = taxonomy.categoryBySlug.get(freelancer.category.slug) ?? freelancer.category;
-    return { id: null, freelancer, title: template.title, description, category, skills, createdAt, completedAt };
+    return { id: null, freelancer, title, description, category, skills, createdAt, completedAt };
   });
+}
+
+/**
+ * A headline from the category's patterns, filled with the freelancer's role
+ * and skills: one no other freelancer of the batch has yet, then the least
+ * used, within the profile limit (the role alone when no pattern fits).
+ */
+function pickHeadline(rng: Random, patterns: readonly string[], values: Readonly<Record<string, string>>, role: string, used: UsageCount): string {
+  const candidates = patterns
+    .map((pattern) => fillTemplate(pattern, values))
+    .filter((candidate) => candidate.length <= LIMITS.freelancerProfile.headlineMax);
+  const headline = candidates.length > 0 ? pickLeastUsed(rng, candidates, (candidate) => used.of(candidate)) : role;
+  used.add(headline);
+  return headline;
 }
 
 export function buildFreelancers(
@@ -414,14 +452,7 @@ export function buildFreelancers(
     const skills = pickSkills(rng, context.taxonomy, category, required.slice(0, PROFILE_SKILLS_MAX));
     const role = rng.pick(content.roles);
     const values = { role, years: yearsText(years), city: person.city, ...skillNames(rng.shuffle(skills.slice(0, 5))) };
-    let headline = role;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const candidate = fillTemplate(rng.pick(content.headlines), values);
-      if (candidate.length <= 120) {
-        headline = candidate;
-        break;
-      }
-    }
+    const headline = pickHeadline(rng, content.headlines, values, role, context.usage.headlines);
     const pinnedAvailability = pinned[entry.index - firstIndex]?.availability;
     const availability =
       pinnedAvailability ??
@@ -469,7 +500,7 @@ export function buildFreelancers(
       portfolio: [],
       proposalsByMonth: new Map(),
     };
-    freelancer.portfolio = portfolioProjects(rng, freelancer, templates, context.anchor, context.taxonomy);
+    freelancer.portfolio = portfolioProjects(rng, freelancer, templates, context.anchor, context.taxonomy, context.usage.portfolioTitles);
     freelancers.push(freelancer);
     portfolio.push(...freelancer.portfolio);
   }

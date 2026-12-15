@@ -94,6 +94,23 @@ export interface BuiltDocuments {
   existing: ExistingUserUpdates;
 }
 
+export interface BuildDocumentsOptions {
+  /**
+   * Mark every account's email address as verified (default true: the
+   * development seed). The production marketplace seed passes false, so no
+   * sample account claims a verified identity (owner decision 2026-12-15);
+   * profile completion is then scored as the app scores an unverified email.
+   */
+  markEmailsVerified?: boolean;
+  /**
+   * Leave education and certifications empty. The catalogue names real
+   * institutions and issuers, so the production marketplace seed passes true:
+   * no sample person holds a degree or certificate from a real organisation
+   * (owner decision 2026-12-15). Profile completion is scored without them.
+   */
+  omitCredentials?: boolean;
+}
+
 const PROFILE_DELAY_MS = 3 * MINUTE_MS;
 const ONBOARDING_DELAY_MS = 9 * MINUTE_MS;
 
@@ -175,26 +192,26 @@ function average(rating: RatingTotals): number {
   return rating.count > 0 ? rating.sum / rating.count : 0;
 }
 
-function freelancerCompletion(freelancer: WorldFreelancer): number {
+function freelancerCompletion(freelancer: WorldFreelancer, emailVerified: boolean, omitCredentials: boolean): number {
   return scoreFreelancerProfile({
     avatar: null,
-    emailVerified: true,
+    emailVerified,
     headline: freelancer.headline,
     bio: freelancer.bio,
     skillsCount: freelancer.skills.length,
     hourlyRate: freelancer.rate,
     languagesCount: freelancer.languages.length,
     portfolioCount: freelancer.portfolio.length,
-    educationCount: freelancer.education.length,
-    certificationsCount: freelancer.certifications.length,
+    educationCount: omitCredentials ? 0 : freelancer.education.length,
+    certificationsCount: omitCredentials ? 0 : freelancer.certifications.length,
   }).percent;
 }
 
-function clientCompletion(client: WorldClient): number {
+function clientCompletion(client: WorldClient, emailVerified: boolean): number {
   return scoreClientProfile({
     avatar: null,
     logo: null,
-    emailVerified: true,
+    emailVerified,
     companyName: client.companyName,
     description: client.description,
     website: null,
@@ -207,13 +224,13 @@ function clientCompletion(client: WorldClient): number {
   }).percent;
 }
 
-function userFields(user: WorldUser, totals: UserTotals | undefined, batchId: string, profileCompletion: number): Doc<UserAttrs> {
+function userFields(user: WorldUser, totals: UserTotals | undefined, batchId: string, profileCompletion: number, emailVerified: boolean): Doc<UserAttrs> {
   const lastActiveAt = maxDate(user.lastActiveAt, totals?.lastAction ?? user.createdAt);
   return {
     _id: id(user),
     fullName: user.fullName,
     email: user.email,
-    emailVerified: true,
+    emailVerified,
     avatar: null,
     username: user.username,
     role: user.role,
@@ -357,8 +374,10 @@ function conversationDoc(conversation: WorldConversation, batchId: string): Doc<
   };
 }
 
-export function buildDocuments(world: World): BuiltDocuments {
+export function buildDocuments(world: World, options: BuildDocumentsOptions = {}): BuiltDocuments {
   const batchId = world.batchId;
+  const emailVerified = options.markEmailsVerified ?? true;
+  const omitCredentials = options.omitCredentials ?? false;
   const totals = collectTotals(world);
   const demo = { isDemo: true, demoBatchId: batchId } as const;
   const documents: DemoDocuments = {
@@ -382,7 +401,7 @@ export function buildDocuments(world: World): BuiltDocuments {
   const existing: ExistingUserUpdates = { showcase: [], jobsPostedByExistingClient: new Map() };
 
   const addUser = (user: WorldUser, completion: number) => {
-    const fields = userFields(user, totals.get(user), batchId, completion);
+    const fields = userFields(user, totals.get(user), batchId, completion, emailVerified);
     if (!user.showcase) {
       documents.users.push(fields);
       return;
@@ -394,7 +413,7 @@ export function buildDocuments(world: World): BuiltDocuments {
   for (const freelancer of world.freelancers) {
     const userTotals = totals.get(freelancer);
     const profileCreatedAt = addMs(freelancer.createdAt, PROFILE_DELAY_MS);
-    addUser(freelancer, freelancerCompletion(freelancer));
+    addUser(freelancer, freelancerCompletion(freelancer, emailVerified, omitCredentials));
     const rating = userTotals?.rating ?? { sum: 0, count: 0 };
     documents.freelancerProfiles.push({
       _id: id({ id: freelancer.profileId }),
@@ -409,8 +428,8 @@ export function buildDocuments(world: World): BuiltDocuments {
       location: { city: freelancer.city, country: freelancer.country },
       languages: freelancer.languages.map((language) => ({ ...language })),
       availability: freelancer.availability,
-      education: freelancer.education.map((entry) => ({ ...entry })),
-      certifications: freelancer.certifications.map((entry) => ({ ...entry })),
+      education: omitCredentials ? [] : freelancer.education.map((entry) => ({ ...entry })),
+      certifications: omitCredentials ? [] : freelancer.certifications.map((entry) => ({ ...entry })),
       links: { website: null, github: null, linkedin: null, portfolio: null },
       visibility: freelancer.visibility,
       ratingAvg: average(rating),
@@ -442,7 +461,7 @@ export function buildDocuments(world: World): BuiltDocuments {
   for (const client of world.clients) {
     const userTotals = totals.get(client);
     const profileCreatedAt = addMs(client.createdAt, PROFILE_DELAY_MS);
-    addUser(client, clientCompletion(client));
+    addUser(client, clientCompletion(client, emailVerified));
     const rating = userTotals?.rating ?? { sum: 0, count: 0 };
     documents.clientProfiles.push({
       _id: id({ id: client.profileId }),

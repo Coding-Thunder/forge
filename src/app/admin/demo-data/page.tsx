@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DatabaseIcon, HistoryIcon, LockIcon, ShieldAlertIcon } from "lucide-react";
 import { DemoProgress } from "@/components/demo/demo-progress";
-import { DemoBatchesTable, DemoCountsTable } from "@/components/demo/demo-tables";
+import { batchLabel, DemoBatchesTable, DemoCountsTable } from "@/components/demo/demo-tables";
 import { GenerateDemoForm } from "@/components/demo/generate-demo-form";
 import { ResetDemoButton } from "@/components/demo/reset-demo-button";
 import { SeedDemoButton } from "@/components/demo/seed-demo-button";
@@ -15,14 +15,14 @@ import { KeyValueList } from "@/components/shared/key-value-list";
 import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
-import { ToneBadge } from "@/components/shared/status-badge";
+import { StatusBadge, ToneBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DEMO_BATCH_KIND_LABELS } from "@/lib/domain/enums";
-import { formatNumber, pluralize } from "@/lib/format";
+import { formatDateTime, formatNumber, pluralize } from "@/lib/format";
 import { can } from "@/server/auth/rbac";
 import { requirePermission } from "@/server/auth/viewer";
-import { checkDestructiveOperationSafety } from "@/server/db/safety";
-import { DEFAULT_SEED_QUANTITIES, getDemoDataOverview, type DemoDataOverview } from "@/server/seed";
+import { checkDestructiveOperationSafety, readDatabaseEnvironmentMarker } from "@/server/db/safety";
+import { DEFAULT_SEED_QUANTITIES, getDemoDataOverview, type DemoBatchDTO, type DemoDataOverview } from "@/server/seed";
 import { getPlatformSettings } from "@/server/services/settings";
 
 export const metadata: Metadata = { title: "Demo data" };
@@ -38,23 +38,74 @@ function OnOff({ on }: { on: boolean }) {
   return <ToneBadge tone={on ? "success" : "neutral"}>{on ? "On" : "Off"}</ToneBadge>;
 }
 
+/** The command the operator runs on production (owner decision 2026-12-15); the page never runs it and names no flags. */
+const PRODUCTION_SEED_COMMAND = "pnpm marketplace:seed-production";
+
+/** Production: the batch of the production marketplace seed, its status and counts (read-only). */
+function ProductionSeedStatus({ batch }: { batch: DemoBatchDTO | null }) {
+  if (!batch) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Not seeded yet. The operator adds the sample marketplace with {PRODUCTION_SEED_COMMAND}, which only inserts labelled sample records and
+        never changes real ones, then turns on Show demo data in platform settings.
+      </p>
+    );
+  }
+  const finished = batch.status === "COMPLETE";
+  // A run that still sends heartbeats is writing the batch; running the command again now only reports it busy.
+  const writing = batch.status === "SEEDING" && !batch.stale;
+  return (
+    <div className="space-y-3">
+      <KeyValueList
+        items={[
+          { label: "Batch", value: <span className="break-all">{batch.batchId}</span> },
+          { label: "Status", value: <StatusBadge kind="demoBatch" status={batch.status} label={batch.stale ? "Stopped" : undefined} /> },
+          { label: "Sample records", value: finished ? formatNumber(batch.total) : "Not finished" },
+          { label: "Runs", value: formatNumber(batch.attempts) },
+          { label: "Started", value: formatDateTime(batch.startedAt) },
+          { label: "Finished", value: batch.finishedAt ? formatDateTime(batch.finishedAt) : "Not finished" },
+        ]}
+      />
+      {batch.error ? <p className="text-sm break-words text-destructive">{batch.error}</p> : null}
+      <p className="text-sm text-muted-foreground">
+        {finished
+          ? `Seeded with ${PRODUCTION_SEED_COMMAND}. Running it again changes nothing. Show demo data can be turned on in platform settings from a minute after it finished.`
+          : writing
+            ? `A run of ${PRODUCTION_SEED_COMMAND} is writing this batch now. It only inserts labelled sample records and deletes nothing.`
+            : `The operator runs ${PRODUCTION_SEED_COMMAND} again to finish this batch: it inserts only the missing records and deletes nothing.`}
+      </p>
+    </div>
+  );
+}
+
 /** Admin demo-data tools (F10, docs/DEMO-DATA.md): counts, batches, seed, generate, verify and reset. */
 export default async function AdminDemoDataPage() {
   const viewer = await requirePermission("admin.demo.manage");
-  const [overview, safety, settings] = await Promise.all([getDemoDataOverview(), checkDestructiveOperationSafety(), getPlatformSettings()]);
+  const [overview, safety, settings, marker] = await Promise.all([
+    getDemoDataOverview(),
+    checkDestructiveOperationSafety(),
+    getPlatformSettings(),
+    readDatabaseEnvironmentMarker(),
+  ]);
+  // The production database: the sample marketplace comes only from the operator's production seed; the page only reads.
+  const onProduction = marker === "production";
   const readOnly = viewer.supportView !== null;
   const running = overview.running;
   const busy = running !== null && !running.stale;
   const { demoMode, showcaseLogins } = settings.features;
   // Sample sign-in is a super admin setting, so are the tools for the sample accounts.
-  const managesShowcase = can(viewer.role, "admin.settings.manage");
+  const managesShowcase = can(viewer.role, "admin.settings.manage") && !onProduction;
   const showcaseExists = overview.showcase.accounts.some((account) => account.exists);
 
   return (
     <>
       <PageHeader
         title="Demo data"
-        description="Sample accounts, jobs and activity for FORGE's simulated marketplace. Every demo record is labelled, kept apart from real records and can be removed in one step."
+        description={
+          onProduction
+            ? "The sample marketplace on this production database: labelled sample accounts, jobs and activity, kept apart from real records. Turning Show demo data off hides all of them at once."
+            : "Sample accounts, jobs and activity for FORGE's simulated marketplace. Every demo record is labelled, kept apart from real records and can be removed in one step."
+        }
         meta={
           <>
             <DemoBadge label="Demo records" />
@@ -78,8 +129,9 @@ export default async function AdminDemoDataPage() {
             <ShieldAlertIcon aria-hidden />
             <AlertTitle>Demo data tools are disabled on this database: {safety.reason}</AlertTitle>
             <AlertDescription>
-              Seeding, generating and resetting run only against the local development database. The integrity checks below still work
-              because they only read.
+              {onProduction
+                ? `Seeding, generating and resetting from this page run only against the local development database. On this production database the operator adds the sample marketplace with ${PRODUCTION_SEED_COMMAND}, which only inserts labelled sample records and never changes real ones; it creates no sample sign-in accounts. The integrity checks below still work because they only read.`
+                : "Seeding, generating and resetting run only against the local development database. The integrity checks below still work because they only read."}
             </AlertDescription>
           </Alert>
         )}
@@ -87,7 +139,7 @@ export default async function AdminDemoDataPage() {
         {running ? (
           <Section variant="card" title="Running now" description={`Batch ${running.batchId}`}>
             <DemoProgress
-              kindLabel={DEMO_BATCH_KIND_LABELS[running.kind]}
+              kindLabel={running.profile === "PRODUCTION" ? batchLabel(running) : DEMO_BATCH_KIND_LABELS[running.kind]}
               stage={running.progress?.stage ?? "Queued"}
               completed={running.progress?.completed ?? 0}
               total={running.progress?.total ?? 0}
@@ -107,10 +159,16 @@ export default async function AdminDemoDataPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <Section
             variant="card"
-            title="Initial seed"
-            description="Creates the full demo marketplace from the configured seed, so every run produces the same records."
+            title={onProduction ? "Sample marketplace" : "Initial seed"}
+            description={
+              onProduction
+                ? `Added by the operator with ${PRODUCTION_SEED_COMMAND}. Real records are never changed.`
+                : "Creates the full demo marketplace from the configured seed, so every run produces the same records."
+            }
           >
-            {!safety.allowed ? (
+            {onProduction ? (
+              <ProductionSeedStatus batch={overview.production} />
+            ) : !safety.allowed ? (
               <p className="text-sm text-muted-foreground">Seeding is not available on this database.</p>
             ) : overview.seeded ? (
               <p className="text-sm text-muted-foreground">
@@ -134,22 +192,32 @@ export default async function AdminDemoDataPage() {
                   {
                     label: "Demo mode",
                     value: <OnOff on={demoMode} />,
-                    hint: "While on, every page shows a short notice that FORGE shows a simulated marketplace.",
+                    hint: "While on, sample listings and profiles appear in the marketplace with their “Sample” labels, and every page shows a short notice that most or some listings are samples.",
                   },
                   {
                     label: "Sample account sign-in",
                     value: <OnOff on={showcaseLogins} />,
-                    hint: "Turning it off signs both sample accounts out at once.",
+                    hint: onProduction
+                      ? "Keep it off: the production seed creates no sample sign-in accounts, so no sample account can sign in."
+                      : "Turning it off signs both sample accounts out at once.",
                   },
-                  {
-                    label: "Sample account password",
-                    value: overview.showcase.passwordSource === "OVERRIDE" ? "Set by DEMO_SHOWCASE_PASSWORD" : "Derived on the server",
-                    hint: "Never shown or stored in plain text. If sample sign-in stops working, for example after BETTER_AUTH_SECRET changes, repair the sample accounts.",
-                  },
+                  ...(onProduction
+                    ? []
+                    : [
+                        {
+                          label: "Sample account password",
+                          value: overview.showcase.passwordSource === "OVERRIDE" ? "Set by DEMO_SHOWCASE_PASSWORD" : "Derived on the server",
+                          hint: "Never shown or stored in plain text. If sample sign-in stops working, for example after BETTER_AUTH_SECRET changes, repair the sample accounts.",
+                        },
+                      ]),
                   ...overview.showcase.accounts.map((account) => ({
                     label: account.role === "FREELANCER" ? "Sample freelancer" : "Sample client",
                     value: <span className="break-all">{account.email}</span>,
-                    hint: account.exists ? "Created" : "Not created yet: every initial seed creates it",
+                    hint: onProduction
+                      ? "Not created on production: sample sign-in accounts exist only on development databases"
+                      : account.exists
+                        ? "Created"
+                        : "Not created yet: every initial seed creates it",
                   })),
                 ]}
               />
@@ -174,7 +242,7 @@ export default async function AdminDemoDataPage() {
         ) : null}
 
         <Section variant="card" title="Integrity checks" description="Read-only checks of every demo record. Run them after seeding, generating or changing demo data.">
-          <VerifyDemoPanel />
+          <VerifyDemoPanel production={onProduction} />
         </Section>
 
         <Section title="Demo records" description="What the demo batches created, by type.">
@@ -185,7 +253,9 @@ export default async function AdminDemoDataPage() {
               description={
                 safety.allowed
                   ? "Use Seed demo data above to fill the marketplace with sample accounts, jobs and activity."
-                  : "Demo data is created on the local development database with pnpm demo:seed."
+                  : onProduction
+                    ? `The operator adds the sample marketplace with ${PRODUCTION_SEED_COMMAND}.`
+                    : "Demo data is created on the local development database with pnpm demo:seed."
               }
             />
           ) : (

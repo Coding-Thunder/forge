@@ -93,11 +93,18 @@ export function categoryWeight(slug: string): number {
   return CATEGORY_WEIGHTS[slug] ?? UNKNOWN_CATEGORY_WEIGHT;
 }
 
-/** Lowercases the first letter unless the word is an acronym ("AI and…" stays). */
+/** First words of catalogue roles that are names and keep their capital mid-sentence. */
+const NAME_WORDS: ReadonlySet<string> = new Set(["Android", "Flutter", "React"]);
+
+/**
+ * Lowercases the first letter for use mid-sentence, unless the first word is
+ * an acronym, has a capital inside it or is a name ("AI and…", "DevOps
+ * engineer" and "Flutter developer" stay; "Web developer" does not).
+ */
 export function lowerFirst(text: string): string {
   if (text.length < 2) return text.toLowerCase();
-  const second = text.charAt(1);
-  if (second !== second.toLowerCase()) return text;
+  const first = text.split(/[\s/-]/, 1)[0] ?? text;
+  if (first.slice(1) !== first.slice(1).toLowerCase() || NAME_WORDS.has(first)) return text;
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -112,7 +119,14 @@ export function genericCategoryContent(category: { slug: string; name: string },
   return {
     slug: category.slug,
     roles: [`${category.name} specialist`, `${category.name} consultant`, `Freelance ${area} professional`],
-    headlines: ["{role} focused on {s1} and {s2}", "{role}: {s1}, {s2} and {s3}", "Experienced {role} for {s1} projects"],
+    headlines: [
+      "{role} focused on {s1} and {s2}",
+      "{role}: {s1}, {s2} and {s3}",
+      "Experienced {role} for {s1} projects",
+      "{role} | {s1} and {s3}",
+      "{role} helping small teams with {s1}",
+      "{role} for {s1} and {s2}, delivered in clear stages",
+    ],
     bioOpeners: [
       "I'm a {role} based in {city} with {years} of experience.",
       "I'm a {role}. For {years} I have helped businesses with {s1} and {s2}.",
@@ -127,7 +141,14 @@ export function genericCategoryContent(category: { slug: string; name: string },
     related: [],
     jobs: [
       {
-        titles: [`${category.name} specialist for a short project`, `Help with ${area}: an ongoing piece of work`],
+        titles: [
+          `${category.name} specialist for a short project`,
+          `Help with ${area}: an ongoing piece of work`,
+          `Freelancer for ${area} work, starting soon`,
+          `${category.name} help for a small team`,
+          `${category.name} freelancer for a clearly scoped project`,
+          `${category.name} work in stages with clear milestones`,
+        ],
         summaries: [
           `We need an experienced freelancer for ${area} work. The brief and examples are ready, and we would like to start within two weeks.`,
           `We are a small team looking for help with ${area}. We want someone who can plan the work, deliver in stages and explain their choices.`,
@@ -142,11 +163,13 @@ export function genericCategoryContent(category: { slug: string; name: string },
         durations: ["LESS_THAN_1_MONTH", "ONE_TO_THREE_MONTHS"],
         milestones: ["Plan and first draft", "Final delivery"],
         deliverableNoun: "the first draft",
+        projectNoun: `the ${area} work`,
       },
     ],
     portfolio: [
       {
         title: `${category.name} project`,
+        titles: [`${category.name} work for {client}`, `${category.name} support for {client}`, `${category.name} brief, delivered in stages`],
         description: `${category.name} work for {client}, delivered in stages with a handover at the end.`,
         skills: secondary,
       },

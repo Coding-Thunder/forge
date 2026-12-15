@@ -1,0 +1,112 @@
+import { Types } from "mongoose";
+import { describe, expect, it } from "vitest";
+import { PLATFORM_SETTINGS_DEFAULTS } from "@/lib/domain/platform-settings";
+import { buildSeedWorld, type SeedWorldInput } from "@/server/seed/build/assemble";
+import { PRODUCTION_WORLD_PROFILE } from "@/server/seed/production-world";
+import { buildTaxonomy, type Taxonomy } from "@/server/seed/taxonomy";
+import { DEFAULT_SEED_QUANTITIES } from "@/server/seed/types";
+import type { World } from "@/server/seed/world";
+import { TAXONOMY } from "@/server/taxonomy-data";
+
+/**
+ * How varied the writing of a full default seed is (docs/DEMO-DATA.md, "What
+ * is generated"): open jobs almost never share a title, a portfolio title
+ * appears at most three times and never twice in one portfolio, review
+ * comments and headlines rarely repeat, and the variety never costs a title
+ * that contradicts the job's experience level. Built without a database, from the
+ * default quantities and seed (DEMO_SEED), for the development seed (with
+ * showcase accounts) and for the production sample world.
+ */
+
+const DEFAULT_SEED = 20261211;
+const ANCHOR = new Date("2026-12-01T06:30:00.000Z");
+
+function objectIdFrom(text: string): Types.ObjectId {
+  return new Types.ObjectId(Buffer.from(text.padStart(12, "0").slice(-12)));
+}
+
+function testTaxonomy(): Taxonomy {
+  const categories = TAXONOMY.map((category, index) => ({ _id: objectIdFrom(`c${index}`), slug: category.slug, name: category.name }));
+  const skills = TAXONOMY.flatMap((category, index) =>
+    category.skills.map((skill, skillIndex) => ({
+      _id: objectIdFrom(`s${index}-${skillIndex}`),
+      slug: skill.slug,
+      name: skill.name,
+      category: objectIdFrom(`c${index}`),
+    })),
+  );
+  return buildTaxonomy(categories, skills);
+}
+
+function fullWorld(overrides: Partial<SeedWorldInput>): World {
+  return buildSeedWorld({
+    seed: DEFAULT_SEED,
+    batchId: "demo-seed-variety",
+    anchor: ANCHOR,
+    quantities: { ...DEFAULT_SEED_QUANTITIES },
+    taxonomy: testTaxonomy(),
+    pricing: PLATFORM_SETTINGS_DEFAULTS.pricing,
+    taken: { emails: new Set(), usernames: new Set(), companyNames: new Set() },
+    takenSlugs: new Set(),
+    showcase: null,
+    ...overrides,
+  });
+}
+
+/** Each value used more than `limit` times, with its count (empty when none is). */
+function overused(values: readonly string[], limit: number): string[] {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count > limit).map(([value, count]) => `${value} (${count})`);
+}
+
+/** The title without the "(ongoing)" long-term jobs sometimes add. */
+function baseTitle(title: string): string {
+  return title.replace(/ \(ongoing\)$/, "");
+}
+
+const WORLDS: readonly (readonly [string, () => World])[] = [
+  ["the development seed", () => fullWorld({ showcase: { freelancer: objectIdFrom("showcase-f"), client: objectIdFrom("showcase-c") } })],
+  ["the production sample world", () => fullWorld({ profile: PRODUCTION_WORLD_PROFILE })],
+];
+
+describe.each(WORLDS)("writing variety in %s", (_name, build) => {
+  const world = build();
+
+  it("is a full default seed", () => {
+    expect(world.freelancers).toHaveLength(DEFAULT_SEED_QUANTITIES.freelancers);
+    expect(world.jobs).toHaveLength(DEFAULT_SEED_QUANTITIES.jobs);
+    expect(world.freelancers.flatMap((freelancer) => freelancer.portfolio)).toHaveLength(DEFAULT_SEED_QUANTITIES.portfolioProjects);
+    expect(world.reviews).toHaveLength(DEFAULT_SEED_QUANTITIES.reviews);
+    expect(world.jobs.filter((job) => job.status === "OPEN").length).toBeGreaterThan(400);
+  });
+
+  it("gives open jobs nearly all different titles, none used by more than two", () => {
+    const titles = world.jobs.filter((job) => job.status === "OPEN").map((job) => baseTitle(job.title));
+    expect(overused(titles, 2)).toEqual([]);
+    expect(new Set(titles).size / titles.length).toBeGreaterThanOrEqual(0.98);
+  });
+
+  it("uses a portfolio title at most three times, and never twice in one portfolio", () => {
+    expect(overused(world.freelancers.flatMap((freelancer) => freelancer.portfolio.map((project) => project.title)), 3)).toEqual([]);
+    const repeating = world.freelancers.filter((freelancer) => new Set(freelancer.portfolio.map((project) => project.title)).size < freelancer.portfolio.length);
+    expect(repeating.map((freelancer) => freelancer.username)).toEqual([]);
+  });
+
+  it("uses a review comment at most three times", () => {
+    expect(overused(world.reviews.map((review) => review.comment), 3)).toEqual([]);
+  });
+
+  it("uses a headline at most twice", () => {
+    expect(overused(world.freelancers.map((freelancer) => freelancer.headline), 2)).toEqual([]);
+  });
+
+  it("never asks an entry-level job for experience, or a job below expert level for a senior", () => {
+    const contradicting = world.jobs.filter(
+      (job) =>
+        (job.experienceLevel === "ENTRY" && /\b(experienced|expert|senior)\b/i.test(job.title)) ||
+        (job.experienceLevel !== "EXPERT" && /\bsenior\b/i.test(job.title)),
+    );
+    expect(contradicting.map((job) => `${job.experienceLevel}: ${job.title}`)).toEqual([]);
+  });
+});

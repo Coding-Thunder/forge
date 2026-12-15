@@ -6,7 +6,7 @@ import { CategoryModel } from "@/server/models/category";
 import { ClientProfileModel } from "@/server/models/client-profile";
 import { ContractModel } from "@/server/models/contract";
 import { ConversationModel } from "@/server/models/conversation";
-import { DemoMetadataModel } from "@/server/models/demo-metadata";
+import { DemoMetadataModel, PRODUCTION_BATCH_PROFILE } from "@/server/models/demo-metadata";
 import { FreelancerProfileModel } from "@/server/models/freelancer-profile";
 import { InvoiceModel } from "@/server/models/invoice";
 import { JobModel } from "@/server/models/job";
@@ -22,6 +22,7 @@ import { SkillModel } from "@/server/models/skill";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
 import { UserModel } from "@/server/models/user";
+import { WithdrawalModel } from "@/server/models/withdrawal";
 import { messagePreview } from "@/server/services/messaging/keys";
 import { isStale } from "./batches";
 import { DEMO_RECORD_NOTE } from "./build/memberships";
@@ -53,7 +54,12 @@ import type { IntegrityCheck, IntegrityReport } from "./types";
  *   planned dates (deadlines, due dates, period ends, invitation expiry) may
  *   lie in the future;
  * - emails, logins and memberships / payment records (never processed by
- *   Razorpay, never LIVE or TEST, never counted as revenue, never invoiced).
+ *   Razorpay, never LIVE or TEST, never counted as revenue, never invoiced);
+ * - only when a batch of the production marketplace seed (profile
+ *   PRODUCTION, owner decision 2026-12-15) exists, an extra check of that
+ *   batch: no showcase account, login, session or verified email, and no
+ *   membership, payment record, invoice, withdrawal or notification. The
+ *   checks above apply to it unchanged.
  */
 
 const EXAMPLES = 5;
@@ -99,7 +105,7 @@ async function loadSnapshot() {
   const [batches, users, freelancerProfiles, clientProfiles, portfolio, jobs, proposals, invitations, savedJobs, contracts, milestones, reviews, conversations, messages, notifications, subscriptions, transactions] =
     await Promise.all([
       DemoMetadataModel.find({}).lean(),
-      UserModel.find(demo).select({ email: 1, role: 1, createdAt: 1, isShowcase: 1, authProviders: 1, subscription: 1, demoBatchId: 1, lastActiveAt: 1 }).lean(),
+      UserModel.find(demo).select({ email: 1, emailVerified: 1, role: 1, createdAt: 1, isShowcase: 1, authProviders: 1, subscription: 1, demoBatchId: 1, lastActiveAt: 1 }).lean(),
       FreelancerProfileModel.find(demo).select({ user: 1, primaryCategory: 1, skills: 1, ratingAvg: 1, ratingCount: 1, jobsCompleted: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       ClientProfileModel.find(demo).select({ user: 1, ratingAvg: 1, ratingCount: 1, jobsPosted: 1, hires: 1, createdAt: 1, demoBatchId: 1 }).lean(),
       PortfolioProjectModel.find(demo).select({ freelancer: 1, category: 1, skills: 1, createdAt: 1, demoBatchId: 1 }).lean(),
@@ -749,6 +755,54 @@ async function checkMemberships(snapshot: Snapshot): Promise<IntegrityCheck> {
   );
 }
 
+/**
+ * The production marketplace seed's batches (owner decision 2026-12-15)
+ * never fabricate a login, a verified identity, a membership, a payment or a
+ * notification: their accounts cannot sign in and nothing financial carries
+ * their batch id. (Records the app creates later never carry a batch id.)
+ */
+async function checkProductionSample(snapshot: Snapshot, batchIds: readonly string[]): Promise<IntegrityCheck> {
+  const findings = new Findings();
+  const inBatch = (batchId: string | null | undefined) => typeof batchId === "string" && batchIds.includes(batchId);
+  const users = snapshot.users.filter((user) => inBatch(user.demoBatchId));
+  for (const user of users) {
+    const id = user._id.toHexString();
+    if (user.isShowcase) findings.add(`sample account ${id} is a showcase account`);
+    if (user.authProviders.length > 0) findings.add(`sample account ${id} lists sign-in methods`);
+    if (user.emailVerified) findings.add(`sample account ${id} is marked as verified`);
+    if (user.subscription) findings.add(`sample account ${id} has a membership`);
+  }
+  const db = mongoose.connection.db;
+  if (db && users.length > 0) {
+    const userIds = [...users.map((user) => user._id), ...users.map((user) => user._id.toHexString())];
+    const [logins, sessions] = await Promise.all([
+      db.collection("accounts").countDocuments({ userId: { $in: userIds } }),
+      db.collection("sessions").countDocuments({ userId: { $in: userIds } }),
+    ]);
+    if (logins > 0) findings.add(`sample accounts have ${pluralize(logins, "login")}`);
+    if (sessions > 0) findings.add(`sample accounts have ${pluralize(sessions, "session")}`);
+  }
+  const labelled = { demoBatchId: { $in: [...batchIds] } };
+  const records: [string, Promise<number>][] = [
+    ["memberships", SubscriptionModel.countDocuments(labelled)],
+    ["payment records", TransactionModel.countDocuments(labelled)],
+    ["invoices", InvoiceModel.countDocuments(labelled)],
+    ["withdrawals", WithdrawalModel.countDocuments(labelled)],
+    ["notifications", NotificationModel.countDocuments(labelled)],
+  ];
+  for (const [name, pending] of records) {
+    const count = await pending;
+    if (count > 0) findings.add(`${count} ${name} carry a production sample batch id`);
+  }
+  for (const milestone of snapshot.milestones) {
+    if (inBatch(milestone.demoBatchId) && (milestone.payment.status !== "UNPAID" || milestone.payment.transaction)) findings.add(`sample milestone ${milestone._id.toHexString()} records a payment`);
+  }
+  return findings.result(
+    "Production sample has no logins or payments",
+    `${pluralize(users.length, "sample account")} cannot sign in and none is marked as verified; the production sample has no memberships, payment records, invoices, withdrawals or notifications, and its milestones are unpaid.`,
+  );
+}
+
 export async function runVerify(): Promise<IntegrityReport> {
   const started = Date.now();
   await connectDB();
@@ -767,6 +821,8 @@ export async function runVerify(): Promise<IntegrityReport> {
     logins,
     await checkMemberships(snapshot),
   ];
+  const productionBatchIds = snapshot.batches.filter((batch) => batch.profile === PRODUCTION_BATCH_PROFILE).map((batch) => batch.batchId);
+  if (productionBatchIds.length > 0) checks.push(await checkProductionSample(snapshot, productionBatchIds));
   return {
     ok: checks.every((check) => check.passed),
     checkedAt: new Date().toISOString(),

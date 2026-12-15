@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { LIMITS } from "@/lib/domain/limits";
+import { SAYS_ONGOING } from "@/server/seed/build/market";
 import { asciiLetters, fillTemplate, indefiniteArticle } from "@/server/seed/build/text";
-import { CATEGORY_CONTENT, type CategoryContent } from "@/server/seed/content";
-import { PORTFOLIO_CLIENTS } from "@/server/seed/content/clients";
+import { CATEGORY_CONTENT, lowerFirst, type CategoryContent } from "@/server/seed/content";
+import { PORTFOLIO_CLIENTS, portfolioClients } from "@/server/seed/content/clients";
 import { isBlockedName, REGIONS } from "@/server/seed/content/people";
+import { reviewComment } from "@/server/seed/content/reviews";
+import { Random } from "@/server/seed/random";
+import { newWritingUsage } from "@/server/seed/variety";
 import { TAXONOMY } from "@/server/taxonomy-data";
 
 const CATEGORY_SLUGS = new Set(TAXONOMY.map((category) => category.slug));
@@ -16,6 +21,20 @@ function strings(value: unknown): string[] {
   if (value && typeof value === "object") return Object.values(value).flatMap(strings);
   return [];
 }
+
+/** Every repeat of a value that appeared before (empty when all differ). */
+function repeated(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const repeats: string[] = [];
+  for (const value of values) {
+    if (seen.has(value)) repeats.push(value);
+    seen.add(value);
+  }
+  return repeats;
+}
+
+/** Words a sample review never uses: it says nothing about payments or earnings and claims nothing was verified. */
+const REVIEW_CLAIMS = /\b(paid|pay|payments?|earn(ed|ings)?|invoices?|refunds?|verified|escrow|guarantee[ds]?)\b/i;
 
 describe("demo content catalogue", () => {
   it("covers every taxonomy category and only taxonomy categories", () => {
@@ -57,10 +76,100 @@ describe("demo content catalogue", () => {
     for (const title of Object.keys(PORTFOLIO_CLIENTS)) expect(titles.has(title), title).toBe(true);
   });
 
+  it("never gives two job templates or two portfolio projects the same title, so every variant counts", () => {
+    expect(repeated(CONTENT.flatMap((content) => content.jobs.flatMap((job) => job.titles)))).toEqual([]);
+    expect(repeated(CONTENT.flatMap((content) => content.portfolio.flatMap((project) => [project.title, ...project.titles])))).toEqual([]);
+    for (const content of CONTENT) expect(repeated(content.headlines), content.slug).toEqual([]);
+  });
+
+  it("keeps portfolio title variants within the portfolio form's limits for every client, never opening with the client", () => {
+    for (const content of CONTENT) {
+      for (const project of content.portfolio) {
+        expect(project.titles.length, project.title).toBeGreaterThanOrEqual(5);
+        for (const title of project.titles) {
+          expect(title.startsWith("{client}"), title).toBe(false);
+          expect(title.replaceAll("{client}", ""), title).not.toMatch(/\{\w+\}/);
+          for (const client of portfolioClients(project.title)) {
+            const filled = fillTemplate(title, { client });
+            expect(filled.length, filled).toBeGreaterThanOrEqual(3);
+            expect(filled.length, filled).toBeLessThanOrEqual(LIMITS.portfolio.titleMax);
+          }
+        }
+      }
+    }
+  });
+
+  it("names every job template's work the way a review does mid-sentence", () => {
+    for (const content of CONTENT) {
+      for (const job of content.jobs) expect(job.projectNoun, job.titles[0]).toMatch(/^the \S/);
+    }
+  });
+
+  it("gives templates that never run long-term no title that says the work continues, so the title picker can use every one", () => {
+    // Only these durations can make a long-term job (engagementFor, build/market.ts); other jobs put such titles last.
+    const LONG_DURATIONS: ReadonlySet<string> = new Set(["THREE_TO_SIX_MONTHS", "MORE_THAN_SIX_MONTHS"]);
+    for (const content of CONTENT) {
+      for (const job of content.jobs) {
+        if (job.durations.some((duration) => LONG_DURATIONS.has(duration))) continue;
+        expect(job.titles.filter((title) => SAYS_ONGOING.test(title)), job.titles[0]).toEqual([]);
+      }
+    }
+  });
+
+  it("recognises a title that says the work continues, however it is spelt", () => {
+    for (const title of ["E-commerce customer support, long term", "Long-term web developer", "Ongoing IT support", "Part-time bookkeeper", "Monthly IT support retainer", "Personal assistant, 15 hours a week"]) {
+      expect(SAYS_ONGOING.test(title), title).toBe(true);
+    }
+    for (const title of ["Automate our marketing reports in Looker Studio", "One-day studio shoot for a weekend sale", "Recruiter to hire backend engineers in two months"]) {
+      expect(SAYS_ONGOING.test(title), title).toBe(false);
+    }
+  });
+
   it("uses plain, calm writing: no exclamation marks and no payment guarantees", () => {
     const text = CONTENT.flatMap(strings);
     expect(text.filter((line) => line.includes("!"))).toEqual([]);
     expect(text.filter((line) => /\b(escrow|guarantee[ds]?|payment protection)\b/i.test(line))).toEqual([]);
+  });
+});
+
+describe("review comments", () => {
+  const DIRECTIONS = ["CLIENT_TO_FREELANCER", "FREELANCER_TO_CLIENT"] as const;
+  /** Fewest different comments each rating band can write before one repeats. */
+  const BAND_SIZES = { 1: 12, 2: 16, 3: 50, 4: 100, 5: 300 } as const;
+
+  it("never repeats a comment while combinations remain, and leaves no placeholder or claim in it", () => {
+    for (const direction of DIRECTIONS) {
+      for (const rating of [1, 2, 3, 4, 5] as const) {
+        const rng = new Random(`comments:${direction}:${rating}`);
+        const usage = newWritingUsage();
+        const comments = Array.from({ length: BAND_SIZES[rating] }, () =>
+          reviewComment(rng, direction, rating, { name: "Meera", project: "the dashboard rebuild" }, usage),
+        );
+        expect(repeated(comments), `${direction} ${rating}`).toEqual([]);
+        for (const comment of comments) {
+          expect(comment).not.toMatch(/[{}!]/);
+          expect(comment.split("Meera").length, comment).toBeLessThanOrEqual(2);
+          expect(comment.split("the dashboard rebuild").length, comment).toBeLessThanOrEqual(2);
+          expect(comment, comment).not.toMatch(REVIEW_CLAIMS);
+          expect(comment.length).toBeLessThanOrEqual(LIMITS.review.commentMax);
+        }
+      }
+    }
+  });
+
+  it("never makes the project the subject of is, was or has, which a plural project noun would break", () => {
+    // "Everything I needed for the case studies was ready" is fine; "but the case studies was harder" is not.
+    const SINGULAR_VERB_AFTER_PROJECT = /(?:^|[.,] |\bbut |\bUnfortunately,? )the case studies (?:is|was|has)\b/;
+    for (const direction of DIRECTIONS) {
+      for (const rating of [1, 2, 3, 4, 5] as const) {
+        const rng = new Random(`plural:${direction}:${rating}`);
+        const usage = newWritingUsage();
+        for (let count = 0; count < BAND_SIZES[rating]; count += 1) {
+          const comment = reviewComment(rng, direction, rating, { name: "Meera", project: "the case studies" }, usage);
+          expect(comment, comment).not.toMatch(SINGULAR_VERB_AFTER_PROJECT);
+        }
+      }
+    }
   });
 });
 
@@ -93,11 +202,21 @@ describe("template text", () => {
   it("fills placeholders, lowercases roles mid-sentence and fixes articles", () => {
     expect(fillTemplate("I'm a {role} based in {city}.", { role: "Web developer", city: "Pune" })).toBe("I'm a web developer based in Pune.");
     expect(fillTemplate("I'm a {role}.", { role: "AI engineer" })).toBe("I'm an AI engineer.");
+    expect(fillTemplate("I'm a {role}.", { role: "DevOps engineer" })).toBe("I'm a DevOps engineer.");
+    expect(fillTemplate("Experienced {role}.", { role: "Flutter developer" })).toBe("Experienced Flutter developer.");
     expect(fillTemplate("{role} with {years} of experience.", { role: "Data analyst", years: "6 years" })).toBe(
       "Data analyst with 6 years of experience.",
     );
     expect(fillTemplate("A {s1} audit.", { s1: "SEO" })).toBe("An SEO audit.");
     expect(fillTemplate("Hello {name}.", {})).toBe("Hello {name}.");
+  });
+
+  it("lowercases a plain first word only", () => {
+    expect(lowerFirst("Web developer")).toBe("web developer");
+    expect(lowerFirst("E-commerce marketing")).toBe("e-commerce marketing");
+    expect(lowerFirst("UI/UX designer")).toBe("UI/UX designer");
+    expect(lowerFirst("React Native developer")).toBe("React Native developer");
+    expect(lowerFirst("iOS developer")).toBe("iOS developer");
   });
 
   it("turns names into ASCII email parts", () => {

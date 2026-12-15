@@ -10,7 +10,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { requirePermission } from "@/server/auth/viewer";
 import { DemoMetadataModel } from "@/server/models/demo-metadata";
 import { prepareDemoSeed, seedDemoData } from "@/server/seed";
-import { createPlatformSettings } from "../../factories";
+import { createDemoMetadata, createPlatformSettings } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { setRequestHeaders } from "../../helpers/next";
 import { createPasswordUser, signIn } from "../auth/helpers";
@@ -155,5 +155,54 @@ describe("admin demo-data page", () => {
     expect(text).not.toContain("Generate batch");
     expect(text).not.toContain("Reset demo data");
     expect(text).toContain("Run checks");
+  });
+
+  it("shows the production sample batch read-only on a production database, without sample sign-in tools", async () => {
+    const db = mongoose.connection.db;
+    if (!db) throw new Error("not connected");
+    await db
+      .collection<{ _id: string; environment: string; setAt: Date; setBy: string }>("forgeMeta")
+      .updateOne({ _id: "environment" }, { $set: { environment: "production", setAt: new Date(), setBy: "test" } }, { upsert: true });
+    const owner = await createPasswordUser({ role: "SUPER_ADMIN" });
+    await signIn(owner.email);
+
+    const empty = await renderPage();
+    expect(empty).toContain("Sample marketplace");
+    expect(empty).toContain("Not seeded yet. The operator adds the sample marketplace with pnpm marketplace:seed-production");
+    expect(empty).toContain("Not created on production");
+    expect(empty).not.toContain("Repair sample accounts");
+    expect(empty).not.toContain("Sample account password");
+    expect(empty).not.toContain("--confirm-database");
+    expect(empty).toContain("Turning Show demo data off hides all of them at once.");
+
+    // A run is writing the batch: running the command again would only report it busy.
+    const batch = await createDemoMetadata({
+      batchId: "prod-seed-20261215T101500Z-abc123",
+      profile: "PRODUCTION",
+      status: "SEEDING",
+      finishedAt: null,
+      heartbeatAt: new Date(),
+      attempts: 1,
+      counts: {},
+    });
+    const writing = await renderPage();
+    expect(writing).toContain("A run of pnpm marketplace:seed-production is writing this batch now.");
+    expect(writing).not.toContain("again to finish this batch");
+
+    // It failed: the operator runs the command again, which resumes it.
+    await batch.updateOne({ $set: { status: "FAILED", finishedAt: new Date(), error: "Interrupted." } });
+    const failed = await renderPage();
+    expect(failed).toContain("The operator runs pnpm marketplace:seed-production again to finish this batch");
+    expect(failed).toContain("Interrupted.");
+
+    await batch.updateOne({ $set: { status: "COMPLETE", attempts: 2, error: null, counts: { users: 1000, jobs: 1000, proposals: 4000 } } });
+    const seeded = await renderPage();
+    expect(seeded).toContain("prod-seed-20261215T101500Z-abc123");
+    expect(seeded).toContain("Complete");
+    expect(seeded).toContain(`Sample records ${(6000).toLocaleString("en-IN")}`);
+    expect(seeded).toContain("Seeded with pnpm marketplace:seed-production. Running it again changes nothing.");
+    expect(seeded).toContain("Sample data");
+    expect(seeded).not.toContain("Seed demo data");
+    expect(seeded).not.toContain("Reset demo data");
   });
 });

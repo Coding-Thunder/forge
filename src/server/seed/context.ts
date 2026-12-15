@@ -16,13 +16,18 @@ import type { DemoProgress } from "./types";
 
 /** Shared steps of the demo seed, generate and reset services. */
 
-/** Emails, usernames, company names and job slugs already in use (demo or real). */
-export async function loadTakenIdentifiers(): Promise<{ taken: TakenIdentifiers; takenSlugs: Set<string> }> {
+/**
+ * Emails, usernames, company names and job slugs already in use (demo or
+ * real). `excludeBatchId` leaves out that batch's own records, so a resumed
+ * production seed builds the same world as its first attempt (production.ts).
+ */
+export async function loadTakenIdentifiers(options: { excludeBatchId?: string } = {}): Promise<{ taken: TakenIdentifiers; takenSlugs: Set<string> }> {
   await connectDB();
+  const others = options.excludeBatchId ? { demoBatchId: { $ne: options.excludeBatchId } } : {};
   const [users, companies, jobs] = await Promise.all([
-    UserModel.collection.find({}, { projection: { email: 1, username: 1 } }).toArray(),
-    ClientProfileModel.collection.find({ companyName: { $nin: ["", null] } }, { projection: { companyName: 1 } }).toArray(),
-    JobModel.collection.find({}, { projection: { slug: 1 } }).toArray(),
+    UserModel.collection.find(others, { projection: { email: 1, username: 1 } }).toArray(),
+    ClientProfileModel.collection.find({ companyName: { $nin: ["", null] }, ...others }, { projection: { companyName: 1 } }).toArray(),
+    JobModel.collection.find(others, { projection: { slug: 1 } }).toArray(),
   ]);
   const strings = (values: unknown[]) => values.filter((value): value is string => typeof value === "string" && value.length > 0);
   return {

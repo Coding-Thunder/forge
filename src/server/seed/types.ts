@@ -127,6 +127,10 @@ export interface DemoBatchDTO {
   progress: DemoProgress | null;
   /** SEEDING without a heartbeat for a while: the process that ran it stopped. */
   stale: boolean;
+  /** "PRODUCTION" for the batch of the production marketplace seed (`pnpm marketplace:seed-production`); null for development batches. */
+  profile: "PRODUCTION" | null;
+  /** Runs that claimed the batch (production seed only; 0 for development batches). */
+  attempts: number;
 }
 
 export interface DemoDataOverview {
@@ -137,6 +141,8 @@ export interface DemoDataOverview {
   running: DemoBatchDTO | null;
   /** A COMPLETE initial seed exists, so seeding again needs a reset first. */
   seeded: boolean;
+  /** The latest batch of the production marketplace seed that is seeding, complete or failed (null when there is none). */
+  production: DemoBatchDTO | null;
   /** The two showcase accounts; `passwordSource` says whether DEMO_SHOWCASE_PASSWORD overrides the derived password. */
   showcase: { passwordSource: "OVERRIDE" | "DERIVED"; accounts: { role: "FREELANCER" | "CLIENT"; email: string; exists: boolean }[] };
 }

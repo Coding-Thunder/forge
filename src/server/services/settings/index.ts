@@ -21,6 +21,7 @@ import { isObjectIdString, toIdOrNull, toIsoOrNull, toObjectId } from "@/server/
 import type { LeanDocument } from "@/server/db/pagination";
 import { withTransaction } from "@/server/db/transaction";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
+import { DemoMetadataModel, PRODUCTION_BATCH_PROFILE } from "@/server/models/demo-metadata";
 import {
   PLATFORM_SETTINGS_KEY,
   PlatformSettingsModel,
@@ -39,7 +40,9 @@ export type { PlatformSettingsDTO, SettingsChange } from "./types";
  *   validates the patch with the same schema as the admin form, uses `version`
  *   for optimistic concurrency, audits the change and clears the cache.
  *   Turning `features.showcaseLogins` off also deletes every session of the
- *   showcase accounts in the same transaction (§17).
+ *   showcase accounts in the same transaction (§17). On a database marked
+ *   production, `features.demoMode` turns on only once the production
+ *   marketplace seed has finished a batch (owner decision 2026-12-15).
  */
 
 const CACHE_KEY = "settings:platform";
@@ -190,6 +193,40 @@ export function invalidatePlatformSettingsCache(): void {
   invalidateCache("settings:*");
 }
 
+export const SAMPLE_MARKETPLACE_NOT_SEEDED_MESSAGE =
+  "Show demo data stays off on this production database until the sample marketplace is seeded: the operator runs pnpm marketplace:seed-production first, then waits at least 60 seconds.";
+
+export const SAMPLE_MARKETPLACE_JUST_SEEDED_MESSAGE =
+  "The sample marketplace finished seeding less than a minute ago. Wait a minute, so every server shows the sample notices along with it, then turn on Show demo data.";
+
+/** How long a server may keep reporting "no demo data" (the `hasDemoData` cache in ./demo.ts). */
+const DEMO_DATA_PRESENCE_TTL_MS = 60_000;
+
+/**
+ * On a database marked production, "Show demo data" shows the sample
+ * marketplace of the production seed (owner decision 2026-12-15), so it
+ * turns on only once `pnpm marketplace:seed-production` has finished a batch
+ * there, and a minute after that, when every server instance knows the batch
+ * exists and shows the sample notices with the sample records. Other
+ * databases are unchanged.
+ */
+async function assertSampleMarketplaceSeeded(session: ClientSession | null): Promise<void> {
+  if ((await readDatabaseEnvironmentMarker()) !== "production") return;
+  const batch = await DemoMetadataModel.findOne({ profile: PRODUCTION_BATCH_PROFILE, status: "COMPLETE" })
+    .sort({ finishedAt: 1 })
+    .select({ finishedAt: 1 })
+    .session(session)
+    .lean();
+  if (!batch) {
+    throw new ValidationError(SAMPLE_MARKETPLACE_NOT_SEEDED_MESSAGE, {
+      "features.demoMode": ["Seed the sample marketplace first (pnpm marketplace:seed-production)."],
+    });
+  }
+  if (Date.now() - (batch.finishedAt?.getTime() ?? 0) < DEMO_DATA_PRESENCE_TTL_MS) {
+    throw new ValidationError(SAMPLE_MARKETPLACE_JUST_SEEDED_MESSAGE, { "features.demoMode": ["Wait a minute after seeding, then try again."] });
+  }
+}
+
 /**
  * Apply a partial update. `expectedVersion` is the `version` the editor
  * loaded; if the settings changed since, nothing is written and a
@@ -197,7 +234,9 @@ export function invalidatePlatformSettingsCache(): void {
  * returns the current settings without a new version or audit entry.
  *
  * Throws ForbiddenError (not SUPER_ADMIN), ValidationError (field errors keyed
- * by dotted path, including cross-field rules) or ConflictError.
+ * by dotted path, including cross-field rules; turning "Show demo data" on
+ * before the production database's sample marketplace is seeded) or
+ * ConflictError.
  */
 export async function updatePlatformSettings(
   actor: Actor,
@@ -227,6 +266,7 @@ export async function updatePlatformSettings(
 
     const changes = diffSettings(before, after);
     if (Object.keys(changes).length === 0) return current;
+    if (changes["features.demoMode"]?.to === true) await assertSampleMarketplaceSeeded(session);
 
     const set: Record<string, unknown> = { updatedBy: isObjectIdString(actor.id) ? toObjectId(actor.id) : null };
     for (const [path, change] of Object.entries(changes)) set[path] = change.to;

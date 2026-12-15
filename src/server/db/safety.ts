@@ -36,6 +36,10 @@ export { ProductionSafetyError, describeDatabaseTarget, formatDatabaseTarget, is
  * production-build processes connect only to loopback databases, and refuse a
  * database marked "production" at all.
  *
+ * The production marketplace seed, which only inserts labelled sample
+ * records (owner decision 2026-12-15), has its own narrower guard,
+ * `assertProductionSeedTarget`; it is not an exception to the checks above.
+ *
  * Never print a full connection string: credentials live in it. Use
  * `formatDatabaseTarget()`, which keeps only scheme, hosts and database name.
  * Thrown messages name no hosts; the detailed target goes to the server log.
@@ -206,6 +210,71 @@ export async function assertSafeForDestructiveOperation(operation: string): Prom
     );
   }
   logger.info("db.destructive_operation_allowed", { operation, target: safety.target });
+}
+
+/**
+ * Where the production marketplace seed may run:
+ * - "production": a real production process against the database marked production;
+ * - "rehearsal": any other process against a local database marked development;
+ * - "test": a Vitest process against its own unmarked `forge_test_*` database.
+ */
+export type ProductionSeedMode = "production" | "rehearsal" | "test";
+
+export interface ProductionSeedTarget {
+  mode: ProductionSeedMode;
+  /** Credential-free description of the live connection (`formatDatabaseTarget`). */
+  target: string;
+  /** Name of the connected database. */
+  database: string;
+}
+
+/**
+ * Guard of the production marketplace seed (`pnpm marketplace:seed-production`,
+ * owner decision 2026-12-15). That command only inserts labelled sample
+ * records, so it gets this narrower check instead of an exception to
+ * `assertSafeForDestructiveOperation`, which keeps refusing production. It
+ * throws ProductionSafetyError unless:
+ * 1. the connected database is the one the operator named (`confirmDatabase`);
+ * 2. a real production process (NODE_ENV=production without
+ *    FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) targets a database marked
+ *    production; or any other process targets a local (loopback) database
+ *    marked development (a rehearsal), or, under NODE_ENV=test only, an
+ *    unmarked ephemeral `forge_test_*` database.
+ * Every other combination is refused. No flag or environment variable
+ * bypasses it. The reasons name databases but never hosts.
+ */
+export async function assertProductionSeedTarget(options: { confirmDatabase: string }): Promise<ProductionSeedTarget> {
+  const settings = env();
+  const live = await liveDatabaseTarget();
+  const database = live.database ?? "";
+  const target = formatDatabaseTarget(live);
+  const refuse = (reason: string): never => {
+    logger.error("db.production_seed_refused", { reason, target });
+    throw new ProductionSafetyError(`Refusing to seed the marketplace: ${reason}`);
+  };
+
+  if (!options.confirmDatabase || options.confirmDatabase !== database) {
+    refuse(`--confirm-database names "${options.confirmDatabase}", but the connected database is "${database || "(none)"}".`);
+  }
+  const marker = await readDatabaseEnvironmentMarker();
+  let mode: ProductionSeedMode;
+  if (settings.NODE_ENV === "production" && !settings.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) {
+    if (marker === "development") refuse("the database is marked as a development database, and a production process seeds only the production database.");
+    if (marker !== "production") refuse("the database is not marked as production yet (run NODE_ENV=production pnpm db:init --allow-remote against it first).");
+    mode = "production";
+  } else {
+    if (!live.loopbackOnly) refuse("the database is not local, and only a production process may seed a remote database.");
+    if (marker === "production") refuse("the database is marked as production, and this is not a production process.");
+    if (marker === "development") {
+      mode = "rehearsal";
+    } else if (settings.NODE_ENV === "test" && database.startsWith(EPHEMERAL_TEST_DATABASE_PREFIX)) {
+      mode = "test";
+    } else {
+      mode = refuse("the database is not marked as a development database (run pnpm db:init against the local development database first).");
+    }
+  }
+  logger.info("db.production_seed_target", { mode, target });
+  return { mode, target, database };
 }
 
 /**

@@ -20,12 +20,17 @@ export function DemoCountsTable({ counts }: { counts: CountRow[] }) {
   return <DataTable columns={COUNT_COLUMNS} rows={rows} getRowKey={(row) => row.collection} caption="Demo records by type" />;
 }
 
+/** "Sample marketplace" for the production seed's batch (pnpm marketplace:seed-production), else the kind ("Initial seed", ...). */
+export function batchLabel(batch: Pick<DemoBatchDTO, "kind" | "profile">): string {
+  return batch.profile === "PRODUCTION" ? "Sample marketplace" : DEMO_BATCH_KIND_LABELS[batch.kind];
+}
+
 function BatchName({ batch }: { batch: DemoBatchDTO }) {
   return (
     <div className="min-w-0 space-y-0.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium text-foreground">{DEMO_BATCH_KIND_LABELS[batch.kind]}</span>
-        <DemoBadge label="Demo batch" />
+        <span className="font-medium text-foreground">{batchLabel(batch)}</span>
+        <DemoBadge label={batch.profile === "PRODUCTION" ? "Sample data" : "Demo batch"} />
       </div>
       <p className="type-caption break-all text-muted-foreground">{batch.batchId}</p>
     </div>

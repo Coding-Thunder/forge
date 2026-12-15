@@ -27,6 +27,7 @@ import { reviewComment, reviewRating } from "../content/reviews";
 import type { Random } from "../random";
 import type { Taxonomy, TaxonomySkill } from "../taxonomy";
 import { addDays, addMs, between, DAY_MS, daysBefore, HOUR_MS, maxDate, minDate, MINUTE_MS } from "../time";
+import { pickLeastUsed, type WritingUsage } from "../variety";
 import type {
   StatusChange,
   WorldClient,
@@ -87,6 +88,10 @@ export interface MarketContext {
   rng: Random;
   anchor: Date;
   takenSlugs: Set<string>;
+  /** Approved milestones may carry off-platform payment records (default true; the production seed turns them off). */
+  offPlatformPaymentRecords?: boolean;
+  /** The batch's writing so far, so job titles and review comments rarely repeat (one per world build). */
+  usage: WritingUsage;
 }
 
 export const ACCEPTED_PLAN_STATUSES: ReadonlySet<ContractPlanStatus> = new Set(["COMPLETED", "ACTIVE", "CANCELLED"]);
@@ -262,9 +267,41 @@ export function jobDescription(rng: Random, job: Pick<WorldJob, "client" | "temp
   return parts.join("\n\n").slice(0, LIMITS.job.descriptionMax);
 }
 
-function jobTitle(rng: Random, titles: readonly string[], engagement: EngagementType): string {
-  const base = rng.pick(titles);
-  const title = engagement === "LONG_TERM" && rng.chance(0.25) ? `${base} (ongoing)` : base;
+/** Puts uses by OPEN jobs first, then a title the job contradicts (`fitsJob`), then uses by any job. */
+const OPEN_TITLE_WEIGHT = 1_000_000;
+const MISFIT_WEIGHT = 1_000;
+/** Titles that say the work continues: they suit long-term jobs, and get no "(ongoing)". */
+export const SAYS_ONGOING = /\b(ongoing|long[- ]term|part-time|monthly|weekly|retainer|a (?:week|month))\b/i;
+/** Titles that ask for experience: never on an entry-level job, and "senior" only on an expert-level one. */
+const ASKS_EXPERIENCE = /\b(experienced|expert|senior)\b/i;
+const ASKS_SENIOR = /\bsenior\b/i;
+
+/** Whether nothing in the title contradicts the job's engagement or experience level (shown beside it). */
+function fitsJob(title: string, engagement: EngagementType, level: ExperienceLevel): boolean {
+  if (engagement !== "LONG_TERM" && SAYS_ONGOING.test(title)) return false;
+  if (level === "ENTRY" && ASKS_EXPERIENCE.test(title)) return false;
+  return level === "EXPERT" || !ASKS_SENIOR.test(title);
+}
+
+/**
+ * A title variant of the template. An OPEN job takes one that no other open
+ * job of the batch uses yet, and every job the one the fewest jobs use, so
+ * listings rarely repeat a title; a title the job contradicts (work that
+ * continues on a job that does not, experience an entry-level job does not
+ * ask for) comes last. Long-term work sometimes says "(ongoing)", unless the
+ * title already does.
+ */
+function jobTitle(rng: Random, titles: readonly string[], engagement: EngagementType, level: ExperienceLevel, open: boolean, usage: WritingUsage): string {
+  const base = pickLeastUsed(
+    rng,
+    titles,
+    (title) =>
+      (open ? usage.openJobTitles.of(title) * OPEN_TITLE_WEIGHT : 0) + (fitsJob(title, engagement, level) ? 0 : MISFIT_WEIGHT) + usage.jobTitles.of(title),
+  );
+  usage.jobTitles.add(base);
+  if (open) usage.openJobTitles.add(base);
+  const ongoing = engagement === "LONG_TERM" && rng.chance(0.25) && !SAYS_ONGOING.test(base);
+  const title = ongoing ? `${base} (ongoing)` : base;
   return title.length <= LIMITS.job.titleMax ? title : base.slice(0, LIMITS.job.titleMax);
 }
 
@@ -306,7 +343,7 @@ export function buildJob(context: MarketContext, index: number, plan: JobPlan, d
   const engagement = engagementFor(rng, duration);
   const level =
     client.preferredExperience && rng.chance(0.6) ? client.preferredExperience : rng.weighted(LEVEL_WEIGHTS);
-  const title = jobTitle(rng, template.titles, engagement);
+  const title = jobTitle(rng, template.titles, engagement, level, status === "OPEN", context.usage);
   const scope = template.scope.length > 4 ? template.scope.filter((_, position) => position < 2 || rng.chance(0.75)) : [...template.scope];
   const skills = new Map<string, TaxonomySkill>();
   for (const slug of template.skills) {
@@ -717,7 +754,12 @@ function newMilestone(contract: WorldContract, order: number, title: string, des
 /** How approved milestones were paid (off-platform records), by weight. */
 type PaymentMix = readonly (readonly ["CONFIRMED" | "RECORDED" | "UNPAID", number])[];
 
-function approveMilestone(rng: Random, milestone: WorldMilestone, window: MilestoneTimes, anchor: Date, paymentMix: PaymentMix): WorldTransaction | null {
+/**
+ * Approves a milestone and, by the payment mix, records its off-platform
+ * payment. Without `paymentRecords` the milestone stays UNPAID whatever the
+ * draw (the production seed never fabricates payment records).
+ */
+function approveMilestone(rng: Random, milestone: WorldMilestone, window: MilestoneTimes, anchor: Date, paymentMix: PaymentMix, paymentRecords: boolean): WorldTransaction | null {
   const contract = milestone.contract;
   const span = window.end.getTime() - window.start.getTime();
   milestone.startedAt = addMs(window.start, span * rng.float(0, 0.1));
@@ -734,7 +776,7 @@ function approveMilestone(rng: Random, milestone: WorldMilestone, window: Milest
 
   const latest = daysBefore(anchor, 5 / (24 * 60));
   const choice = rng.weighted(paymentMix);
-  if (choice === "UNPAID") return null;
+  if (choice === "UNPAID" || !paymentRecords) return null;
   const recordedAt = minDate(addMs(approvedAt, rng.float(1, 96) * HOUR_MS), latest);
   if (recordedAt.getTime() <= approvedAt.getTime()) return null;
   const reference = paymentReference(rng);
@@ -935,11 +977,12 @@ export function buildContract(
   const milestones = contract.milestones;
 
   const paidMix = (mix: PaymentMix): PaymentMix => (plan.paid ? [["CONFIRMED", 1]] : mix);
+  const paymentRecords = context.offPlatformPaymentRecords !== false;
   if (status === "COMPLETED" && endAt) {
     const windows = segments(acceptedAt, endAt, milestones.length);
     milestones.forEach((milestone, index) => {
       const window = windows[index] ?? { start: acceptedAt, end: endAt };
-      const record = approveMilestone(rng, milestone, window, anchor, paidMix([["CONFIRMED", 75], ["RECORDED", 15], ["UNPAID", 10]]));
+      const record = approveMilestone(rng, milestone, window, anchor, paidMix([["CONFIRMED", 75], ["RECORDED", 15], ["UNPAID", 10]]), paymentRecords);
       if (record) transactions.push(record);
     });
     const lastApproval = maxDate(endAt, ...milestones.map((milestone) => milestone.approval?.at ?? acceptedAt));
@@ -957,7 +1000,7 @@ export function buildContract(
   milestones.forEach((milestone, index) => {
     const window = windows[Math.min(index, windows.length - 1)] ?? { start: acceptedAt, end: workEnd };
     if (index < approvedCount) {
-      const record = approveMilestone(rng, milestone, window, anchor, paidMix([["CONFIRMED", 50], ["RECORDED", 25], ["UNPAID", 25]]));
+      const record = approveMilestone(rng, milestone, window, anchor, paidMix([["CONFIRMED", 50], ["RECORDED", 25], ["UNPAID", 25]]), paymentRecords);
       if (record) transactions.push(record);
     } else if (index === approvedCount) {
       const randomState = rng.weighted<MilestoneStatus>([["IN_PROGRESS", 45], ["SUBMITTED", 30], ["CHANGES_REQUESTED", 15], ["PENDING", 10]]);
@@ -989,7 +1032,8 @@ function lastWorkAt(milestone: WorldMilestone): Date {
 
 // Reviews ----------------------------------------------------------------------------------
 
-export function addReview(rng: Random, contract: WorldContract, direction: WorldReview["direction"], anchor: Date): WorldReview | null {
+/** A review of a completed contract; its comment is one the batch has not used yet while combinations remain (`usage`). */
+export function addReview(rng: Random, contract: WorldContract, direction: WorldReview["direction"], anchor: Date, usage: WritingUsage): WorldReview | null {
   if (!contract.completedAt) return null;
   const reviewer: WorldUser = direction === "CLIENT_TO_FREELANCER" ? contract.client : contract.freelancer;
   const reviewee: WorldUser = direction === "CLIENT_TO_FREELANCER" ? contract.freelancer : contract.client;
@@ -1006,7 +1050,7 @@ export function addReview(rng: Random, contract: WorldContract, direction: World
     reviewee,
     direction,
     rating,
-    comment: reviewComment(rng, direction, rating, reviewee.firstName, contract.job.template.deliverableNoun),
+    comment: reviewComment(rng, direction, rating, { name: reviewee.firstName, project: contract.job.template.projectNoun }, usage),
   };
   contract.reviews.push(review);
   return review;

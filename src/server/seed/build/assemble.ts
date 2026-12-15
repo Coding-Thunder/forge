@@ -8,6 +8,7 @@ import { Random } from "../random";
 import type { Taxonomy, TaxonomyCategory } from "../taxonomy";
 import { addDays, addMs, between, DAY_MS, daysBefore, HOUR_MS, maxDate, minDate, MINUTE_MS } from "../time";
 import type { SeedQuantities } from "../types";
+import { newWritingUsage } from "../variety";
 import type { World, WorldClient, WorldContract, WorldFreelancer, WorldJob, WorldNotification } from "../world";
 import { buildConversations, notificationCandidates, selectNotifications } from "./activity";
 import {
@@ -53,6 +54,21 @@ export interface ShowcaseIds {
   client: Types.ObjectId;
 }
 
+/**
+ * Records an initial seed may add around the marketplace itself. The
+ * development seed has both; the production marketplace seed turns both off
+ * (owner decision 2026-12-15: never fabricate payment records or earnings).
+ */
+export interface SeedWorldProfile {
+  /** Memberships for about 30% of the accounts, each with simulated SUBSCRIPTION_PAYMENT records. */
+  memberships: boolean;
+  /** Off-platform payment records (recorded or confirmed) on approved milestones; without them every milestone stays UNPAID. */
+  offPlatformPaymentRecords: boolean;
+}
+
+/** What `buildSeedWorld` builds when no profile is given (the development seed). */
+export const DEVELOPMENT_WORLD_PROFILE: Readonly<SeedWorldProfile> = Object.freeze({ memberships: true, offPlatformPaymentRecords: true });
+
 export interface SeedWorldInput {
   seed: number;
   batchId: string;
@@ -63,6 +79,8 @@ export interface SeedWorldInput {
   taken: TakenIdentifiers;
   takenSlugs: Set<string>;
   showcase: ShowcaseIds | null;
+  /** Defaults to DEVELOPMENT_WORLD_PROFILE. */
+  profile?: SeedWorldProfile;
 }
 
 export interface GenerateQuantities {
@@ -402,10 +420,12 @@ export function buildSeedWorld(input: SeedWorldInput): World {
   const q = input.quantities;
   validateSeedQuantities(q);
   const { anchor, taxonomy } = input;
+  const profile = input.profile ?? DEVELOPMENT_WORLD_PROFILE;
   const rng = new Random(`forge-demo/${input.seed}`);
   const ids = new IdFactory(input.batchId);
   const usedNames = new Set<string>();
-  const people: PeopleContext = { rng: rng.fork("people"), taxonomy, anchor, taken: input.taken, ages: "seed" };
+  const usage = newWritingUsage();
+  const people: PeopleContext = { rng: rng.fork("people"), taxonomy, anchor, taken: input.taken, ages: "seed", usage };
   const world = emptyWorld(input.batchId, anchor);
 
   // Showcase accounts count towards the requested totals.
@@ -454,7 +474,7 @@ export function buildSeedWorld(input: SeedWorldInput): World {
   const scenarios = showcaseFreelancer && showcaseClient ? showcasePlans(showcaseFreelancer, showcaseClient) : [];
   const pinned = showcaseFits(q, scenarios) ? scenarios : [];
   const plans = planJobs(rng.fork("plans"), { jobs: q.jobs, contracts: q.contracts, reviews: q.reviews, pinned });
-  const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs };
+  const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs, offPlatformPaymentRecords: profile.offPlatformPaymentRecords, usage };
   const openJobs = new Map<WorldClient, number>();
   const jobClients = regularClients.length > 0 ? regularClients : world.clients;
   const jobs = plans.map((plan, index) => buildJob(market, index, plan, { clients: jobClients, taxonomy, openJobs }));
@@ -485,14 +505,14 @@ export function buildSeedWorld(input: SeedWorldInput): World {
   let reviews = 0;
   for (const contract of bothReviews) {
     for (const direction of ["CLIENT_TO_FREELANCER", "FREELANCER_TO_CLIENT"] as const) {
-      if (reviews < q.reviews && addReview(reviewRng, contract, direction, anchor)) reviews += 1;
+      if (reviews < q.reviews && addReview(reviewRng, contract, direction, anchor, usage)) reviews += 1;
     }
   }
   const completed = reviewRng.shuffle(world.contracts.filter((contract) => contract.status === "COMPLETED" && !bothReviews.includes(contract)));
   for (const direction of ["CLIENT_TO_FREELANCER", "FREELANCER_TO_CLIENT"] as const) {
     for (const contract of completed) {
       if (reviews >= q.reviews) break;
-      if (addReview(reviewRng, contract, direction, anchor)) reviews += 1;
+      if (addReview(reviewRng, contract, direction, anchor, usage)) reviews += 1;
     }
   }
 
@@ -500,9 +520,11 @@ export function buildSeedWorld(input: SeedWorldInput): World {
   addSavedJobs(rng.fork("saved-jobs"), world, jobs, everyone, Math.round(q.freelancers * 1.2));
   if (showcaseFreelancer) addSavedJobs(rng.fork("saved-jobs-showcase"), world, jobs.filter((job) => job.status === "OPEN" && job.client !== showcaseClient), [showcaseFreelancer], world.savedJobs.length + 3);
 
-  const memberships = buildMemberships(rng.fork("memberships"), [...world.clients, ...world.freelancers], input.pricing, anchor);
-  world.subscriptions = memberships.subscriptions;
-  world.transactions.push(...memberships.transactions);
+  if (profile.memberships) {
+    const memberships = buildMemberships(rng.fork("memberships"), [...world.clients, ...world.freelancers], input.pricing, anchor);
+    world.subscriptions = memberships.subscriptions;
+    world.transactions.push(...memberships.transactions);
+  }
 
   assignIds(ids, world);
   finishActivity(rng, ids, world, q.messages, PROPOSAL_CONVERSATION_SHARE, q.notifications);
@@ -518,7 +540,8 @@ export function buildGenerateWorld(input: GenerateWorldInput): World {
   const rng = new Random(`forge-demo/${input.seed}/generate`);
   const ids = new IdFactory(input.batchId);
   const usedNames = new Set<string>([...input.existingClients, ...input.existingFreelancers].map((user) => user.fullName));
-  const people: PeopleContext = { rng: rng.fork("people"), taxonomy, anchor, taken: input.taken, ages: "generate" };
+  const usage = newWritingUsage();
+  const people: PeopleContext = { rng: rng.fork("people"), taxonomy, anchor, taken: input.taken, ages: "generate", usage };
   const world = emptyWorld(input.batchId, anchor);
   world.existingClients = input.existingClients;
   world.existingFreelancers = input.existingFreelancers;
@@ -540,7 +563,7 @@ export function buildGenerateWorld(input: GenerateWorldInput): World {
       ["CLOSED", 12],
     ]),
   }));
-  const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs };
+  const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs, usage };
   const openJobs = new Map<WorldClient, number>();
   const clients = [...world.clients, ...input.existingClients];
   const jobs = plans.map((plan, index) => buildJob(market, index, plan, { clients, taxonomy, openJobs }));
