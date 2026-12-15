@@ -329,6 +329,7 @@ async function activateMembershipPeriod(
     amountMinor: tx.amount,
     paidAt: now,
     invoiceUrl: absoluteUrl(`/invoices/${invoice.id.toHexString()}`),
+    paymentReference: tx.razorpayPaymentId ?? null,
   });
   await queueEmail({ to: user.email, ...receipt, category: "BILLING" }, session);
 }
@@ -375,6 +376,7 @@ async function settleMilestonePayment(tx: LeanTransaction, now: Date, session: C
     amountMinor: tx.amount,
     paidAt: now,
     invoiceUrl: absoluteUrl(`/invoices/${invoice.id.toHexString()}`),
+    paymentReference: tx.razorpayPaymentId ?? null,
   });
   await queueEmail({ to: payer.email, ...receipt, category: "BILLING" }, session);
 }

@@ -220,6 +220,8 @@ function receipt(input: {
   amountMinor: number;
   paidAt: Date | string;
   invoiceUrl: string;
+  /** Razorpay's payment id, which the refund policy asks for. */
+  paymentReference?: string | null;
 }): RenderedEmail {
   const url = safeUrl(input.invoiceUrl) ?? absoluteUrl("/");
   const amount = formatMoney(input.amountMinor);
@@ -232,6 +234,7 @@ function receipt(input: {
     ["Amount paid", amount],
     ["Date", formatDate(input.paidAt)],
   ];
+  if (input.paymentReference) rows.push(["Razorpay payment", input.paymentReference]);
   const html = layout({
     preheader: `Receipt ${input.invoiceNumber} for ${amount}.`,
     heading: "Payment receipt",
