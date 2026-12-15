@@ -3,6 +3,7 @@ import type { Types } from "mongoose";
 import type { JobStatus, ProposalStatus } from "@/lib/domain/enums";
 import type { PlatformPricing } from "@/lib/domain/platform-settings";
 import { ValidationError } from "@/server/errors";
+import type { JobTemplate } from "../content";
 import { IdFactory } from "../ids";
 import { Random } from "../random";
 import type { Taxonomy, TaxonomyCategory } from "../taxonomy";
@@ -475,7 +476,7 @@ export function buildSeedWorld(input: SeedWorldInput): World {
   const pinned = showcaseFits(q, scenarios) ? scenarios : [];
   const plans = planJobs(rng.fork("plans"), { jobs: q.jobs, contracts: q.contracts, reviews: q.reviews, pinned });
   const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs, offPlatformPaymentRecords: profile.offPlatformPaymentRecords, usage };
-  const openJobs = new Map<WorldClient, number>();
+  const openJobs = new Map<WorldClient, JobTemplate[]>();
   const jobClients = regularClients.length > 0 ? regularClients : world.clients;
   const jobs = plans.map((plan, index) => buildJob(market, index, plan, { clients: jobClients, taxonomy, openJobs }));
 
@@ -564,7 +565,7 @@ export function buildGenerateWorld(input: GenerateWorldInput): World {
     ]),
   }));
   const market: MarketContext = { rng: rng.fork("market"), anchor, takenSlugs: input.takenSlugs, usage };
-  const openJobs = new Map<WorldClient, number>();
+  const openJobs = new Map<WorldClient, JobTemplate[]>();
   const clients = [...world.clients, ...input.existingClients];
   const jobs = plans.map((plan, index) => buildJob(market, index, plan, { clients, taxonomy, openJobs }));
   const finishing = rng.fork("finish-jobs");

@@ -241,7 +241,7 @@ export function genericCategoryContent(category: { slug: string; name: string },
       {
         titles: [
           `${category.name} specialist for a short project`,
-          `Help with ${area}: an ongoing piece of work`,
+          `Help with ${area} for a growing business`,
           `Freelancer for ${area} work, starting soon`,
           `${category.name} help for a small team`,
           `${category.name} freelancer for a clearly scoped project`,

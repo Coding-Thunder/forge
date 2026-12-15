@@ -28,7 +28,7 @@ export class UsageCount {
 
 /** What one batch has used so far: created once per world build and shared by every builder in it. */
 export interface WritingUsage {
-  /** Job titles without the "(ongoing)" suffix, over every job of the batch. */
+  /** Job titles, over every job of the batch. */
   jobTitles: UsageCount;
   /** The same, over OPEN jobs only (the listings members browse). */
   openJobTitles: UsageCount;

@@ -118,6 +118,8 @@ export interface WorldJob extends WorldRecord {
   description: string;
   scope: string[];
   deliverables: string[];
+  /** What the client asks of the freelancer (a subset of the template's; none that ask for experience on an entry-level job). */
+  requirements: string[];
   skills: TaxonomySkill[];
   budgetType: BudgetType;
   budgetMin: number;

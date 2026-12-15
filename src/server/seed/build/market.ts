@@ -24,6 +24,7 @@ import {
 } from "../content/contracts";
 import { clientNote, coverLetter, invitationMessage } from "../content/proposals";
 import { reviewComment, reviewRating } from "../content/reviews";
+import type { JobTemplate } from "../content";
 import type { Random } from "../random";
 import type { Taxonomy, TaxonomySkill } from "../taxonomy";
 import { addDays, addMs, between, DAY_MS, daysBefore, HOUR_MS, maxDate, minDate, MINUTE_MS } from "../time";
@@ -44,7 +45,7 @@ import type {
   WorldUser,
 } from "../world";
 import { ensureCreatedBefore } from "./people";
-import { yearsText } from "./text";
+import { inClientVoice, NAMES_A_TEAM, yearsText } from "./text";
 
 /**
  * Jobs, proposals, invitations, contracts, milestones, payment records,
@@ -256,23 +257,28 @@ function bulletList(items: readonly string[]): string {
 
 /** An opening that asks for experience never goes on an entry-level job; repetition comes after that. */
 const MISFIT_SUMMARY_WEIGHT = 1_000_000_000;
+/** Below repetition among open jobs: a SOLO client's job prefers an opening that names no colleagues. */
+const TEAM_SUMMARY_WEIGHT = 1_000;
 
 /**
  * The opening paragraph of a job description, which is also the excerpt on its
  * card. An OPEN job takes the one the fewest open jobs of the batch use, and
  * every job the one the fewest jobs use, so listings and related jobs rarely
  * open alike; one that asks for experience (`ASKS_EXPERIENCE`) is never picked
- * for an entry-level job while another remains. One random draw, like
- * `Random.pick`.
+ * for an entry-level job while another remains, and a person hiring for
+ * themselves prefers one that names no colleagues (`NAMES_A_TEAM`). One random
+ * draw, like `Random.pick`.
  */
-function jobSummary(rng: Random, job: Pick<WorldJob, "template" | "status" | "experienceLevel">, usage: WritingUsage): string {
+function jobSummary(rng: Random, job: Pick<WorldJob, "client" | "template" | "status" | "experienceLevel">, usage: WritingUsage): string {
   const open = job.status === "OPEN";
+  const solo = job.client.companySize === "SOLO";
   const summary = pickLeastUsed(
     rng,
     job.template.summaries,
     (candidate) =>
       (job.experienceLevel === "ENTRY" && ASKS_EXPERIENCE.test(candidate) ? MISFIT_SUMMARY_WEIGHT : 0) +
       (open ? usage.openJobSummaries.of(candidate) * OPEN_TITLE_WEIGHT : 0) +
+      (solo && NAMES_A_TEAM.test(candidate) ? TEAM_SUMMARY_WEIGHT : 0) +
       usage.jobSummaries.of(candidate),
   );
   usage.jobSummaries.add(summary);
@@ -280,28 +286,61 @@ function jobSummary(rng: Random, job: Pick<WorldJob, "template" | "status" | "ex
   return summary;
 }
 
+/**
+ * The job's description in its client's voice: a person hiring for themselves
+ * (SOLO) writes "About me" and "What I'm looking for" and never "we" in the
+ * closing lines, a company "About us" and "What we're looking for". The lines
+ * are filtered before each single pick, so the draws stay the same.
+ */
 export function jobDescription(
   rng: Random,
-  job: Pick<WorldJob, "client" | "template" | "scope" | "deliverables" | "freelancersNeeded" | "status" | "experienceLevel">,
+  job: Pick<WorldJob, "client" | "template" | "scope" | "deliverables" | "requirements" | "freelancersNeeded" | "status" | "experienceLevel">,
   usage: WritingUsage,
 ): string {
+  const solo = job.client.companySize === "SOLO";
+  const voiced = (lines: readonly string[]) => {
+    const fitting = lines.filter((line) => inClientVoice(line, solo));
+    return fitting.length > 0 ? fitting : lines;
+  };
   const parts = [jobSummary(rng, job, usage)];
   if (rng.chance(0.5) && job.client.description) {
-    parts.push(`${job.client.companySize === "SOLO" ? "About me" : "About us"}: ${job.client.description}`);
+    parts.push(`${solo ? "About me" : "About us"}: ${job.client.description}`);
   }
   parts.push(`What you'll work on:\n${bulletList(job.scope)}`);
   parts.push(`Deliverables:\n${bulletList(job.deliverables)}`);
-  parts.push(`What we're looking for:\n${bulletList(job.template.requirements)}`);
-  if (job.freelancersNeeded > 1) parts.push(rng.pick(MULTI_HIRE_LINES).replace("{n}", String(job.freelancersNeeded)));
-  parts.push(rng.pick(JOB_CLOSINGS));
+  parts.push(`${solo ? "What I'm looking for" : "What we're looking for"}:\n${bulletList(job.requirements)}`);
+  if (job.freelancersNeeded > 1) parts.push(rng.pick(voiced(MULTI_HIRE_LINES)).replace("{n}", String(job.freelancersNeeded)));
+  parts.push(rng.pick(voiced(JOB_CLOSINGS)));
   return parts.join("\n\n").slice(0, LIMITS.job.descriptionMax);
+}
+
+/** Requirements that ask for experience ("Payroll experience in India", "Hired engineers before"): left out of entry-level jobs. */
+export const ASKS_FOR_EXPERIENCE =
+  /\b(experience|experienced|expertise|expert|senior|years?|before|previous|previously|several|at least|track record|proven|shipped|published|delivered|hired|managed|drafted|done)\b/i;
+
+/** The first `keep` items, then each later one with probability `chance`, in order: jobs from one template list different parts of it. */
+function someOf(rng: Random, items: readonly string[], keep: number, chance = 0.75): string[] {
+  return items.filter((_, position) => position < keep || rng.chance(chance));
+}
+
+/** Whether a template's fixed lines (work, deliverables, requirements) name colleagues, which a SOLO client has none of. */
+function namesColleagues(template: JobTemplate): boolean {
+  return [...template.scope, ...template.deliverables, ...template.requirements].some((line) => NAMES_A_TEAM.test(line));
+}
+
+/** The first list that is not empty (the last one otherwise). */
+function firstNonEmpty<T>(lists: readonly (readonly T[])[]): readonly T[] {
+  return lists.find((list) => list.length > 0) ?? lists[lists.length - 1] ?? [];
 }
 
 /** Puts uses by OPEN jobs first, then a title the job contradicts (`fitsJob`), then uses by any job. */
 const OPEN_TITLE_WEIGHT = 1_000_000;
 const MISFIT_WEIGHT = 1_000;
-/** Titles that say the work continues: they suit long-term jobs, and get no "(ongoing)". */
+/** Titles that say the work continues: they suit long-term jobs only. */
 export const SAYS_ONGOING = /\b(ongoing|long[- ]term|part-time|monthly|weekly|retainer|a (?:week|month))\b/i;
+/** Titles that set a limited term ("interim", "the next few months", "a three-month launch", "one-off"): never on long-term work. */
+export const SETS_LIMITED_TERM =
+  /\b(interim|temporary|one-off|(?:next|a) few (?:weeks|months)|(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[- ](?:weeks?|months?))\b/i;
 /** Titles that ask for experience: never on an entry-level job, and "senior" only on an expert-level one. */
 const ASKS_EXPERIENCE = /\b(experienced|expert|senior)\b/i;
 const ASKS_SENIOR = /\bsenior\b/i;
@@ -309,36 +348,36 @@ const ASKS_SENIOR = /\bsenior\b/i;
 /** Whether nothing in the title contradicts the job's engagement or experience level (shown beside it). */
 function fitsJob(title: string, engagement: EngagementType, level: ExperienceLevel): boolean {
   if (engagement !== "LONG_TERM" && SAYS_ONGOING.test(title)) return false;
+  if (engagement === "LONG_TERM" && SETS_LIMITED_TERM.test(title)) return false;
   if (level === "ENTRY" && ASKS_EXPERIENCE.test(title)) return false;
   return level === "EXPERT" || !ASKS_SENIOR.test(title);
 }
 
 /**
- * A title variant of the template. An OPEN job takes one that no other open
- * job of the batch uses yet, and every job the one the fewest jobs use, so
- * listings rarely repeat a title; a title the job contradicts (work that
- * continues on a job that does not, experience an entry-level job does not
- * ask for) comes last. Long-term work sometimes says "(ongoing)", unless the
- * title already does.
+ * A title variant of the template, as its client wrote it. An OPEN job takes
+ * one that no other open job of the batch uses yet, and every job the one the
+ * fewest jobs use, so listings rarely repeat a title; a title the job
+ * contradicts (work that continues on a job that does not, a limited term on
+ * long-term work, experience an entry-level job does not ask for) comes last.
  */
 function jobTitle(rng: Random, titles: readonly string[], engagement: EngagementType, level: ExperienceLevel, open: boolean, usage: WritingUsage): string {
-  const base = pickLeastUsed(
+  const title = pickLeastUsed(
     rng,
     titles,
-    (title) =>
-      (open ? usage.openJobTitles.of(title) * OPEN_TITLE_WEIGHT : 0) + (fitsJob(title, engagement, level) ? 0 : MISFIT_WEIGHT) + usage.jobTitles.of(title),
+    (candidate) =>
+      (open ? usage.openJobTitles.of(candidate) * OPEN_TITLE_WEIGHT : 0) +
+      (fitsJob(candidate, engagement, level) ? 0 : MISFIT_WEIGHT) +
+      usage.jobTitles.of(candidate),
   );
-  usage.jobTitles.add(base);
-  if (open) usage.openJobTitles.add(base);
-  const ongoing = engagement === "LONG_TERM" && rng.chance(0.25) && !SAYS_ONGOING.test(base);
-  const title = ongoing ? `${base} (ongoing)` : base;
-  return title.length <= LIMITS.job.titleMax ? title : base.slice(0, LIMITS.job.titleMax);
+  usage.jobTitles.add(title);
+  if (open) usage.openJobTitles.add(title);
+  return title.slice(0, LIMITS.job.titleMax);
 }
 
-function chooseClient(rng: Random, clients: readonly WorldClient[], categorySlug: string, createdAt: Date, openJobs: Map<WorldClient, number>, status: JobStatus): WorldClient {
+function chooseClient(rng: Random, clients: readonly WorldClient[], categorySlug: string, createdAt: Date, openJobs: Map<WorldClient, JobTemplate[]>, status: JobStatus): WorldClient {
   const limit = createdAt.getTime() - DAY_MS;
   const eligible = clients.filter(
-    (client) => client.createdAt.getTime() <= limit && (status !== "OPEN" || (openJobs.get(client) ?? 0) < MAX_OPEN_JOBS_PER_CLIENT),
+    (client) => client.createdAt.getTime() <= limit && (status !== "OPEN" || (openJobs.get(client)?.length ?? 0) < MAX_OPEN_JOBS_PER_CLIENT),
   );
   const preferred = eligible.filter((client) => client.categories.some((category) => category.slug === categorySlug));
   if (preferred.length > 0 && rng.chance(0.75)) return rng.pick(preferred);
@@ -351,8 +390,8 @@ function chooseClient(rng: Random, clients: readonly WorldClient[], categorySlug
 export interface JobDependencies {
   clients: readonly WorldClient[];
   taxonomy: Taxonomy;
-  /** OPEN jobs per client so far (no client gets more than a dozen). */
-  openJobs: Map<WorldClient, number>;
+  /** The templates of each client's OPEN jobs so far: no client gets more than a dozen, or two from one template. */
+  openJobs: Map<WorldClient, JobTemplate[]>;
 }
 
 export function buildJob(context: MarketContext, index: number, plan: JobPlan, deps: JobDependencies): WorldJob {
@@ -365,18 +404,30 @@ export function buildJob(context: MarketContext, index: number, plan: JobPlan, d
   const createdAt = daysBefore(context.anchor, plan.ageDays ?? 1);
   const client = plan.client ?? chooseClient(rng, clients, category.slug, createdAt, openJobs, status);
   if (plan.client) ensureCreatedBefore(plan.client, createdAt, rng);
-  if (status === "OPEN") openJobs.set(client, (openJobs.get(client) ?? 0) + 1);
 
   const content = category.content;
-  // A template that names a head count goes only to clients of that size.
+  // A template that names a head count goes only to clients of that size; a
+  // client's OPEN jobs come from different templates, and a person hiring for
+  // themselves (SOLO) takes one that names no colleagues while one remains.
+  // Filtering before the single pick keeps the draws the same.
   const sized = content.jobs.filter((candidate) => !candidate.companySizes || candidate.companySizes.includes(client.companySize));
-  const template = rng.pick(sized.length > 0 ? sized : content.jobs);
+  const openTemplates = status === "OPEN" ? (openJobs.get(client) ?? []) : [];
+  const unused = sized.filter((candidate) => !openTemplates.includes(candidate));
+  const voiced = client.companySize === "SOLO" ? unused.filter((candidate) => !namesColleagues(candidate)) : unused;
+  const template = rng.pick(firstNonEmpty([voiced, unused, sized, content.jobs]));
+  if (status === "OPEN") openJobs.set(client, [...openTemplates, template]);
   const duration = rng.pick(template.durations);
   const engagement = engagementFor(rng, duration);
   const level =
     client.preferredExperience && rng.chance(0.6) ? client.preferredExperience : rng.weighted(LEVEL_WEIGHTS);
   const title = jobTitle(rng, template.titles, engagement, level, status === "OPEN", context.usage);
-  const scope = template.scope.length > 4 ? template.scope.filter((_, position) => position < 2 || rng.chance(0.75)) : [...template.scope];
+  // Jobs from one template list different parts of it, drawn from their own
+  // stream; an entry-level job leaves out requirements that ask for experience.
+  const parts = rng.fork("parts");
+  const scope = someOf(parts, template.scope, 2);
+  const deliverables = someOf(parts, template.deliverables, 1);
+  const forLevel = level === "ENTRY" ? template.requirements.filter((line) => !ASKS_FOR_EXPERIENCE.test(line)) : template.requirements;
+  const requirements = someOf(parts, forLevel.length > 0 ? forLevel : template.requirements, 1);
   const skills = new Map<string, TaxonomySkill>();
   for (const slug of template.skills) {
     const skill = taxonomy.skillBySlug.get(slug);
@@ -426,7 +477,8 @@ export function buildJob(context: MarketContext, index: number, plan: JobPlan, d
     slug,
     description: "",
     scope,
-    deliverables: [...template.deliverables],
+    deliverables,
+    requirements,
     skills: [...skills.values()].slice(0, LIMITS.job.skillsMax),
     budgetType,
     budgetMin: budgetMin * 100,
@@ -577,6 +629,16 @@ const PROPOSAL_MIX: Record<JobStatus, readonly (readonly [Exclude<ProposalStatus
   DRAFT: [["SUBMITTED", 100]],
 };
 
+/** A proposal on an open job sent less than this long ago is usually still waiting for the client (FRESH_PROPOSAL_MIX). */
+const FRESH_PROPOSAL_DAYS = 2;
+const FRESH_PROPOSAL_MIX: readonly (readonly [Exclude<ProposalStatus, "ACCEPTED">, number])[] = [["SUBMITTED", 84], ["SHORTLISTED", 10], ["REJECTED", 3], ["WITHDRAWN", 3]];
+
+/** The final status of a proposal sent at `at` (one draw): recent ones on an open job mostly still wait for an answer. */
+function proposalStatus(rng: Random, job: WorldJob, at: Date, anchor: Date): Exclude<ProposalStatus, "ACCEPTED"> {
+  const fresh = job.status === "OPEN" && anchor.getTime() - at.getTime() < FRESH_PROPOSAL_DAYS * DAY_MS;
+  return rng.weighted(fresh ? FRESH_PROPOSAL_MIX : PROPOSAL_MIX[job.status]);
+}
+
 /** A moment in (from, to], or null when the window is empty. */
 function within(rng: Random, from: Date, to: Date, skew = 1): Date | null {
   if (to.getTime() <= from.getTime()) return null;
@@ -633,6 +695,15 @@ function candidateOrder(rng: Random, job: WorldJob, byCategory: Map<string, Worl
   return ordered;
 }
 
+/**
+ * Share of a job's proposals it has drawn after `openDays` days: newer jobs get
+ * fewer, but a job a few hours old still gets about half an older job's share,
+ * so the newest listings (the home page preview) show some activity.
+ */
+function proposalAgeFactor(openDays: number): number {
+  return Math.min(1, 0.5 + Math.max(0, openDays) / 10);
+}
+
 /** Proposal targets per job: `total` spread by popularity, newer jobs getting fewer. */
 export function allocateProposals(
   rng: Random,
@@ -652,7 +723,7 @@ export function allocateProposals(
   const statusFactor: Record<JobStatus, number> = { FILLED: 1.3, CLOSED: 1, OPEN: 1, PAUSED: 0.8, DRAFT: 0 };
   const weights = open.map((job) => {
     const openDays = Math.max(0, (proposalWindowEnd(job, anchor).getTime() - job.publishedAt.getTime()) / DAY_MS);
-    return rng.float(0.4, 1.6) * statusFactor[job.status] * Math.min(1, 0.15 + openDays / 10);
+    return rng.float(0.4, 1.6) * statusFactor[job.status] * proposalAgeFactor(openDays);
   });
   const hardCap = (job: WorldJob) => Math.max(0, freelancerCount - job.contracts.length);
   const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
@@ -708,7 +779,7 @@ export function addProposals(
     if (!chosen) break;
     used.add(chosen);
     const proposal = newProposal(rng, job, chosen, at);
-    const status = statusOf ? statusOf(rng) : rng.weighted(PROPOSAL_MIX[job.status]);
+    const status = statusOf ? statusOf(rng) : proposalStatus(rng, job, at, context.anchor);
     settleProposal(rng, proposal, status, context.anchor);
     job.proposals.push(proposal);
     created.push(proposal);

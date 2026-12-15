@@ -10,6 +10,7 @@ import {
   COMPANY_NAME_STEMS,
   COMPANY_SIZE_WEIGHTS,
   INDUSTRIES,
+  SOLO_DESCRIPTION_CLOSERS,
   SOLO_DESCRIPTIONS,
   type IndustryProfile,
 } from "../content/companies";
@@ -86,8 +87,11 @@ function identity(rng: Random, region: RegionKey, usedNames: Set<string>, allowD
   let firstName = "";
   let lastName = "";
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    firstName = rng.pick(rng.chance(0.5) ? pool.female : pool.male);
+    const female = rng.chance(0.5);
+    firstName = rng.pick(female ? pool.female : pool.male);
     lastName = rng.pick(pool.last);
+    // "Kaur" is a Sikh surname for women only; a man takes "Singh" instead (no extra draw, so the rest of the world is unchanged).
+    if (!female && lastName === "Kaur") lastName = "Singh";
     const fullName = `${firstName} ${lastName}`;
     if (!isBlockedName(fullName) && (!usedNames.has(fullName) || attempt >= 8)) break;
   }
@@ -188,7 +192,7 @@ export function buildClient(context: PeopleContext, index: number, usedNames: Se
     .slice(0, rng.int(2, 5));
   const description =
     size === "SOLO"
-      ? [rng.pick(SOLO_DESCRIPTIONS), rng.chance(0.5) ? rng.pick(CLIENT_DESCRIPTION_CLOSERS) : ""].filter(Boolean).join(" ")
+      ? [rng.pick(SOLO_DESCRIPTIONS), rng.chance(0.5) ? rng.pick(SOLO_DESCRIPTION_CLOSERS) : ""].filter(Boolean).join(" ")
       : `${fillTemplate(rng.pick(industry.descriptions), { place: person.city, country: person.country })} ${rng.pick(CLIENT_DESCRIPTION_CLOSERS)}`;
   const [budgetLow, budgetHigh] = TYPICAL_BUDGET_RUPEES[size];
   const typicalBudget = rng.chance(0.55)

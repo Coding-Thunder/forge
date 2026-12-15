@@ -239,6 +239,15 @@ export const CLIENT_DESCRIPTION_CLOSERS: readonly string[] = [
   "We pay on time and give quick feedback on drafts.",
 ];
 
+/** The same closing lines for a person hiring for themselves (SOLO), who writes "I", not "we". */
+export const SOLO_DESCRIPTION_CLOSERS: readonly string[] = [
+  "I work with freelancers on focused projects and like a short written update each week.",
+  "Most of my freelance work is remote, with a short call at the start of each project.",
+  "I prefer written briefs, shared documents and honest estimates.",
+  "I often go back to freelancers who did good work for me before.",
+  "I pay on time and give quick feedback on drafts.",
+];
+
 /** How SOLO clients describe themselves. */
 export const SOLO_DESCRIPTIONS: readonly string[] = [
   "Independent consultant hiring help for client projects and my own small products.",

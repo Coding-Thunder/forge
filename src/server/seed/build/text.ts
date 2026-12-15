@@ -50,6 +50,23 @@ export function fillTemplate(template: string, values: Readonly<Record<string, s
   });
 }
 
+/** "we", "us", "our": how a company speaks. */
+const TEAM_VOICE = /\b(?:we|we're|we've|we'll|we'd|us|our|ours|ourselves)\b/i;
+/** "I", "me", "my": how a person hiring for themselves speaks. */
+const OWN_VOICE = /\b(?:I|I'm|I've|I'll|I'd|[Mm]e|[Mm]y|[Mm]ine|[Mm]yself)\b/;
+
+/**
+ * Whether a line suits the client's voice: a person hiring for themselves (a
+ * SOLO client) never says "we", and a company never says "I". Lines in
+ * neither voice suit both.
+ */
+export function inClientVoice(line: string, solo: boolean): boolean {
+  return solo ? !TEAM_VOICE.test(line) : !OWN_VOICE.test(line);
+}
+
+/** Text that names the client's own colleagues ("our sales team", "staff", "the hiring manager"): a person hiring for themselves has none. */
+export const NAMES_A_TEAM = /\b(?:team|teams|staff|employees|colleagues|engineers|developers|managers?|departments?|leadership)\b/i;
+
 export function yearsText(years: number): string {
   return years === 1 ? "1 year" : `${years} years`;
 }

@@ -2,7 +2,10 @@ import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { PLATFORM_SETTINGS_DEFAULTS } from "@/lib/domain/platform-settings";
 import { buildSeedWorld, type SeedWorldInput } from "@/server/seed/build/assemble";
+import { ASKS_FOR_EXPERIENCE, SETS_LIMITED_TERM } from "@/server/seed/build/market";
+import { inClientVoice } from "@/server/seed/build/text";
 import { lowerFirst, ROLE_SKILLS } from "@/server/seed/content";
+import { REGIONS } from "@/server/seed/content/people";
 import { PRODUCTION_WORLD_PROFILE } from "@/server/seed/production-world";
 import { buildTaxonomy, type Taxonomy } from "@/server/seed/taxonomy";
 import { DEFAULT_SEED_QUANTITIES } from "@/server/seed/types";
@@ -16,7 +19,10 @@ import { TAXONOMY } from "@/server/taxonomy-data";
  * comments and headlines rarely repeat, and the variety never costs a title
  * that contradicts the job's experience level. Profiles agree with the role
  * they name, skill names read in lower case mid-sentence, and a job that
- * names a head count goes to a client of that size. Built without a database, from the
+ * names a head count goes to a client of that size. Each job speaks in its
+ * client's voice ("I" for a person hiring for themselves, "we" for a company),
+ * lists parts of its template, and asks no experience of an entry-level
+ * freelancer. Built without a database, from the
  * default quantities and seed (DEMO_SEED), for the development seed (with
  * showcase accounts) and for the production sample world.
  */
@@ -84,11 +90,6 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The title without the "(ongoing)" long-term jobs sometimes add. */
-function baseTitle(title: string): string {
-  return title.replace(/ \(ongoing\)$/, "");
-}
-
 const WORLDS: readonly (readonly [string, () => World])[] = [
   ["the development seed", () => fullWorld({ showcase: { freelancer: objectIdFrom("showcase-f"), client: objectIdFrom("showcase-c") } })],
   ["the production sample world", () => fullWorld({ profile: PRODUCTION_WORLD_PROFILE })],
@@ -106,9 +107,23 @@ describe.each(WORLDS)("writing variety in %s", (_name, build) => {
   });
 
   it("gives open jobs nearly all different titles, none used by more than two", () => {
-    const titles = world.jobs.filter((job) => job.status === "OPEN").map((job) => baseTitle(job.title));
+    const titles = world.jobs.filter((job) => job.status === "OPEN").map((job) => job.title);
     expect(overused(titles, 2)).toEqual([]);
     expect(new Set(titles).size / titles.length).toBeGreaterThanOrEqual(0.98);
+  });
+
+  it("uses each title as its client wrote it, and never one that sets a limited term on long-term work", () => {
+    const templateTitles = new Set(world.jobs.flatMap((job) => job.template.titles));
+    expect(world.jobs.filter((job) => !templateTitles.has(job.title)).map((job) => job.title)).toEqual([]);
+    expect(world.jobs.filter((job) => /\(ongoing\)$/.test(job.title)).map((job) => job.title)).toEqual([]);
+    const contradicting = world.jobs.filter((job) => (job.engagement === "LONG_TERM" || job.duration === "MORE_THAN_SIX_MONTHS") && SETS_LIMITED_TERM.test(job.title));
+    expect(contradicting.map((job) => `${job.duration}: ${job.title}`)).toEqual([]);
+  });
+
+  it("never gives a man the Sikh women's surname Kaur", () => {
+    const men = new Set(Object.values(REGIONS).flatMap((pool) => pool.male));
+    const people = [...world.freelancers, ...world.clients];
+    expect(people.filter((person) => men.has(person.firstName) && person.fullName.endsWith(" Kaur")).map((person) => person.fullName)).toEqual([]);
   });
 
   it("uses a portfolio title at most three times, and never twice in one portfolio", () => {
@@ -174,6 +189,38 @@ describe.each(WORLDS)("writing variety in %s", (_name, build) => {
   it("never opens an entry-level job with a paragraph that asks for experience", () => {
     const contradicting = world.jobs.filter((job) => job.experienceLevel === "ENTRY" && /\b(experienced|expert|senior)\b/i.test(opening(job.description)));
     expect(contradicting.map((job) => `${job.title}: ${opening(job.description)}`)).toEqual([]);
+  });
+
+  it("writes each job in its client's voice: \"I\" for a person hiring for themselves, \"we\" for a company", () => {
+    const misvoiced = world.jobs.flatMap((job) => {
+      const solo = job.client.companySize === "SOLO";
+      const heading = solo ? "What I'm looking for:" : "What we're looking for:";
+      const paragraphs = job.description.split("\n\n");
+      const at = paragraphs.findIndex((paragraph) => paragraph.startsWith(heading));
+      if (at < 0) return [`${job.client.companySize} without "${heading}": ${job.title}`];
+      // After the requirements come the line for several hires (if any) and the closing.
+      return paragraphs.slice(at + 1).filter((paragraph) => !inClientVoice(paragraph, solo)).map((paragraph) => `${job.client.companySize}: ${paragraph}`);
+    });
+    expect(misvoiced).toEqual([]);
+    const soloDescriptions = world.clients.filter((client) => client.companySize === "SOLO").map((client) => client.description);
+    expect(soloDescriptions.length).toBeGreaterThan(0);
+    expect(soloDescriptions.filter((description) => !inClientVoice(description, true))).toEqual([]);
+  });
+
+  it("lists parts of its template, and never asks an entry-level freelancer for experience", () => {
+    const partOf = (part: readonly string[], whole: readonly string[]) => part.length > 0 && part.every((line) => whole.includes(line));
+    const strays = world.jobs.filter(
+      (job) => !partOf(job.scope, job.template.scope) || !partOf(job.deliverables, job.template.deliverables) || !partOf(job.requirements, job.template.requirements),
+    );
+    expect(strays.map((job) => job.title)).toEqual([]);
+    const asking = world.jobs.filter((job) => job.experienceLevel === "ENTRY" && job.requirements.some((line) => ASKS_FOR_EXPERIENCE.test(line)));
+    expect(asking.map((job) => `${job.title}: ${job.requirements.join("; ")}`)).toEqual([]);
+  });
+
+  it("gives open jobs from one template different work, deliverables and requirements", () => {
+    // A template with short lists has few variants, so a popular one repeats; most open jobs still differ.
+    const bodies = world.jobs.filter((job) => job.status === "OPEN").map((job) => [...job.scope, ...job.deliverables, ...job.requirements].join("\n"));
+    expect(new Set(bodies).size / bodies.length).toBeGreaterThanOrEqual(0.75);
   });
 
   it("never asks an entry-level job for experience, or a job below expert level for a senior", () => {

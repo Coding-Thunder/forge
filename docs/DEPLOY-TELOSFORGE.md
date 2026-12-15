@@ -169,14 +169,14 @@ What it inserts, with the current release, the default categories and skills and
 | Portfolio projects | 1,000 |
 | Jobs | 1,000 |
 | Proposals | 4,000 |
-| Job invitations | 332 |
+| Job invitations | 333 |
 | Saved jobs | 960 |
 | Contracts | 500 |
-| Milestones | 1,350 |
+| Milestones | 1,342 |
 | Reviews | 500 |
-| Conversations | 918 |
+| Conversations | 912 |
 | Messages | 5,000 |
-| Total | 17,560 |
+| Total | 17,547 |
 
 The quantities of freelancer and client profiles, portfolio projects, jobs, proposals, contracts, reviews and messages are fixed; no flag changes them. The other rows follow from them and from the categories and skills, so they can change with a release: the dry run prints the plan of the release you run.
 
@@ -241,7 +241,7 @@ When something goes wrong ([TROUBLESHOOTING.md](TROUBLESHOOTING.md) §8 lists ev
    - the sample jobs and freelancers previewed on the home page carry a "Sample" label.
 
    Signed in as the test client from step 8 (its complimentary month opens the marketplace pages): `/jobs` and `/freelancers` list samples, each labelled "Sample", after any genuine listing, and a sample job's page says "This is a sample listing that shows how FORGE works, so it can't receive proposals." As the Super Admin: **Admin → Demo data** shows the batch under "Sample marketplace" with the status "Complete", and the Admin overview's "Marketplace inventory" shows Genuine and Sample side by side. If anything looks wrong, switch "Show demo data" off again (§10).
-10. Genuine figures: the test accounts from steps 5 and 8 are genuine accounts, and the upload-test job from step 8 is a genuine job. They count in the Admin overview's genuine figures ("Genuine registered users", and "Published jobs" once the job is published) and can count under "Genuine" in "Marketplace inventory"; a published test job is also listed before every sample. Nothing in FORGE deletes an account. Suspending a test account in Admin → Users ("Suspend account", with a reason) signs it out everywhere, stops it from signing in, pauses its open jobs and emails it the reason; it then drops out of "Active freelancers" or "Active clients", but it still counts in "Genuine registered users", and a job that was published still counts in "Published jobs". To keep the upload-test job out of the listings, save it with "Save draft" instead of publishing it, or close it after the test ("Close job": it stops taking proposals and leaves search).
+10. Genuine figures: the test accounts from steps 5 and 8 are genuine accounts, and the upload-test job from step 8 is a genuine job. They count in the Admin overview's genuine figures ("Genuine registered users", and "Published jobs" once the job is published) and can count under "Genuine" in "Marketplace inventory"; a published test job is also listed before every sample. Nothing in FORGE deletes an account. Suspending a test account in Admin → Users ("Suspend account", with a reason) signs it out everywhere, stops it from signing in, pauses its open jobs and emails it the reason; it then drops out of "Active freelancers" or "Active clients", but it still counts in "Genuine registered users", and a job that was published still counts in "Published jobs". To keep the upload-test job out of the listings, save it with "Save draft" instead of publishing it, or close it after the test ("Close job": it stops taking proposals and leaves search). A test freelancer that you give a membership (for example a complimentary month) is listed too, and genuine profiles come before every sample, so it would take a Featured freelancers slot on the home page: set its profile to private, or suspend the account, once the test is done.
 
 ## 8. Razorpay: website verification, live keys and webhook **[you]**
 
@@ -267,7 +267,7 @@ Until step 6, membership checkout stays closed and no one can pay; the site says
 - [ ] First Super Admin created; business and support details filled in
 - [ ] Backup or snapshot taken right before the seed; sample marketplace seeded (§6): the seed exited with 0 and `--verify-only` printed `All checks passed.`
 - [ ] "Show demo data" switched on at least 60 seconds after the seed finished (§7 step 9); "Showcase sign-ins" off; the sample notice, the "Sample" labels and `/about#sample-content` checked
-- [ ] Test accounts and the upload-test job reviewed: they count as genuine (§7 step 10); the test job saved as a draft or closed unless it should be listed
+- [ ] Test accounts and the upload-test job reviewed: they count as genuine and are listed before every sample (§7 step 10); the test job saved as a draft or closed unless it should be listed, and any test freelancer with a membership set to private or suspended, so the home page preview shows nothing from a test account
 - [ ] Cron calling `/api/cron/maintenance` hourly with the bearer secret
 - [ ] Policy pages reviewed by your legal adviser; "Legal pages reviewed" switched on in Admin → Settings (the draft notices disappear)
 - [ ] Razorpay website verification submitted → approved and merchant account activated → live keys and webhook configured → checkout enabled → real checkout opened once with no Content-Security-Policy errors in the browser console (§8.7) → one real purchase and refund verified

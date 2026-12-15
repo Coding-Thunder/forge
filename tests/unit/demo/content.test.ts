@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/domain/limits";
-import { SAYS_ONGOING } from "@/server/seed/build/market";
-import { asciiLetters, fillTemplate, indefiniteArticle } from "@/server/seed/build/text";
+import { ASKS_FOR_EXPERIENCE, SAYS_ONGOING, SETS_LIMITED_TERM } from "@/server/seed/build/market";
+import { asciiLetters, fillTemplate, inClientVoice, indefiniteArticle } from "@/server/seed/build/text";
 import { CATEGORY_CONTENT, lowerFirst, ROLE_SKILLS, TOOL_SKILLS, type CategoryContent } from "@/server/seed/content";
+import { JOB_CLOSINGS, MULTI_HIRE_LINES } from "@/server/seed/content/catalog";
+import { CLIENT_DESCRIPTION_CLOSERS, SOLO_DESCRIPTION_CLOSERS } from "@/server/seed/content/companies";
 import { PORTFOLIO_CLIENTS, portfolioClients } from "@/server/seed/content/clients";
 import { isBlockedName, REGIONS } from "@/server/seed/content/people";
 import { reviewComment } from "@/server/seed/content/reviews";
@@ -122,6 +124,32 @@ describe("demo content catalogue", () => {
     }
     for (const title of ["Automate our marketing reports in Looker Studio", "One-day studio shoot for a weekend sale", "Recruiter to hire backend engineers in two months"]) {
       expect(SAYS_ONGOING.test(title), title).toBe(false);
+    }
+  });
+
+  it("recognises a title that sets a limited term, which never goes on long-term work", () => {
+    for (const title of [
+      "Interim product manager for the next few months",
+      "Help for a few weeks with our launch",
+      "Linux administrator for a one-off security and backup project",
+      "Technical project manager for a three-month launch",
+      "Recruiter to hire backend engineers in two months",
+      "Six-week design sprint",
+      "Temporary bookkeeper for 6 months",
+    ]) {
+      expect(SETS_LIMITED_TERM.test(title), title).toBe(true);
+    }
+    for (const title of ["Ongoing IT support for a small company", "Personal assistant for a busy consultant, 15 hours a week", "Graphic designer for 15 to 20 posts a month", "Payroll set-up and monthly runs"]) {
+      expect(SETS_LIMITED_TERM.test(title), title).toBe(false);
+    }
+  });
+
+  it("gives templates that always run long-term no title that sets a limited term", () => {
+    for (const content of CONTENT) {
+      for (const job of content.jobs) {
+        if (job.durations.some((duration) => duration !== "MORE_THAN_SIX_MONTHS")) continue;
+        expect(job.titles.filter((title) => SETS_LIMITED_TERM.test(title)), job.titles[0]).toEqual([]);
+      }
     }
   });
 
@@ -276,6 +304,37 @@ describe("role skills", () => {
           patterns.some((pattern) => !typed.test(pattern)),
           `${content.slug}: ${field}`,
         ).toBe(true);
+      }
+    }
+  });
+});
+
+describe("client voice", () => {
+  it("tells a person hiring for themselves from a company", () => {
+    expect(inClientVoice("Tell me what you would do first.", true)).toBe(true);
+    expect(inClientVoice("Tell us what you would do first.", true)).toBe(false);
+    expect(inClientVoice("We will have a short call before deciding.", false)).toBe(true);
+    expect(inClientVoice("I will have a short call before deciding.", false)).toBe(false);
+    expect(inClientVoice("Please include an estimate, i.e. a range.", false)).toBe(true);
+  });
+
+  it("gives each voice several closings and lines for several hires", () => {
+    for (const solo of [true, false]) {
+      expect(JOB_CLOSINGS.filter((line) => inClientVoice(line, solo)).length, `solo: ${solo}`).toBeGreaterThanOrEqual(4);
+      expect(MULTI_HIRE_LINES.filter((line) => inClientVoice(line, solo)).length, `solo: ${solo}`).toBeGreaterThanOrEqual(2);
+    }
+    expect(MULTI_HIRE_LINES.filter((line) => !line.includes("{n}"))).toEqual([]);
+  });
+
+  it("closes a company's description with \"we\" and a person's with \"I\"", () => {
+    expect(CLIENT_DESCRIPTION_CLOSERS.filter((line) => !inClientVoice(line, false))).toEqual([]);
+    expect(SOLO_DESCRIPTION_CLOSERS.filter((line) => !inClientVoice(line, true))).toEqual([]);
+  });
+
+  it("leaves every job template a requirement an entry-level freelancer can meet", () => {
+    for (const content of CONTENT) {
+      for (const job of content.jobs) {
+        expect(job.requirements.filter((line) => !ASKS_FOR_EXPERIENCE.test(line)).length, `${content.slug}: ${job.titles[0]}`).toBeGreaterThanOrEqual(1);
       }
     }
   });

@@ -107,7 +107,11 @@ export const BIO_AVAILABILITY = {
   ],
 } as const;
 
-/** Closing paragraph of a job description. */
+/**
+ * Closing paragraph of a job description. A company speaks as "we" and a
+ * person hiring for themselves (a SOLO client) as "I"; each job takes one
+ * in its client's voice or one in neither (`inClientVoice`, build/text.ts).
+ */
 export const JOB_CLOSINGS: readonly string[] = [
   "In your proposal, share one or two similar projects and how you would approach the first week.",
   "Tell us how you would approach this, what you need from us to start, and a realistic timeline.",
@@ -115,12 +119,18 @@ export const JOB_CLOSINGS: readonly string[] = [
   "Short, specific proposals stand out. Tell us what you would do first and what you would need from our side.",
   "We will have a short call with two or three people before deciding. Please mention your preferred working hours.",
   "Please include an estimate and the questions you would want answered before starting.",
+  "Tell me how you would approach this, what you need from me to start, and a realistic timeline.",
+  "I would like to start within two weeks. Include your availability and anything you would do differently from this brief.",
+  "Short, specific proposals stand out. Tell me what you would do first and what you would need from my side.",
+  "I will have a short call with two or three applicants before deciding. Please mention your preferred working hours.",
 ];
 
-/** Sentence added to a job that hires several freelancers ({n} is the number). */
+/** Sentence added to a job that hires several freelancers ({n} is the number), in the client's voice like the closings. */
 export const MULTI_HIRE_LINES: readonly string[] = [
   "We are hiring {n} freelancers for this work, so you will share guidelines and review notes with the others.",
   "There is enough work for {n} people. We will split it by area and keep everyone on the same checklist.",
+  "I am hiring {n} freelancers for this work, so you will share guidelines and review notes with the others.",
+  "There is enough work for {n} people. I will split it by area and keep everyone on the same checklist.",
 ];
 
 /** Generic headline patterns when a category has no writing of its own. */
