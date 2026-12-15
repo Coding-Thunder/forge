@@ -6,6 +6,7 @@ import {
   RAZORPAY_DEFAULT_CHECKOUT_URL,
   razorpayConfigFor,
   razorpayStateFor,
+  uriNamesDatabase,
 } from "@/lib/env";
 
 const base = {
@@ -137,6 +138,16 @@ describe("Razorpay live mode (§21)", () => {
     expect(() => parseEnv(withoutPublicUrl)).toThrow(/S3_PUBLIC_URL/);
     expect(() => parseEnv({ ...productionBase, S3_PUBLIC_URL: "http://cdn.forge.example.test" })).toThrow(/S3_PUBLIC_URL/);
     expect(() => parseEnv({ ...withoutPublicUrl, FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: "true" })).not.toThrow();
+  });
+
+  it("requires a database name in a real production deployment", () => {
+    const atlasWithoutPath = "mongodb+srv://forge:fixture-password@cluster0.example.test/?retryWrites=true";
+    expect(() => parseEnv({ ...productionBase, MONGODB_URI: atlasWithoutPath })).toThrow(/MONGODB_DB_NAME/);
+    expect(() => parseEnv({ ...productionBase, MONGODB_URI: atlasWithoutPath, MONGODB_DB_NAME: "forge" })).not.toThrow();
+    expect(() => parseEnv({ ...productionBase, MONGODB_URI: "mongodb+srv://forge:fixture-password@cluster0.example.test/forge?retryWrites=true" })).not.toThrow();
+    expect(uriNamesDatabase("mongodb://127.0.0.1:27018/forge?replicaSet=rs0")).toBe(true);
+    expect(uriNamesDatabase("mongodb://127.0.0.1:27018/?replicaSet=rs0")).toBe(false);
+    expect(uriNamesDatabase("mongodb://127.0.0.1:27018")).toBe(false);
   });
 
   it("keeps live checkout closed in production until it is enabled, while verification keys stay available", () => {

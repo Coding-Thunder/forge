@@ -160,6 +160,10 @@ const schema = z
       if (!value.CRON_SECRET) {
         issue("CRON_SECRET", "required in production");
       }
+      // Without a database name the driver silently uses "test" (§28).
+      if (!value.MONGODB_DB_NAME && !uriNamesDatabase(value.MONGODB_URI)) {
+        issue("MONGODB_DB_NAME", "required in production unless MONGODB_URI names the database");
+      }
       // Public images are served from S3_PUBLIC_URL, and the page CSP allows only that origin for them (§28).
       if (value.STORAGE_DRIVER === "s3" && !value.S3_PUBLIC_URL) {
         issue("S3_PUBLIC_URL", "required in production with STORAGE_DRIVER=s3");
@@ -169,6 +173,11 @@ const schema = z
     }
   })
   .transform((value) => ({ ...value, EMAIL_FROM: value.EMAIL_FROM ?? defaultEmailFrom(value.APP_URL) }));
+
+/** True when a connection string names a database: `mongodb[+srv]://hosts/<name>[?options]`. */
+export function uriNamesDatabase(uri: string): boolean {
+  return Boolean(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/.exec(uri)?.[1]);
+}
 
 export type ServerEnv = z.infer<typeof schema>;
 
