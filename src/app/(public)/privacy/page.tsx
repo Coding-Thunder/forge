@@ -14,7 +14,7 @@ export const metadata: Metadata = buildMetadata({
 
 function sections(facts: SiteFactsDTO | null): LegalSection[] {
   const operator = operatorName(facts?.company ?? null);
-  return [
+  const all: LegalSection[] = [
     {
       id: "scope",
       title: "Who we are and what this covers",
@@ -170,9 +170,11 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
               <strong>Sign-in cookies</strong> keep you signed in for up to 7 days, renewed while you use FORGE, and are removed when
               you sign out.
             </li>
-            <li>
-              <strong>A sample-data notice cookie</strong> remembers that you closed the notice, until you close your browser.
-            </li>
+            {facts?.demoMode ? (
+              <li>
+                <strong>A sample-data notice cookie</strong> remembers that you closed the notice, until you close your browser.
+              </li>
+            ) : null}
             <li>
               <strong>A support-view cookie</strong> is set only for FORGE staff while they use a support view, for up to 30 minutes.
             </li>
@@ -234,6 +236,8 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
       body: <p>When we change how FORGE handles personal data, we will update this page and say so on the site before the change applies.</p>,
     },
   ];
+  // §17: the sample-data section shows only while demo data is disclosed (demo mode on and demo data present).
+  return facts?.demoMode ? all : all.filter((section) => section.id !== "sample-data");
 }
 
 /** Privacy (public, F1): FORGE's actual data handling; shows the draft notice until the legal pages are reviewed (§28). */

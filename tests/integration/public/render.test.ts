@@ -255,13 +255,13 @@ describe("company and legal pages", () => {
     expect(html).toContain('href="mailto:help@forge.test"');
   });
 
-  it("the about page explains the sample data in a linkable section", async () => {
+  it("the about page explains the sample data in a linkable section only while demo data is disclosed", async () => {
     await createPlatformSettings({ features: { demoMode: true } });
     onPage("/about");
-    // Demo mode on, but no demo data in the database: nothing simulated to disclose.
+    // Demo mode on, but no demo data in the database (every production database): nothing simulated to disclose.
     const empty = await renderHtml(await AboutPage());
-    expect(empty.html).toContain('id="demo-data"');
-    expect(empty.text).toContain("The marketplace shows real accounts only.");
+    expect(empty.html).not.toContain('id="demo-data"');
+    expect(empty.text).not.toMatch(/sample data|sample profiles|simulated/i);
 
     await createDemoMetadata({ status: "COMPLETE" });
     clearCache();
@@ -271,8 +271,29 @@ describe("company and legal pages", () => {
 
     await createPlatformSettings({ features: { demoMode: false } });
     const real = await renderHtml(await AboutPage());
-    expect(real.html).toContain('id="demo-data"');
-    expect(real.text).toContain("The marketplace shows real accounts only.");
+    expect(real.html).not.toContain('id="demo-data"');
+    expect(real.text).not.toMatch(/sample data|sample profiles|simulated/i);
+  });
+
+  it.each([
+    ["/terms", TermsPage],
+    ["/privacy", PrivacyPage],
+  ] as const)("%s has a sample-data section only while demo data is disclosed", async (path, Page) => {
+    await createPlatformSettings({ features: { demoMode: true } });
+    onPage(path);
+    const empty = await renderHtml(await Page());
+    expect(empty.html).not.toContain('id="sample-data"');
+    expect(empty.text).not.toMatch(/sample data|sample profiles|sample-data notice/i);
+
+    await createDemoMetadata({ status: "COMPLETE" });
+    clearCache();
+    const demo = await renderHtml(await Page());
+    expect(demo.html).toContain('id="sample-data"');
+    expect(demo.text).toMatch(/sample profiles/i);
+
+    await createPlatformSettings({ features: { demoMode: false } });
+    const real = await renderHtml(await Page());
+    expect(real.html).not.toContain('id="sample-data"');
   });
 });
 

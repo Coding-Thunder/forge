@@ -8,7 +8,7 @@ import { getSiteFacts, loadSafely, type SiteFactsDTO } from "@/server/services/p
 
 export const metadata: Metadata = buildMetadata({
   title: "Terms",
-  description: "The terms for using FORGE: accounts and roles, membership, sample data, contracts, payments between members, conduct and support access.",
+  description: "The terms for using FORGE: accounts and roles, membership, contracts, payments between members, conduct and support access.",
   path: "/terms",
 });
 
@@ -53,7 +53,7 @@ function projectPaymentsText(facts: SiteFactsDTO | null) {
 function sections(facts: SiteFactsDTO | null): LegalSection[] {
   const operator = operatorName(facts?.company ?? null);
   const limits = facts ? limitsText(facts.pricing.limits) : null;
-  return [
+  const all: LegalSection[] = [
     {
       id: "about",
       title: "About these terms",
@@ -143,10 +143,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
       title: "Sample data",
       body: (
         <p>
-          {facts?.demoMode
-            ? "The marketplace currently includes generated sample profiles, jobs and activity alongside real accounts. "
-            : "The marketplace can include generated sample profiles, jobs and activity alongside real accounts; a notice on every page says so while it does. "}
-          Sample listings and profiles can be browsed but cannot be applied to, hired, messaged or paid, and sample accounts never pay
+          The marketplace currently includes generated sample profiles, jobs and activity alongside real accounts. Sample listings and profiles can be browsed but cannot be applied to, hired, messaged or paid, and sample accounts never pay
           or receive real money. <Link href="/about#demo-data">How sample data works</Link>.
         </p>
       ),
@@ -258,6 +255,8 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
       ),
     },
   ];
+  // §17: the sample-data section shows only while demo data is disclosed (demo mode on and demo data present).
+  return facts?.demoMode ? all : all.filter((section) => section.id !== "sample-data");
 }
 
 /** Terms (public, F1): how FORGE actually works; shows the draft notice until the legal pages are reviewed (§28). */

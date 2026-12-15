@@ -20,26 +20,19 @@ import { getPublicViewer, getSiteFacts, loadSafely } from "@/server/services/pub
 export const metadata: Metadata = buildMetadata({
   title: "About",
   description:
-    "What FORGE is, who it is for, how the marketplace works, what members pay for, and how sample data appears while the marketplace grows.",
+    "What FORGE is, who it is for, how the marketplace works and what members pay for.",
   path: "/about",
 });
 
-/** What the demo-data section says, by whether demo mode is on (§17). */
-function DemoDataText({ demoMode }: { demoMode: boolean | null }) {
+/** What the demo-data section says. It renders only while demo data is disclosed (§17: demo mode on and demo data present). */
+function DemoDataText() {
   return (
     <>
-      {demoMode === true ? (
-        <p>
-          <strong>FORGE is currently showing a simulated marketplace.</strong> Alongside real accounts, the marketplace shows sample
-          profiles, jobs and activity that show how the platform works. A notice at the top of each page says so while this is the
-          case; you can hide it until you close your browser.
-        </p>
-      ) : demoMode === false ? (
-        <p>
-          <strong>The marketplace shows real accounts only.</strong> Sample data is switched off, so every job and profile in
-          listings and search belongs to a real account.
-        </p>
-      ) : null}
+      <p>
+        <strong>FORGE is currently showing a simulated marketplace.</strong> Alongside real accounts, the marketplace shows sample
+        profiles, jobs and activity that show how the platform works. A notice at the top of each page says so while this is the
+        case; you can hide it until you close your browser.
+      </p>
       <ul>
         <li>
           Sample profiles, jobs, proposals, contracts and reviews are generated. They do not describe real people or businesses:
@@ -107,11 +100,13 @@ export default async function AboutPage() {
             <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} />
           </Section>
 
-          <Section id="demo-data" title="Sample data in the marketplace" className="scroll-mt-24">
-            <div className={cn("rounded-xl border bg-card p-5 shadow-2xs sm:p-6", PROSE_CLASS)}>
-              <DemoDataText demoMode={facts.ok ? facts.data.demoMode : null} />
-            </div>
-          </Section>
+          {facts.ok && facts.data.demoMode ? (
+            <Section id="demo-data" title="Sample data in the marketplace" className="scroll-mt-24">
+              <div className={cn("rounded-xl border bg-card p-5 shadow-2xs sm:p-6", PROSE_CLASS)}>
+                <DemoDataText />
+              </div>
+            </Section>
+          ) : null}
 
           <Section title="Business details">
             <div className="space-y-4">
