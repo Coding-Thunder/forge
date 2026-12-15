@@ -1,6 +1,6 @@
 # Deploying FORGE
 
-How to run FORGE in production on DigitalOcean App Platform (the host chosen for telosforge.in), on your own Node.js server, or, with limits, on Vercel: the build, the start command, hosting secrets, client addresses, the production database, the first Super Admin, Razorpay live mode, the maintenance cron, storage, email, demo mode, a go-live checklist and rollback.
+How to run FORGE in production on DigitalOcean App Platform (the host chosen for telosforge.in), on your own Node.js server, or, with limits, on Vercel: the build, the start command, hosting secrets, client addresses, the production database, the first Super Admin, Razorpay live mode, the maintenance cron, storage, email, the sample marketplace and demo mode, a go-live checklist and rollback.
 
 [DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md) is the step-by-step runbook for the first deployment at https://telosforge.in (DNS, provider accounts and the owner's manual actions). This page explains the parts that apply to any deployment. The two must never disagree; if they do, the runbook wins and this page needs fixing. The binding rules are in [ARCHITECTURE.md](ARCHITECTURE.md) §21 (payments), §27 (production data safety) and §28 (telosforge.in).
 
@@ -36,7 +36,7 @@ FORGE runs as one long-lived Node.js process, the standalone server, and is buil
 
 - MongoDB connection pools stay open between requests (Mongoose up to 10 connections, Better Auth's client up to 5);
 - uploads of up to 10 MB pass through the app (`POST /api/uploads` checks the size and the real file type before storing the object);
-- the demo-data tools (on a demo deployment only) keep seeding and generating after their request returns (`after()`, with progress shown on the page);
+- the demo-data tools (on a local development database only; production gets its samples from a command, section 11) keep seeding and generating after their request returns (`after()`, with progress shown on the page);
 - the hourly maintenance call (section 8) runs every job to the end, reconciliation with Razorpay included.
 
 `pnpm start` runs `.next/standalone/server.js` through `scripts/start.mjs`. It takes `next start`'s `-p`/`--port` and `-H`/`--hostname` flags (the port otherwise comes from `PORT`, then 3000; without `-H` it listens on `0.0.0.0`), loads env files the way `next start` does, with variables already set in the environment taking precedence, and resolves a relative `LOCAL_STORAGE_DIR` against the project folder (the standalone server itself runs inside `.next/standalone`). `PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js` also works once the build is complete. The E2E suite starts the build exactly like production (`node scripts/start.mjs -p 3200 -H 127.0.0.1`). Plain `next start` serves the build too but warns that it does not work with standalone output; nothing in FORGE uses it.
@@ -130,7 +130,7 @@ The production MongoDB URI that currently sits in the gitignored `.env.prod` fil
 
 **(owner)** These commands touch the production database. They run only with the owner's explicit authorization, by the operator, from a trusted machine; never from an agent or an automated workflow.
 
-The production database must be a replica set. Turn on the provider's backups before launch ([DATABASE.md](DATABASE.md#8-backups-and-restore)).
+The production database must be a replica set. Turn on the provider's backups before launch, and take a backup or snapshot right before the sample marketplace seed below ([DATABASE.md](DATABASE.md#8-backups-and-restore)).
 
 Run the commands in a fresh clone that has no `.env.local`, with the production variables exported in the shell. The scripts read `.env.local` when it exists, and a variable missing from the shell would then come from development values.
 
@@ -140,18 +140,27 @@ NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email <owner email> --name "<full name>" --allow-remote
 ```
 
-- **The guard.** For a non-local database, `db:init`, `admin:bootstrap` and `maintenance:run` need both `--allow-remote` and `NODE_ENV=production`; otherwise they stop with exit code 2 before connecting. Every script prints its target first, without credentials. The demo commands refuse a non-local database whatever flags are given.
+Then, in the same clone and shell, the sample marketplace (section 11): a dry run, the seed, and a read-only check. `<db>` names the production database (`MONGODB_DB_NAME`, or the database in `MONGODB_URI`); `<super admin email>` is the account `admin:bootstrap` created. DEPLOY-TELOSFORGE.md §6 shows what each command prints and what to do when one refuses.
+
+```bash
+NODE_ENV=production pnpm marketplace:seed-production --allow-remote --confirm-database <db> --actor <super admin email>
+NODE_ENV=production pnpm marketplace:seed-production --allow-remote --confirm-database <db> --yes --actor <super admin email>
+NODE_ENV=production pnpm marketplace:seed-production --allow-remote --confirm-database <db> --verify-only
+```
+
+- **The guard.** For a non-local database, `db:init`, `admin:bootstrap`, `maintenance:run` and `marketplace:seed-production` need both `--allow-remote` and `NODE_ENV=production`; otherwise they stop with exit code 2 before connecting. Every script prints its target first, without credentials. The seed then checks the connected database itself: `--confirm-database` must name it, and a production process seeds only a database marked `production` (anything else exits with code 2). The demo commands refuse a non-local database whatever flags are given.
 - **`db:init` on the production database** marks it `production` permanently (from then on, every development tool refuses it), creates every missing index and never drops one (extra indexes are logged and kept), inserts missing categories and skills, creates the settings document if there is none, and removes the retired free and premium plan limits from it. It never deletes documents. Production servers do not build indexes themselves, so run it before go-live and again after any release that adds indexes.
 - **`admin:bootstrap`** creates the first Super Admin, a verified email-and-password account, and records it in the audit log. It asks for the password twice in a hidden prompt (10 to 128 characters). Without a terminal it reads `ADMIN_BOOTSTRAP_PASSWORD`. It refuses when a Super Admin already exists unless `--force-additional` is given.
 - A production server also marks an unmarked database `production` the first time it starts (section 3), but it creates neither the indexes nor the categories and skills. Run `db:init` first.
+- **`marketplace:seed-production`** inserts the labelled sample records once and is then done: a rerun after a complete seed writes nothing, and a rerun after a failed or interrupted one resumes it, inserting only what is missing. It never changes or deletes a real record and never writes the settings. Among other checks, it refuses to start while an index is missing, while "Show demo data" or "Showcase sign-ins" is on, while other demo data exists, or when `--actor` does not name an active Super Admin. Exit codes: 0 seeded or already seeded, a dry run that printed its plan, or `--verify-only` passed; 1 a check refused it, another run is writing, the run failed, or `--verify-only` found a failed check; 2 wrong usage or a refused target. Run it before the first deploy, while nobody can sign up; on a database that is already live, switch "New sign-ups open" off for the run (DEPLOY-TELOSFORGE.md §6).
 
 ## 6. First sign-in and platform settings
 
 **(owner)** Sign in at `/login` as the Super Admin, then in **Admin → Settings**:
 
 - Fill in the legal business name, registered address, GSTIN (if registered), support email and support phone. The "Website verification readiness" checklist there lists what is still missing, and the public policy and contact pages show only what has been entered.
-- Confirm **"Show demo data" is off**. `db:init` marks the database production before it creates the settings, so they start with the switch off (a development database starts with it on). If it shows on, for example because the settings were copied from another database, switch it off and save. A production database never holds demo data, so the simulated-marketplace banner and the sample-listing notes stay hidden either way, but the switch must still be off.
-- Leave **"Showcase sign-ins"** off (the default).
+- **"Show demo data"** starts off: `db:init` marks the database production before it creates the settings, so they start with the switch off (a development database starts with it on), and the seed refuses to start while it is on. Switch it on once the sample marketplace is seeded and has passed its checks (DEPLOY-TELOSFORGE.md §7 step 9). On a production database the server refuses to switch it on until the seed's batch is complete and at least 60 seconds have passed since it finished (section 11).
+- Leave **"Showcase sign-ins"** off (the default): production has no sample sign-in accounts.
 - Check prices, member limits and billing details.
 
 To add staff, a Super Admin changes the role of an existing account on its page in **Admin → Users**. Membership checkout stays closed until section 7 is done; meanwhile a Super Admin can grant complimentary months from a user's page in Admin → Users (audited, never counted as revenue).
@@ -236,9 +245,11 @@ Production uses `STORAGE_DRIVER=s3` with any S3-compatible provider.
 
 ## 11. Demo mode and demo data
 
-- **Demo data is never seeded into the production database.** The demo commands refuse any non-local database whatever flags are given, and seeding, generating and resetting refuse a real production server, a non-local database and a database marked `production`. There is no override. On a production deployment, Admin → Demo data says "Demo data tools are disabled on this database" and offers only the read-only checks.
-- **"Show demo data" stays off** in production (section 6). `db:init` creates the settings of a production database with it off; while it is on and demo data exists, the site describes a simulated marketplace.
-- **A populated demo is a separate deployment with its own database.** It is not covered by this guide: the demo tools write only to a local database marked `development`, and a real production server refuses to start against such a database. Running a public demo therefore needs an owner decision on how it is hosted. Never point a demo at the production database, and never copy production data into one.
+- **Production launches with a sample marketplace** (owner decision 2026-12-15, ARCHITECTURE.md §17 and §28): labelled sample freelancers, clients, jobs and the activity between them, inserted once by `pnpm marketplace:seed-production` (section 5). The operator runs it from a trusted machine after the owner's explicit authorization; agents and automated workflows never run it against production. It only inserts: it never changes or deletes a real record, and it creates no sample sign-in accounts, memberships, payment records or notifications. [DEMO-DATA.md](DEMO-DATA.md#production-sample-marketplace) describes the records; its guard is in [DATABASE.md](DATABASE.md#the-production-sample-seed).
+- **The demo tools stay local.** The `demo:*` commands refuse any non-local database whatever flags are given, and seeding, generating and resetting refuse a real production server, a non-local database and a database marked `production`. There is no override. On a production deployment, Admin → Demo data says "Demo data tools are disabled on this database: the server is running in production mode", shows the sample marketplace's batch read-only, and offers only the read-only checks.
+- **"Show demo data" shows the samples.** It is off after `db:init`. On a production database the server switches it on only once the seed's batch is complete and at least 60 seconds after it finished: each server remembers for up to a minute whether the database holds sample data, and the sample notices must show with the first sample. Earlier attempts are refused with "Show demo data stays off on this production database until the sample marketplace is seeded: …" or "The sample marketplace finished seeding less than a minute ago. …". While it is on, every sample carries a "Sample" label, every page shows a sample notice linking to `/about#sample-content`, genuine listings come before samples in every sort, and members can browse samples but never apply to, hire, message, invite, save, review or pay them.
+- **"Showcase sign-ins" stays off.** Production has no sample sign-in accounts, and the seed refuses to start on a production database while the setting is on.
+- **Rollback is the switch.** Turning "Show demo data" off hides every sample and every sample notice at once. No command removes the samples from production; staff can retire them one at a time ([DEMO-DATA.md](DEMO-DATA.md#retiring-samples)).
 
 ## 12. Go-live checklist
 
@@ -250,8 +261,10 @@ Production uses `STORAGE_DRIVER=s3` with any S3-compatible provider.
 - [ ] Production database is a replica set, with backups on
 - [ ] **(owner)** `NODE_ENV=production pnpm db:init --allow-remote` done (database marked production, indexes including Better Auth's, taxonomy, settings)
 - [ ] **(owner)** First Super Admin created with `admin:bootstrap`
+- [ ] **(owner)** Backup or snapshot taken, then the sample marketplace seeded with `pnpm marketplace:seed-production` before the first deploy (section 5): the seed exited with 0 and `--verify-only` printed "All checks passed."
 - [ ] `/api/health` answers 200 with `"database": "up"`
-- [ ] Admin → Settings: business and support details filled in; "Show demo data" off; "Showcase sign-ins" off
+- [ ] Admin → Settings: business and support details filled in; "Showcase sign-ins" off
+- [ ] "Show demo data" switched on at least 60 seconds after the seed finished; the sample notice, the "Sample" labels and `/about#sample-content` show (DEPLOY-TELOSFORGE.md §7 step 9)
 - [ ] Sign-up with a real mailbox: the verification email arrives from your domain and links to `APP_URL`
 - [ ] Uploads work, including one document of about 9.5 MB right after the first deploy (the limit is 10 MB); public images load from `S3_PUBLIC_URL`; private files open only for their owner
 - [ ] Maintenance cron calling `/api/cron/maintenance` hourly with the bearer token (a 200 response in its log)
@@ -263,7 +276,7 @@ Production uses `STORAGE_DRIVER=s3` with any S3-compatible provider.
 ## 13. Releasing an update
 
 1. Run the checks locally: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` ([TESTING.md](TESTING.md)).
-2. If the release adds or changes indexes, categories or settings defaults, the operator runs `NODE_ENV=production pnpm db:init --allow-remote` **before** deploying the new code (it only adds what is missing).
+2. If the release adds or changes indexes, categories or settings defaults, the operator runs `NODE_ENV=production pnpm db:init --allow-remote` **before** deploying the new code (it only adds what is missing). The sample marketplace seed is not part of a release: it runs once (section 5), and once its batch is complete a rerun writes nothing.
 3. Build and deploy, keeping the previous build available.
 4. Check `/api/health` and the "Payment configuration" panel in Admin → Payments.
 
@@ -272,4 +285,5 @@ Production uses `STORAGE_DRIVER=s3` with any S3-compatible provider.
 - **Application:** redeploy the previous build (on App Platform, redeploy the previous deployment; check in the DigitalOcean control panel where the deployment history is; on Vercel, promote the previous deployment; on your own server, switch the service back to the previous release folder and restart it).
 - **Database:** `db:init` only adds indexes and missing data on a production database, so an older build runs against it unchanged. Restore from a backup only when data is damaged ([DATABASE.md](DATABASE.md#8-backups-and-restore)).
 - **Payments:** unset `RAZORPAY_LIVE_CHECKOUT_ENABLED` and redeploy to close checkout at once; existing memberships, payment verification and webhooks keep working.
+- **Samples:** switch "Show demo data" off in Admin → Settings to hide every sample at once (section 11). No command deletes samples from production; restoring a backup from before the seed would remove them, but it also undoes every real change made since.
 - **What is not a rollback:** changing `BETTER_AUTH_SECRET` (it signs everyone out and makes stored payout details unreadable), and removing the database's `production` marker (it is permanent by design).

@@ -2,7 +2,7 @@
 
 **Build. Connect. Earn.**
 
-FORGE is a freelance marketplace. Clients post jobs, freelancers send proposals, clients hire, and both sides work through contracts and milestones and message each other. Clients and freelancers need a paid FORGE membership (monthly or annual, paid through Razorpay) before they use the marketplace. Admins run the marketplace from an admin console. Optional demo data fills the marketplace with sample freelancers, clients, jobs and activity, each record labelled as a sample.
+FORGE is a freelance marketplace. Clients post jobs, freelancers send proposals, clients hire, and both sides work through contracts and milestones and message each other. Clients and freelancers need a paid FORGE membership (monthly or annual, paid through Razorpay) before they use the marketplace. Admins run the marketplace from an admin console. Labelled samples fill the marketplace: optional demo data in development, and in production a sample marketplace that the operator inserts once with `pnpm marketplace:seed-production`. Each sample is marked "Sample"; real members can browse samples but never apply to, hire, message, invite, save, review or pay them, and genuine listings come first in every sort.
 
 FORGE has not been deployed yet. Production is planned for https://telosforge.in on DigitalOcean App Platform: [Deployment](#deployment) below summarises it, [docs/DEPLOY-TELOSFORGE.md](docs/DEPLOY-TELOSFORGE.md) is the step-by-step runbook and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) the general reference.
 
@@ -13,7 +13,7 @@ FORGE has not been deployed yet. Production is planned for https://telosforge.in
 - **Marketplace (members):** explore, job search, the freelancer directory and profiles, saved jobs, proposals, invitations and hiring.
 - **Work:** contracts, milestones, delivery, reviews, disputes and reports; messaging and notifications.
 - **Membership and payments:** prepaid monthly or annual membership through Razorpay Checkout, verified on the server, with invoices and payment history. Nothing renews automatically. The Payment Shield keeps member-only pages, actions and API routes closed to accounts without an active membership. Prices come from the platform settings (defaults: ₹99 a month, ₹79 for each of the first two monthly payments, ₹799 a year).
-- **Admin console:** analytics; users, with a read-only support view of an account; jobs and applications; contracts; categories and skills; disputes and reports; payments and refunds; subscriptions; announcements; demo data; the audit log; and platform settings.
+- **Admin console:** analytics (genuine activity and actual subscription revenue, with genuine and sample inventory shown apart); users, with a read-only support view of an account; jobs and applications; contracts; categories and skills; disputes and reports; payments and refunds; subscriptions; announcements; demo data; the audit log; and platform settings.
 
 ## Stack
 
@@ -107,10 +107,11 @@ A new client or freelancer account needs a membership before it can use the mark
 | `pnpm demo:generate` | Adds a demo batch: `--jobs N --freelancers N --clients N`. |
 | `pnpm demo:verify` | Runs the demo data integrity checks (read-only). |
 | `pnpm demo:reset` | Deletes every demo record; needs `--yes`. |
+| `pnpm marketplace:seed-production` | Inserts the production sample marketplace as labelled sample records, never changing a real one. Against production **operator only**, after the owner's explicit authorization; run without `NODE_ENV=production` on the local development database, it is a rehearsal. A dry run unless `--yes` (with `--actor <super admin email>`); `--confirm-database <name>` is always required; `--verify-only` runs its checks. The production procedure is in [docs/DEPLOY-TELOSFORGE.md](docs/DEPLOY-TELOSFORGE.md) §6, the guard in [docs/DATABASE.md](docs/DATABASE.md#the-production-sample-seed). |
 | `pnpm maintenance:run` | Runs the scheduled maintenance once: membership expiry, renewal reminders, checkout reconciliation, stale checkouts, job invitation expiry, queued emails. |
 | `pnpm razorpay:check` | Reports the Razorpay configuration (state, key mode, webhook secret set or not, webhook URL and events) without any network call or database access; never prints a key. |
 
-The CLI scripts (`db:init`, `admin:bootstrap`, `demo:*`, `maintenance:run`, `razorpay:check`) run with `tsx` and read `.env.local` when it exists; variables exported in your shell take precedence. The scripts that use the database print their target first, without credentials, and the demo commands only ever run against a local database marked development. Exit code 2 means a guard refused the target.
+The CLI scripts (`db:init`, `admin:bootstrap`, `demo:*`, `marketplace:seed-production`, `maintenance:run`, `razorpay:check`) run with `tsx` and read `.env.local` when it exists; variables exported in your shell take precedence. The scripts that use the database print their target first, without credentials, and the demo commands only ever run against a local database marked development. Exit code 2 means a guard refused the target (for `marketplace:seed-production`, also wrong usage).
 
 ## Checks and tests
 
@@ -157,7 +158,7 @@ Production is planned for https://telosforge.in on DigitalOcean App Platform: on
 - Allow the app's outbound addresses in MongoDB Atlas network access.
 - Check in the DigitalOcean control panel anything about App Platform's screens, plans and defaults: this repository cannot confirm them.
 
-A long-running Node.js host suits FORGE: MongoDB connection pools stay open between requests, 10 MB uploads pass through the app, the demo-data tools (on a separate demo deployment, never production) keep working after their request returns, and the hourly maintenance runs every job to the end. Vercel works with limits: its functions refuse request bodies over 4.5 MB (below the 10 MB uploads), and an hourly cron needs a paid Vercel plan ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#option-c-vercel)).
+A long-running Node.js host suits FORGE: MongoDB connection pools stay open between requests, 10 MB uploads pass through the app, and the hourly maintenance runs every job to the end. Vercel works with limits: its functions refuse request bodies over 4.5 MB (below the 10 MB uploads), and an hourly cron needs a paid Vercel plan ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#option-c-vercel)).
 
 ## Project layout
 
@@ -169,7 +170,8 @@ src/lib/          code shared by client and server (money, formatting, domain en
                   plus the server-only env module (env.ts)
 src/server/       server-only code: db, models, auth, access policy, services, actions, payments,
                   email, storage, security, seed
-scripts/          CLI entry points (db-init, bootstrap-admin, demo, maintenance, razorpay-check, dev-mongo.sh)
+scripts/          CLI entry points (db-init, bootstrap-admin, demo, seed-production, maintenance, razorpay-check,
+                  dev-mongo.sh)
 tests/            unit/ and integration/ (Vitest), e2e/ (Playwright and the Razorpay simulator),
                   factories/, helpers/, setup/
 docs/             documentation (below)
@@ -181,6 +183,7 @@ docs/             documentation (below)
 - **Development uses only the local database** (`mongodb://127.0.0.1:27018/forge?replicaSet=rs0`). The E2E suite uses `forge_e2e` on the same server and Vitest uses throwaway databases. Every process except a real production server refuses a non-local database and any database marked production.
 - **Production credentials live only in the hosting platform's secrets.** The gitignored `.env.prod` file holds the production MongoDB URI: never open, print, copy, source or rename it, above all not to `.env.production`, which Next.js loads automatically.
 - **Demo seeding, resets and other destructive operations** run only against a local database marked development. There is no override.
+- **The production sample seed** (`pnpm marketplace:seed-production`) is the one command that writes samples to the production database. It only inserts labelled sample records and never changes or deletes a real one. Its own guard requires `--confirm-database` to name the connected database; a production process seeds only a database marked production, and any other process only a local development or Vitest database. Only the operator runs it there, from a trusted machine, after the owner's explicit authorization; agents and automated workflows never do. No command removes the samples again: turning "Show demo data" off hides every sample at once.
 - **`--allow-remote`** exists only for the owner's production deployment, run by the operator; agents and automated workflows never use it.
 - **Razorpay:** live mode in production only, with the keys only in the hosting platform's environment variables; no Razorpay keys in development; the local simulator and its fixture `rzp_test_` keys in automated tests only. Nothing in development or testing contacts Razorpay or starts a real payment.
 
@@ -196,7 +199,7 @@ Details: [docs/DATABASE.md](docs/DATABASE.md#7-production-data-guards-and-marker
 | [docs/DATABASE.md](docs/DATABASE.md) | MongoDB: allowed databases, the development replica set, `db:init`, collections, indexes, guards and markers, backups. |
 | [docs/TESTING.md](docs/TESTING.md) | Static checks, Vitest and Playwright: commands, how each layer works, the E2E harness. |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common failures and their fixes. |
-| [docs/DEPLOY-TELOSFORGE.md](docs/DEPLOY-TELOSFORGE.md) | The step-by-step runbook for telosforge.in on DigitalOcean App Platform, from DNS to the first real purchase. Where it and DEPLOYMENT.md differ, the runbook wins. |
+| [docs/DEPLOY-TELOSFORGE.md](docs/DEPLOY-TELOSFORGE.md) | The step-by-step runbook for telosforge.in on DigitalOcean App Platform, from DNS to the first real purchase, including the production sample seed (§6). Where it and DEPLOYMENT.md differ, the runbook wins. |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | The general deployment reference: build, DigitalOcean App Platform, a server of your own or Vercel (with its limits), startup checks, headers and the Content-Security-Policy, cron, storage, the go-live checklist and rollback. |
 | [docs/RAZORPAY.md](docs/RAZORPAY.md) | Payments: the live-mode position, membership checkout, fulfilment, webhooks, refunds, reconciliation and the go-live steps. |
 | [docs/DEMO-DATA.md](docs/DEMO-DATA.md) | The demo data set: what is generated, labelling, commands, showcase accounts, reset. |

@@ -1,12 +1,12 @@
 # Demo data
 
-FORGE can show a simulated marketplace: sample freelancers, clients, jobs and the activity between them, so the product looks lived-in from the first visit while staying honest about what is real. This document describes what the generator creates, how demo records are kept apart from real ones, the commands and the admin page, the production-data guards, the two showcase accounts visitors can sign in to, and how to switch demo mode off or remove the data.
+FORGE can show a marketplace of labelled samples: sample freelancers, clients, jobs and the activity between them, so the product looks lived-in from the first visit while staying honest about what is real. The public word for them is always "sample"; "demo" is the word in code and on admin pages. There are two generators: the development seed (`pnpm demo:seed` and the admin page), which runs only on a local development database, and the production sample seed (`pnpm marketplace:seed-production`), which inserts the sample marketplace telosforge.in launches with (owner decision 2026-12-15). This document describes what they create, how samples are kept apart from real records and labelled, the commands and the admin page, the production-data guards, the production sample marketplace, the two showcase accounts (development databases only), and how to switch samples off, retire them or remove development demo data.
 
-Code: `src/server/seed/**` (service and generator), `scripts/demo.ts` (command line), `src/app/admin/demo-data/**` and `src/components/demo/**` (admin page and showcase sign-in), `src/server/actions/demo.ts` (server actions). Rules: `docs/ARCHITECTURE.md` §17 (demo versus production data), §22 (interfaces) and §27 (production-data guards).
+Code: `src/server/seed/**` (service and generator), `scripts/demo.ts` (development command line), `scripts/seed-production.ts` and `src/server/seed/production.ts` (production sample seed), `src/app/admin/demo-data/**` and `src/components/demo/**` (admin page and showcase sign-in), `src/server/actions/demo.ts` (server actions), `src/components/marketplace/sample-copy.ts` (every public sample label and notice). Rules: `docs/ARCHITECTURE.md` §17 (demo versus production data), §22 (interfaces), §27 (production-data guards) and §28 (telosforge.in).
 
 ## What is generated
 
-An initial seed creates these records by default (every number can be changed on the command line):
+An initial development seed creates these records by default (every number can be changed on the command line). The production sample seed creates the same main quantities, fixed, without notifications and without anything financial ([Production sample marketplace](#production-sample-marketplace)).
 
 | Records | Default | Notes |
 | --- | ---: | --- |
@@ -29,11 +29,12 @@ Coherence rules the generator follows:
 - Denormalised counters match the records: proposal and hire counts on jobs, completed jobs, ratings and review counts on profiles, jobs posted and hires on client profiles, unread counts on conversations.
 - Every step happens after the one before it (proposal after job, contract after proposal, milestone approval after submission, review after completion), and nothing is dated after the anchor.
 - People and companies are fictional. Names are drawn from regional name lists and checked against a list of well-known people; avatars stay empty, so the interface shows initials and never a photo.
+- The writing varies. Each batch counts the job titles, headlines, portfolio titles and review comments it has used, and every pick prefers the variant used least so far (`src/server/seed/variety.ts`): an open job takes a title no other open job of the batch uses while variants remain, a title that contradicts the job (work that continues on a job that does not, or experience an entry-level job does not ask for) comes last, a freelancer's portfolio never repeats a title, and a headline is one no other freelancer of the batch has while patterns remain. The count is per batch, so an additional batch (`demo:generate`) can repeat what an earlier batch used. Each pick makes one random draw, so the same seed still gives the same content.
 - Demo memberships are prepaid monthly or annual periods with a `SUBSCRIPTION_PAYMENT` record (provider `MANUAL`, environment `NONE`, note "Demo record"). They never grant access (demo accounts get demo access from `user.isDemo`), never count as revenue, and never get an invoice.
 
 ### Integrity checks
 
-`pnpm demo:verify` and **Run checks** on the admin page run these read-only checks (`src/server/seed/verify.ts`). A failed check lists up to five examples; `tests/integration/demo/verify.test.ts` breaks each rule on purpose and expects its check to fail.
+`pnpm demo:verify` and **Run checks** on the admin page run these read-only checks (`src/server/seed/verify.ts`), and so does `pnpm marketplace:seed-production --verify-only`. When the database holds a production sample batch, a tenth check runs too: "Production sample has no logins or payments" (its accounts cannot sign in and none is marked verified; the batch has no memberships, payment records, invoices, withdrawals or notifications, and its milestones are unpaid). A failed check lists up to five examples; `tests/integration/demo/verify.test.ts` breaks each rule in the table below on purpose and expects its check to fail.
 
 | Check | What it requires |
 | --- | --- |
@@ -61,12 +62,17 @@ Each run prints the first five job titles; after a reset, seeding with the same 
 ## Labelling and separation
 
 - Every demo record has `isDemo: true` and the `demoBatchId` of the batch that created it. Each batch has a `demoMetadata` document (kind, seed, quantities, anchor, status, counts) that stays as history after a reset.
-- Demo accounts use the reserved `.invalid` domain: `first.last.1234@demo.forge.invalid`. They are verified, onboarded and active, and have no password or other login, so nobody can sign in as them. The only exception is the two showcase accounts described below.
-- Real accounts cannot act on demo records (apply, save, invite, message, hire, review, report); the services refuse with `DemoRestrictedError` and the interface explains why. Showcase accounts can act only on demo records.
-- Analytics read either real records or demo records, never both. Demo memberships and payment records never involve a real account.
-- Presentation follows §17: member-facing pages show no per-item demo badge. The demo environment banner discloses the simulated marketplace on every page while demo mode is on; the only captions are "Sample review", "Simulated" (amounts of demo contracts, milestones and payment records) and "Sample profile". Admin pages show the demo badge and can filter demo records. Marketing pages never use demo data as evidence.
+- Demo accounts use the reserved `.invalid` domain: `first.last.1234@demo.forge.invalid`. Sign-up refuses `.invalid` addresses ("Use an email address that can receive mail."), so no real account can take one. Demo accounts are onboarded and active and have no password or other login, so nobody can sign in as them; the development seed marks their emails verified, the production sample seed does not. The only accounts with a login are the two showcase accounts of the development seed (below).
+- Real accounts cannot act on demo records (apply, save, invite, message, hire, review, report); the services refuse with `DemoRestrictedError` ("This is a sample that shows how FORGE works. You can browse it, but you can't act on it.") and the interface puts a note in place of the action, for example "This is a sample listing that shows how FORGE works, so it can't receive proposals." Showcase accounts can act only on demo records ("This is a sample account, so it can only act on samples.").
+- Staff moderation is the one exception: real (non-demo) admins and super admins moderate samples like real records (`assertCanModerate` in `src/server/security/demo-guard.ts`): they remove or restore a job, a review or a portfolio project, and suspend, ban or reactivate a sample client or freelancer. Payments, refunds, withdrawals, memberships, disputes, roles, sessions and support view keep the realm rule. See [Retiring samples](#retiring-samples).
+- Genuine listings come first: every marketplace listing and sort ranks genuine records before samples (`genuineFirst` in `src/server/services/marketplace/listing.ts`).
+- Analytics count either genuine records or sample records, never both: the admin overview switches between "Genuine" and "Sample data". A job, proposal, contract or membership counts as genuine only when it is not a demo record and every account and job it references is genuine (`src/server/services/analytics/genuine.ts`). The "Marketplace inventory" panel on the overview is the only place that shows both, side by side under "Genuine" and "Sample", never added together. Demo memberships and payment records never involve a real account.
+- Presentation follows §17. Every sample carries its own label wherever it is shown: "Sample" on cards, "Sample listing" on a job's page, "Sample profile" on a freelancer's profile, "Sample client" next to the client and "Sample review" on reviews, with the tooltip "A sample that shows how FORGE works. Not a real person, job or transaction." The money of a sample account says "Sample amounts. No money moved." Admin pages show the demo badge and can filter demo records ("Real records only" by default, "Demo records only", "Real and demo records"). Marketing pages never use demo data as evidence.
+- The disclosures follow the data. While "Show demo data" is on and the database holds a complete batch, every page starts with the sample notice, "Most profiles and jobs on FORGE are samples that show how it works. They're marked “Sample” and can't be applied to, hired, messaged or paid." with a "Learn more" link to `/about#sample-content` (visitors can hide it for the rest of their browser session); the note before every purchase (on /pricing, in the checkout panel and in the setup wizard's membership step) is titled "Most listings are samples right now"; and /about ("Sample profiles and jobs"), /terms and /privacy explain sample content. "Most" applies while samples outnumber genuine records among the open public jobs or among the listed freelancer profiles; once genuine listings lead in both, the texts say "Some" ("Some listings are samples"); once no sample job or profile is listed, none of them shows. Each server recounts the share at most once a minute.
 
 ## Commands
+
+These commands work only on the local development database. The production sample seed has its own command ([Production sample marketplace](#production-sample-marketplace)).
 
 Start the local development database first (`pnpm db:dev`; MongoDB on 127.0.0.1:27018 with data in `.data/`), then prepare it once with `pnpm db:init` (indexes, taxonomy, settings and the development marker the guards need).
 
@@ -97,19 +103,68 @@ A seed writes in batches of 1,000 documents (`insertMany` with `ordered: false`)
 
 Every operation is recorded in the audit log (`demo.seed_started`, `demo.seed`, `demo.generate_started`, `demo.generate`, `demo.verify`, `demo.reset`, `demo.showcase_repaired`, `demo.showcase_signed_out`). The page is read-only during a support view.
 
+On a database marked production the page only reads. It says "Demo data tools are disabled on this database: the server is running in production mode" in place of the seed, generate and reset tools, and shows a "Sample marketplace" card with the production batch (Batch, Status, Sample records, Runs, Started, Finished): "Not seeded yet. …" before the seed, and once it is complete, "Seeded with pnpm marketplace:seed-production. Running it again changes nothing. Show demo data can be turned on in platform settings from a minute after it finished." The sample accounts show as "Not created on production: sample sign-in accounts exist only on development databases", and **Run checks** still works because it only reads.
+
 ## Production-data guards
 
-Demo data must never be written to or deleted from a production database (§27):
+The development demo tools never write to or delete from a production database (§27). The only command that writes samples there is the insert-only production sample seed, which has its own guard (below). The development tools' guards:
 
 - `seedDemoData`, `generateAdditionalDemoData` and `resetDemoData` (and preparing a batch for the admin page) call `assertSafeForDestructiveOperation()` from `src/server/db/safety.ts` as their first statement. It refuses when the server runs in production mode, when the database is not on this machine, when the database is marked as production, and when the database is not marked as a development database (`pnpm db:init` marks the local one). Vitest's temporary test databases are allowed.
 - `scripts/demo.ts` calls `guardScriptTarget("demo:<command>", { remoteAllowed: false })` from `scripts/lib/target.ts` before connecting, for every command, so no command reaches a remote database.
 - The admin page calls `checkDestructiveOperationSafety()`. When it refuses, the page shows "Demo data tools are disabled on this database: <reason>" instead of the seed, generate and reset tools. The integrity checks stay available because they only read.
 
+The production sample seed does not call `assertSafeForDestructiveOperation()`, which keeps refusing production: it only inserts, updates nothing but its own batch record and deletes nothing. `scripts/seed-production.ts` calls `guardScriptTarget("marketplace:seed-production", { remoteAllowed: true })` (a non-local database needs `--allow-remote` and `NODE_ENV=production`), connects, and then calls `assertProductionSeedTarget()`: `--confirm-database` must name the connected database, a production process seeds only a database marked production, and any other process seeds only a local database marked development (a rehearsal) or, under Vitest, its own throwaway `forge_test_*` database. Details: [DATABASE.md](DATABASE.md#the-production-sample-seed).
+
 There is no flag, setting or environment variable that bypasses these checks.
+
+## Production sample marketplace
+
+Owner decision 2026-12-15: telosforge.in launches with a populated marketplace of labelled sample records. `pnpm marketplace:seed-production` inserts them once into the production database. Only the operator runs it there, from a trusted machine, after the owner's explicit authorization; agents and automated workflows never do. The procedure, with what each command prints, is in [DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md) §6, and its messages are explained in [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §8.
+
+### What it inserts
+
+One batch: a `demoMetadata` document of kind `SEED` with profile `PRODUCTION` and an id such as `prod-seed-20261215T103000Z-1a2b3c` (the start time in UTC and six random hex characters). Every record carries `isDemo: true` and the batch id. The quantities are fixed, and no flag changes them: 800 freelancer profiles, 200 client profiles, 1,000 portfolio projects, 1,000 jobs, 4,000 proposals, 500 contracts, 500 reviews and 5,000 messages. With the current release, the default categories and skills and seed 20261211, that makes 17,560 records: 1,000 accounts, those quantities, 332 job invitations, 960 saved jobs, 1,350 milestones and 918 conversations. The derived counts follow from the categories and skills and can change with a release; the dry run prints the plan of the release it runs.
+
+Unlike the development seed, it creates:
+
+- no showcase accounts and no login of any kind (no password, sign-in method or session), and no account marked verified;
+- no education or certifications on profiles, because the catalogue names real institutions and issuers;
+- no memberships, payment records, invoices, withdrawals or notifications, and every milestone stays unpaid.
+
+### How it writes
+
+- Dry run by default: it runs the checks, builds the sample world in memory and prints the plan and the next command, and writes nothing. `--yes --actor <super admin email>` seeds, `--verify-only` checks the stored batch, and `--confirm-database <name>` is always required. There are no flags for quantities, profiles or sample sign-in accounts.
+- Insert only. It never updates a document other than its own batch record, never changes or deletes a real record and never writes the settings. The sample world is built around the emails, usernames, company names and job slugs that already exist.
+- Before it claims the batch it runs these checks, each printed as `[passed]` or `[FAILED]`: "Indexes are built", "Show demo data is off" (on production "Showcase sign-ins" must be off too), "The taxonomy is ready", "No other demo data", "No real account uses the sample email domain", "No real record carries a demo batch id" and "The actor is an active super admin"; for a batch it resumes, also "The batch can be resumed". A failed check stops it before it writes anything. Then, before any sample record is written, "The world matches the first attempt" (it can fail only for a batch it resumes) and "No collisions with existing records" run; when one fails, a dry run refuses like the others, and `--yes`, which has claimed the batch by then, marks it FAILED.
+- The batch becomes COMPLETE only when "Every planned record is stored" and every integrity check passes: the nine checks in [Integrity checks](#integrity-checks), plus "Production sample has no logins or payments", which confirms the list above.
+- Resumable and idempotent. Once the batch is complete, a rerun writes nothing. A FAILED batch, or a run that sent no progress for 10 minutes, is resumed by the same command, which inserts only the missing records. The rebuilt world must equal the first attempt's (compared by digest). It changes with the release, the categories and skills, and real records that took a sample email, username, slug or company name; when it differs and part of the batch is stored, the run stops and deletes nothing. `--seed` and `--anchor` apply only to a new batch; a resumed batch keeps its own.
+- One batch at most: two live production batches stop every run ("… there must be at most one. Nothing was changed. Stop and ask the owner.").
+- Audit: `demo.production_seed` when a batch completes, `demo.production_seed_failed` when a run fails.
+
+### Showing the samples
+
+Nothing is shown while "Show demo data" is off. On a database marked production the server switches it on only once a complete production batch exists and at least 60 seconds after it finished: each server caches for up to a minute whether the database holds demo data, and the sample notices must show with the first sample. Earlier attempts are refused with "Show demo data stays off on this production database until the sample marketplace is seeded: the operator runs pnpm marketplace:seed-production first, then waits at least 60 seconds." or "The sample marketplace finished seeding less than a minute ago. Wait a minute, so every server shows the sample notices along with it, then turn on Show demo data." The rule applies only to a database marked production. "Showcase sign-ins" stays off there: production has no sample sign-in accounts.
+
+### A rehearsal on the development database
+
+Without `NODE_ENV=production`, the same command against the local development database is a rehearsal: the output says `mode: rehearsal`, and it writes the same kind of batch there. It needs:
+
+- the local database prepared with `pnpm db:init` (it marks it development);
+- no other demo data: run `pnpm demo:reset --yes` first;
+- "Show demo data" off in `/admin/settings` (a development database starts with it on); "Showcase sign-ins" on is only a warning in a rehearsal;
+- an active super admin in that database (`pnpm admin:bootstrap`).
+
+```bash
+pnpm marketplace:seed-production --confirm-database forge --actor <super admin email>
+pnpm marketplace:seed-production --confirm-database forge --yes --actor <super admin email>
+pnpm marketplace:seed-production --confirm-database forge --verify-only
+```
+
+`forge` is the database named in the development `MONGODB_URI`. Afterwards, `pnpm demo:reset --yes` deletes the rehearsal's records and marks its batch RESET, like any other demo batch.
 
 ## Showcase accounts
 
-Two labelled demo accounts can sign in, so a visitor can see FORGE from the inside:
+On a development database, two labelled demo accounts can sign in, so a visitor can see FORGE from the inside. Production has none: the production sample seed creates no showcase accounts, and "Showcase sign-ins" stays off there.
 
 - `showcase.freelancer@demo.forge.invalid` (Meera Iyer, freelancer)
 - `showcase.client@demo.forge.invalid` (Kabir Malhotra, client at a fictional logistics company)
@@ -120,7 +175,7 @@ Every initial seed (`pnpm demo:seed` or **Seed demo data**) that creates at leas
 
 When the quantities leave room (the default seed does; so does a seed of 16 freelancers, 4 clients, 24 jobs, 80 proposals, 20 contracts and 10 reviews), the seed pins the showcase accounts' history so both dashboards hold every state. The pinned records count towards the requested totals.
 
-- Sample freelancer: a complete profile with four portfolio projects (everything except a photo: demo accounts never get one), proposals in every state (submitted, shortlisted, accepted, rejected, withdrawn), one offer waiting for an answer, three active projects (one milestone approved and paid outside FORGE with the next submitted for review, one with changes requested, one in progress), two completed projects reviewed by both sides, simulated earnings confirmed and in review, saved jobs, at least three conversations with two unread, and notifications.
+- Sample freelancer: a complete profile with four portfolio projects (everything except a photo: demo accounts never get one), proposals in every state (submitted, shortlisted, accepted, rejected, withdrawn), one offer waiting for an answer, three active projects (one milestone approved and paid outside FORGE with the next submitted for review, one with changes requested, one in progress), two completed projects reviewed by both sides, sample earnings confirmed and in review (marked "Sample amounts. No money moved."), saved jobs, at least three conversations with two unread, and notifications.
 - Sample client: a company profile, two open jobs with proposals to review (at least three of them shortlisted), a closed job, two active projects with a milestone waiting for review (one of them with the sample freelancer), a completed project reviewed by both sides, at least three conversations with two unread, and notifications.
 
 `tests/integration/demo/showcase.test.ts` checks these states. A smaller seed still creates the accounts, with whatever history fits.
@@ -159,17 +214,32 @@ What a visitor does in a sample account (a message, a proposal, a review) goes t
 
 ## Disabling demo mode
 
-Demo mode (`features.demoMode`, on by default) is a platform setting in `/admin/settings`. While it is off:
+Demo mode (`features.demoMode`, the "Show demo data" switch under "Features" in `/admin/settings`) is on by default on a development database and off after `db:init` on a production database. Its description ends: "Turning it off hides every sample at once. Nothing shows while the database holds no sample data." While it is off:
 
-- public listings, search and directories exclude demo records;
-- the demo environment banner and the simulated-marketplace notes on pricing and membership pages are not shown;
-- the demo records stay in the database, labelled, until they are reset.
+- public listings, search and directories exclude demo records, and a sample job's or profile's own page no longer shows it to members (staff still see it);
+- the sample notice on every page, the sample notes before every purchase and the sample-content sections of /about, /terms and /privacy are not shown;
+- the demo records stay in the database, labelled. On a development database a reset removes them; on production nothing does, and switching it on again shows them again.
 
-Turn showcase sign-in off as well when demo mode is off, so nobody signs in to an account whose marketplace is hidden. Turning it off also signs the sample accounts out at once.
+On production this switch is the rollback for the sample marketplace ([DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md) §10). The disclosures need both: the switch on and a complete batch in the database, so a database without one shows none of them even if the switch was left on.
+
+On a development database, turn showcase sign-in off as well when demo mode is off, so nobody signs in to an account whose marketplace is hidden. Turning it off also signs the sample accounts out at once.
+
+## Retiring samples
+
+The About page tells visitors that samples are retired as genuine activity grows. Production has no command that deletes them, and the development reset refuses a production database. Samples give way in three ways:
+
+- **On their own, as genuine listings grow.** Genuine listings always rank first. The notices say "Most" while samples outnumber genuine records among the open public jobs or among the listed freelancer profiles, "Some" once genuine listings lead in both, and disappear once no sample job or profile is listed.
+- **One at a time, by staff.** A real admin or super admin moderates a sample like a real record. On the admin lists, the "Records" filter ("Demo records only") finds samples.
+  - A sample job: Admin → Jobs, "Remove job"; it leaves every listing. "Restore" brings it back.
+  - A sample review or portfolio project: on the sample account's page in Admin → Users, "Remove review" or "Remove project".
+  - A sample client or freelancer: on its page in Admin → Users, which says "This is a sample account. You can suspend or ban it to hide it and its listings; other changes are turned off." Suspending: "The sample account disappears from the marketplace and its open jobs are paused." Banning: "The sample account disappears from the marketplace. Its jobs close, open proposals are withdrawn and invitations end." Reactivating: "The sample account appears in the marketplace again. Jobs paused or closed earlier stay that way."
+
+  Each change is made on the seeded record itself and audited, and sample accounts are never notified. Nothing is deleted, so the insert-only seed never brings a removed sample back, and the integrity checks still pass afterwards (`tests/integration/demo/staff-moderation.test.ts`).
+- **All at once.** Switch "Show demo data" off ([Disabling demo mode](#disabling-demo-mode)).
 
 ## Resetting
 
-`pnpm demo:reset --yes`, or **Reset demo data** on the admin page, deletes:
+Resetting works only on a local development database; the guards refuse it on production, where samples are retired instead ([Retiring samples](#retiring-samples)). `pnpm demo:reset --yes`, or **Reset demo data** on the admin page, deletes:
 
 - every document whose `isDemo` is exactly `true`, in every collection that can hold demo records;
 - the Better Auth sessions and logins of demo accounts (the showcase accounts included);

@@ -2,9 +2,11 @@
 
 This is the step-by-step checklist for the first production deployment of FORGE at **https://telosforge.in**. Nothing here has been done yet: every step that touches DNS, the hosting account, the production database, Razorpay or the email provider is a **manual action by the owner** (marked **[you]**). Nothing is deployed and the production database is not touched until you authorize it.
 
-Related documents: [DEPLOYMENT.md](DEPLOYMENT.md) (the general deployment reference: build, startup checks, headers, cron, storage, email; where the two differ, this runbook wins and DEPLOYMENT.md needs fixing); `docs/ARCHITECTURE.md` §21 (payments), §27 (production data safety), §28 (this deployment); [RAZORPAY.md](RAZORPAY.md); [ENVIRONMENT.md](ENVIRONMENT.md).
+Related documents: [DEPLOYMENT.md](DEPLOYMENT.md) (the general deployment reference: build, startup checks, headers, cron, storage, email; where the two differ, this runbook wins and DEPLOYMENT.md needs fixing); `docs/ARCHITECTURE.md` §17 (demo and sample data), §21 (payments), §27 (production data safety), §28 (this deployment); [DEMO-DATA.md](DEMO-DATA.md) (the sample marketplace); [RAZORPAY.md](RAZORPAY.md); [ENVIRONMENT.md](ENVIRONMENT.md).
 
 **Payment position (owner decision, 2026-12-14):** production takes payments in Razorpay **live mode**, and the keys live only in the hosting platform's environment variables. You have no live keys yet. New checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, which you set after Razorpay activates the merchant account and the webhook is set up (§8). Razorpay test mode is not part of this deployment: the local Razorpay simulator and its fixture `rzp_test_` keys exist only for the automated tests.
+
+**Sample marketplace (owner decision, 2026-12-15):** telosforge.in launches with a populated marketplace of labelled sample records, inserted once with `pnpm marketplace:seed-production` (§6) and shown while "Show demo data" is on (§7). Every sample is marked "Sample". Members can browse samples but never apply to, hire, message, invite, save, review or pay them, and genuine listings come first in every sort. Turning "Show demo data" off hides every sample at once (§10).
 
 ---
 
@@ -39,7 +41,7 @@ FORGE runs as one long-lived Node.js process: the standalone server that `pnpm b
 
 - MongoDB connection pools stay open between requests (Mongoose up to 10 connections, Better Auth's client up to 5);
 - uploads of up to 10 MB pass through the app (`POST /api/uploads` checks the size and the real file type before storing the object);
-- the demo-data tools keep seeding and generating after their request returns (`after()`, with progress shown on the page). They only run on a separate demo deployment, never against the production database (§6);
+- the demo-data tools keep seeding and generating after their request returns (`after()`, with progress shown on the page). They work only on a local development database, never on the production database, which gets its sample marketplace from a command instead (§6);
 - the hourly maintenance call runs every job to the end, including reconciliation with Razorpay.
 
 Every option runs the same build. The app is configured with `output: "standalone"`: `pnpm build` runs `next build` and then copies `public/` and `.next/static/` into `.next/standalone` (scripts/prepare-standalone.mjs), and `pnpm start` runs `.next/standalone/server.js` through scripts/start.mjs. The start script accepts `next start`'s `-p`/`--port` and `-H`/`--hostname` flags, reads the port from `PORT` otherwise (3000 when unset), binds `0.0.0.0` unless `-H` is given, and loads env files the way `next start` does (variables set by the host always win).
@@ -64,7 +66,7 @@ Facts about App Platform's screens, plans and defaults are not part of this repo
 
    The route accepts `GET` or `POST` with that header (401 without a valid token, 503 when `CRON_SECRET` is unset). Check in the DigitalOcean control panel whether your plan offers a scheduled job that can run it; otherwise use an external cron service that stores the token as a secret.
 10. MongoDB Atlas network access: Atlas accepts connections only from its access list. Check in the DigitalOcean control panel which outbound addresses the app uses and whether a fixed (dedicated) egress address is available; add those addresses to the Atlas access list, or allow `0.0.0.0/0` with a strong database password.
-11. Before the first deploy, initialise the production database once (§6). Then check §7.
+11. Before the first deploy, initialise the production database and add the sample marketplace, once (§6). Then check §7.
 
 **Option B: your own server**
 
@@ -148,19 +150,98 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 
 - `db:init` marks the database as **production** permanently (development tools then refuse it forever), creates every index (including Better Auth's on `sessions`, `accounts`, `verifications` and `rateLimits`, [DATABASE.md](DATABASE.md) §6) and inserts the taxonomy and default settings, with **"Show demo data" off** on a production database (its last log line says `created with defaults, demo mode off`). It never deletes data. It needs MongoDB 6.0 or later (the unique partial index that keeps one open membership checkout per member); Atlas clusters qualify. Run it again the same way after a release that adds indexes: it only adds what is missing.
 - `admin:bootstrap` creates the first Super Admin with a verified email; it asks for the password in a hidden prompt.
-- Demo data is never seeded into the production database (§27). telosforge.in launches with real data only. A populated showcase needs a separate demo deployment with its own database (for example `demo.telosforge.in`), or your explicit decision to change this rule. The two sample (showcase) accounts exist only where demo data was seeded, so production has none: leave `DEMO_SHOWCASE_PASSWORD` unset (their password is derived from `BETTER_AUTH_SECRET` wherever they exist) and "Showcase sign-ins" off.
+- Production has no sample sign-in (showcase) accounts: those exist only on development databases, and the sample marketplace below creates none. Leave `DEMO_SHOWCASE_PASSWORD` unset (§4) and "Showcase sign-ins" off.
 - Enable Atlas backups (continuous or daily snapshots) before launch.
+
+### The sample marketplace
+
+telosforge.in launches with labelled sample records (owner decision 2026-12-15). One command inserts them: `pnpm marketplace:seed-production`. Only you (or the operator you appoint) run it, from this trusted machine, after you have authorized it; agents and automated workflows never run it against production.
+
+Recommended order: run it here, right after `db:init` and `admin:bootstrap`, in the same clone and the same shell, before the first deploy (§7). The site is not live yet, so nobody can sign up and take a name the seed has planned. Nothing is shown until you turn on "Show demo data" in §7 step 9.
+
+What it inserts, with the current release, the default categories and skills and the default seed (`20261211`):
+
+| Records | Planned |
+| --- | ---: |
+| Accounts | 1,000 |
+| Freelancer profiles | 800 |
+| Client profiles | 200 |
+| Portfolio projects | 1,000 |
+| Jobs | 1,000 |
+| Proposals | 4,000 |
+| Job invitations | 332 |
+| Saved jobs | 960 |
+| Contracts | 500 |
+| Milestones | 1,350 |
+| Reviews | 500 |
+| Conversations | 918 |
+| Messages | 5,000 |
+| Total | 17,560 |
+
+The quantities of freelancer and client profiles, portfolio projects, jobs, proposals, contracts, reviews and messages are fixed; no flag changes them. The other rows follow from them and from the categories and skills, so they can change with a release: the dry run prints the plan of the release you run.
+
+The seed only inserts. It never changes or deletes a real record and never changes the settings. Sample accounts use `@demo.forge.invalid` addresses and cannot sign in; there are no sample memberships, payment records or notifications, and every sample milestone stays unpaid. No command removes the samples again ([DATABASE.md](DATABASE.md) §8): the rollback is turning "Show demo data" off (§10).
+
+In the commands below, `<db>` is the name of the production database: the value of `MONGODB_DB_NAME` (§4), or the name in `MONGODB_URI` when `MONGODB_DB_NAME` is unset. `<super admin email>` is the email you gave `admin:bootstrap`. After each command, `echo $?` prints its exit code. JSON log lines (`{"time":…,"level":…,"event":…}`) appear between the lines quoted here; they are normal.
+
+1. **Backup.** Take a backup or snapshot of the production database right before the seed. Check in the Atlas console how your cluster tier takes one.
+2. **Dry run.** It checks everything and writes nothing. `--actor` is optional here; with it, the dry run also checks that account:
+
+   ```bash
+   NODE_ENV=production pnpm marketplace:seed-production --allow-remote --confirm-database <db> --actor <super admin email>
+   ```
+
+   A good dry run exits with 0 and prints:
+   - `[marketplace:seed-production] database: …/<db> (REMOTE)`, `[marketplace:seed-production] --allow-remote given: running against a REMOTE database.` and `[marketplace:seed-production] target: …/<db>, mode: production`;
+   - `[marketplace:seed-production] Dry run: nothing was written.` and `Would create a new batch (its id is assigned when seeding), attempt 1, seed 20261211, anchor …`;
+   - a "Sample records" table with the planned counts above in the "Planned" column (and 0 under "Stored");
+   - "Checks", where every line starts with `[passed]`;
+   - `Next step:`, followed by the command of step 3.
+3. **Seed.** The same command with `--yes`:
+
+   ```bash
+   NODE_ENV=production pnpm marketplace:seed-production --allow-remote --confirm-database <db> --yes --actor <super admin email>
+   ```
+
+   It prints `[marketplace:seed-production] Seeding (insert only).`, then progress lines: `Building the sample marketplace`, `Checking for collisions`, `Writing accounts: … of …` and the same for each other kind of record, `Checking the records` and `Running the integrity checks`. Let it run to the end. A good run exits with 0 and prints `[marketplace:seed-production] Seeded batch prod-seed-… (attempt 1, seed 20261211, anchor …) in … s.`, the "Sample records" table (Planned, Inserted, Skipped), every check `[passed]`, and last `Next step: Wait at least 60 seconds, then turn on Show demo data in Admin > Settings. Keep Showcase sign-ins off.`
+4. **Verify.** It reads only:
+
+   ```bash
+   NODE_ENV=production pnpm marketplace:seed-production --allow-remote --confirm-database <db> --verify-only
+   ```
+
+   A good result exits with 0 and prints `[marketplace:seed-production] Batch prod-seed-…: COMPLETE, … attempt(s), seed 20261211, anchor ….`, the "Sample records" table with the same numbers under "Recorded" and "Stored", every check `[passed]`, and last `All checks passed.`
+
+When something goes wrong ([TROUBLESHOOTING.md](TROUBLESHOOTING.md) §8 lists every message):
+
+- **A wrong database name is refused** with exit code 2, naming the database the command is connected to: `[marketplace:seed-production] Refusing to seed the marketplace: --confirm-database names "<name>", but the connected database is "<db>".` Nothing was written. If the connected database is the production database, run the command again with its name; if it is not, fix the exported variables first.
+- **A check failed** (exit code 1, a `[FAILED]` line, and a message starting `The production seed would refuse to start (nothing was written).` or `The production seed would fail (nothing was written).` after a dry run, `The production seed refused to start (nothing was written).` after `--yes`): nothing was written. Fix what the failed check names, then run the same command again. If it says to stop and ask the owner, stop.
+- **The seed failed or stopped while writing** (an error, a lost connection, a closed terminal): run the same `--yes` command again, from the same clone. It resumes the batch, inserts only the records that are missing (the "Skipped" column counts the ones already stored) and prints `Resumed and completed batch …`. If the earlier run's process died, the batch counts as being written for 10 minutes after its last progress, and a new run says `Another run of the production seed is writing this batch right now. Wait for it to finish, then run the command again. (batch …)`: wait, then run it again.
+- **Rerunning a complete seed does nothing:** it prints `[marketplace:seed-production] Already seeded: batch … is complete (…). Nothing was written.` and exits with 0.
+
+**Seeding a database that is already live** (not the recommended order): before the dry run, switch **"New sign-ups open"** off in Admin → Settings, under "Features", and save; switch it back on after `--verify-only` printed `All checks passed.` While it is off, the sign-up page explains that registrations are paused, so no new account (each gets a username when it is created) can take a username the seed has planned. Such a clash makes the run fail. If part of the batch was already written, resuming it then fails with `The rebuilt world differs from the one the first attempt started writing (…)`: stop and ask the owner. "Show demo data" must stay off until the seed is done (its checks refuse to start otherwise).
 
 ## 7. First start and checks
 
 1. Deploy (after you authorize the push and deployment).
 2. Open `https://telosforge.in/api/health`: HTTP 200 with `"status": "ok"` and `"database": "up"` (503 "degraded" means the database is unreachable: check `MONGODB_URI` and Atlas network access).
-3. Sign in as the Super Admin. In **Admin → Settings** fill in the legal business name, registered address, GSTIN (if registered), support email and support phone; the "Website verification readiness" checklist there shows what is missing. Confirm **"Show demo data" is off**. `db:init` creates the production settings with it off (and a production server creating them would too); if it shows on, for example because the settings were copied from another database, switch it off and save. The production database holds no demo data, so the simulated-marketplace banner and the sample-listing notes stay hidden either way, but the switch must still be off. Leave "Showcase sign-ins" off. Once your legal adviser has reviewed the terms, privacy, refund and shipping pages, switch on **"Legal pages reviewed"** under "Legal pages" (Super Admin only, recorded in the audit log); until then those pages show the "Draft — pending legal review" notice and the readiness checklist lists the review as missing. The default seller name "FORGE" is the brand: until you enter the registered legal name, the public pages show no legal name and the checklist lists it as missing.
+3. Sign in as the Super Admin. In **Admin → Settings** fill in the legal business name, registered address, GSTIN (if registered), support email and support phone; the "Website verification readiness" checklist there shows what is missing. Under "Features", confirm that **"Show demo data"** and **"Showcase sign-ins"** are off: `db:init` creates the production settings with both off, and the seed in §6 refuses to start while either is on. "Show demo data" goes on in step 9, after these checks. "Showcase sign-ins" stays off: production has no sample sign-in accounts. Once your legal adviser has reviewed the terms, privacy, refund and shipping pages, switch on **"Legal pages reviewed"** under "Legal pages" (Super Admin only, recorded in the audit log); until then those pages show the "Draft — pending legal review" notice and the readiness checklist lists the review as missing. The default seller name "FORGE" is the brand: until you enter the registered legal name, the public pages show no legal name and the checklist lists it as missing.
 4. **Admin → Payments** shows the payment configuration status: "Payments are not configured" until §8. `NODE_ENV=production pnpm razorpay:check`, run like the commands in §6 (the production variables exported), prints the same report without any network call. Without `NODE_ENV=production` it reports the state of a development process instead, where live keys show as `live-keys-ignored`.
 5. Register a test freelancer account with a real mailbox: the verification email arrives from `no-reply@telosforge.in` and its link points at `https://telosforge.in`.
 6. Check `https://telosforge.in/robots.txt` and `https://telosforge.in/sitemap.xml` (public pages only).
 7. Client address (Option A): open `https://telosforge.in/api/auth/get-session` once, then search the app's runtime logs (check in the DigitalOcean control panel where they are) for `could not determine a client IP`. If that line appears, requests arrive without the `do-connecting-ip` header and every visitor shares one rate-limit bucket: find the header the platform does set, or remove `CLIENT_IP_HEADER`, and redeploy.
 8. Uploads, once, right after the first deploy: register a client account with a real mailbox, give it a complimentary month as the Super Admin (Admin → Users), and signed in as that client attach a PDF of about 9.5 MB to a new job (documents may be up to 10 MB), then open it from the job. Also upload an avatar and check that it loads from `S3_PUBLIC_URL`. A failed large upload means a request-size limit in front of the app or a storage setting: fix it before launch.
+9. Sample marketplace, once the seed in §6 has finished, its `--verify-only` check printed `All checks passed.` and at least 60 seconds have passed since the seed finished: in **Admin → Settings**, under "Features", switch on **"Show demo data"** and choose "Save settings". Keep "Showcase sign-ins" off. On the production database the server refuses the switch until the seed is complete and 60 seconds have passed since it finished, with one of these messages (and a reason under the switch):
+   - no complete seed yet: "Show demo data stays off on this production database until the sample marketplace is seeded: the operator runs pnpm marketplace:seed-production first, then waits at least 60 seconds." (under the switch: "Seed the sample marketplace first (pnpm marketplace:seed-production).");
+   - the seed finished less than a minute ago: "The sample marketplace finished seeding less than a minute ago. Wait a minute, so every server shows the sample notices along with it, then turn on Show demo data." (under the switch: "Wait a minute after seeding, then try again.").
+
+   The minute matters because each server remembers for up to 60 seconds whether the database holds sample data, and the sample notices must show from the first sample on. Then check, signed out (a private browser window):
+   - every page starts with the sample notice "Most profiles and jobs on FORGE are samples that show how it works. They're marked “Sample” and can't be applied to, hired, messaged or paid." and a "Learn more" link;
+   - "Learn more" opens `/about#sample-content`, the section "Sample profiles and jobs";
+   - the sample jobs and freelancers previewed on the home page carry a "Sample" label.
+
+   Signed in as the test client from step 8 (its complimentary month opens the marketplace pages): `/jobs` and `/freelancers` list samples, each labelled "Sample", after any genuine listing, and a sample job's page says "This is a sample listing that shows how FORGE works, so it can't receive proposals." As the Super Admin: **Admin → Demo data** shows the batch under "Sample marketplace" with the status "Complete", and the Admin overview's "Marketplace inventory" shows Genuine and Sample side by side. If anything looks wrong, switch "Show demo data" off again (§10).
+10. Genuine figures: the test accounts from steps 5 and 8 are genuine accounts, and the upload-test job from step 8 is a genuine job. They count in the Admin overview's genuine figures ("Genuine registered users", and "Published jobs" once the job is published) and can count under "Genuine" in "Marketplace inventory"; a published test job is also listed before every sample. Nothing in FORGE deletes an account. Suspending a test account in Admin → Users ("Suspend account", with a reason) signs it out everywhere, stops it from signing in, pauses its open jobs and emails it the reason; it then drops out of "Active freelancers" or "Active clients", but it still counts in "Genuine registered users", and a job that was published still counts in "Published jobs". To keep the upload-test job out of the listings, save it with "Save draft" instead of publishing it, or close it after the test ("Close job": it stops taking proposals and leaves search).
 
 ## 8. Razorpay: website verification, live keys and webhook **[you]**
 
@@ -183,12 +264,19 @@ Until step 6, membership checkout stays closed and no one can pay; the site says
 - [ ] Resend domain verified (SPF, DKIM, DMARC); support mailbox works
 - [ ] Storage bucket created; a document of about 9.5 MB uploads and opens (§7.8); public images load; private files open only for their owner
 - [ ] Production database initialized (§6) and backups enabled
-- [ ] First Super Admin created; business and support details filled in; "Show demo data" confirmed off
+- [ ] First Super Admin created; business and support details filled in
+- [ ] Backup or snapshot taken right before the seed; sample marketplace seeded (§6): the seed exited with 0 and `--verify-only` printed `All checks passed.`
+- [ ] "Show demo data" switched on at least 60 seconds after the seed finished (§7 step 9); "Showcase sign-ins" off; the sample notice, the "Sample" labels and `/about#sample-content` checked
+- [ ] Test accounts and the upload-test job reviewed: they count as genuine (§7 step 10); the test job saved as a draft or closed unless it should be listed
 - [ ] Cron calling `/api/cron/maintenance` hourly with the bearer secret
 - [ ] Policy pages reviewed by your legal adviser; "Legal pages reviewed" switched on in Admin → Settings (the draft notices disappear)
 - [ ] Razorpay website verification submitted → approved and merchant account activated → live keys and webhook configured → checkout enabled → real checkout opened once with no Content-Security-Policy errors in the browser console (§8.7) → one real purchase and refund verified
 - [ ] `.env.prod` moved into the secret store and deleted locally
 
+**Known limitation while checkout is closed:** the marketplace pages (`/explore`, `/jobs` and each job's page, `/freelancers` and each freelancer's profile) need a membership, and nobody can buy one until checkout opens (§8). Signed-out visitors who open them are sent to the sign-in page, and members without a membership to the membership page, so until then most visitors see the samples only in the home page previews. A Super Admin can grant complimentary months meanwhile (Admin → Users, §8); staff accounts open these pages without a membership.
+
 ## 10. Rollback
 
 Redeploy the previous build from the host's deployment list. Database changes in FORGE are additive (`db:init` never deletes data); restore from an Atlas snapshot only for data corruption. To stop taking payments at any time, unset `RAZORPAY_LIVE_CHECKOUT_ENABLED` and redeploy: checkout closes while existing memberships, payment verification, webhooks and the reconciliation of unfinished checkouts keep working.
+
+Samples: to take the sample marketplace off the site at any time, switch **"Show demo data"** off in Admin → Settings and save. Every sample and every sample notice disappears at once; the samples stay in the database, labelled, and switching it on again shows them again. There is no command that deletes samples from production, and none is needed for a rollback. Restoring the backup from before the seed would also remove them, but it undoes every real change made since ([DATABASE.md](DATABASE.md) §8). To retire samples one at a time instead, see [DEMO-DATA.md](DEMO-DATA.md#retiring-samples).

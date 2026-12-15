@@ -15,7 +15,7 @@ For the ten wave-2 agents. `docs/ARCHITECTURE.md` is the contract and wins over 
 - Server modules start with `import "server-only";`. Client components import isomorphic code (`@/lib/**` except the server-only `@/lib/env`, `@/components/**`), server actions from `@/server/actions/*` and types (`import type`); never runtime code from any other `@/server/**` module.
 - Not allowed: `any`, `@ts-ignore`, TODO/FIXME, `console.*` (use `logger.info("domain.event", { ... })` from `@/server/logger`), commented-out code, placeholder text, `"use cache"`, `cacheLife`, `cacheTag`, `updateTag`, `export const instant` (Cache Components is off).
 - Money is integer paise; show it with `<Money>` or `<MoneyRange>`. DTOs carry ids as strings (`toId`) and dates as ISO strings (`toIso`).
-- Demo data (§17): public listings and searches spread `demoFilter(demoMode)`; every mutation calls `assertSameDataRealm(actor, entity)`. The DemoEnvironmentBanner discloses the simulated marketplace on every page, so member-facing pages show **no** per-item demo badge and no technical labels (`isDemo`, batch ids). `<DemoBadge />` is for admin pages only. The only captions on member pages: "Sample review" on demo reviews, "Simulated" on demo amounts, "Sample profile" on demo profile pages, and the plain note that replaces a CTA a real account cannot use on a demo entity.
+- Samples (§17): production holds labelled sample records (`isDemo: true`) next to genuine ones. Public listings and searches spread `demoFilter(demoMode)` and sort with `genuineFirst`; every mutation calls `assertSameDataRealm(actor, entity)`; members and visitors read the word "sample", with a `<SampleBadge />` next to each sample. See "Samples" below.
 - Databases: tests use the Vitest memory replica set only. Never open `.env.prod` or `.env.local`, never touch port 27017, and never weaken, bypass or mock the production-data guards (§27).
 
 ## Payment Shield
@@ -39,6 +39,29 @@ Membership is worked out on every request (`getMembership`, exposed as `viewer.m
   - `membership` and the action `name` are literals written in the call: no variables, spreads, conditionals or values built at runtime. Only the exact value `"exempt"` skips the check; anything else counts as required;
   - `createPublicAction` is only for `PUBLIC_ACTIONS` (`auth.*`, `contact.*`, `support_view.end`, `demo.showcase_sign_in`).
 - Tests: factory users are members (§8). To test the shield, create the user with `membership: "none"` (or `"pending"`, `"failed"`, `"expired"`, `"refunded"`, `"revoked"`). Pages should then redirect to `/membership?next=...` and actions should return `MEMBERSHIP_REQUIRED`.
+
+## Samples
+
+Owner decision 2026-12-15 (§17): production launches with a marketplace of labelled sample records next to genuine activity. A sample is any record with `isDemo: true`. Real members can browse samples but never act on them.
+
+- **Wording.** Members and visitors read "sample" ("Sample", "Sample listing", "Sample profile", "Sample account"), never "demo", "showcase", "simulated", "seed", "batch" or "fake". `tests/integration/public/samples.test.ts` fails on those words in the pages it renders. `<DemoBadge />` is for admin pages only.
+- **Labels.** `<SampleBadge />` (`@/components/shared/sample-badge`) marks each sample job, profile, client, review and amount.
+  - Render it from the record's own `isDemo`, never from the disclosure setting.
+  - Put it next to the heading or link, never inside it, so names stay exactly the person's or the job's. On a card whose whole surface is a link, lift it above the link (`relative z-10`, as `JobCard` does).
+  - Its text comes from `@/components/marketplace/sample-copy` (`SAMPLE_LABEL`, `SAMPLE_LISTING`, `SAMPLE_PROFILE`, `SAMPLE_CLIENT`, `SAMPLE_REVIEW`). A group of sample amounts also carries `SAMPLE_AMOUNTS_NOTE` ("Sample amounts. No money moved."); where every amount is a link, that caption replaces the badges.
+- **Disclosure copy** comes only from `sample-copy.ts` and follows `getSampleDisclosure()` (`@/server/services/public`, server-only: pass the share to client components). It returns `"most"`, `"some"` or `null` (say nothing). Use `SAMPLE_SITE_NOTICE[share]` and `sampleMarketplaceNotice(share)`; never write a disclosure sentence inline or work out the share yourself. Link explanations to `/about#sample-content` (`SAMPLE_CONTENT_ANCHOR`). Where a real account can't act on a sample, show `SAMPLE_JOB_NOTE` or `SAMPLE_PROFILE_NOTE` instead of the action.
+- **Nothing invented, nothing technical.** A sample profile or client shows no "Member since", last activity, education or certifications, and no sample carries a verified or earnings claim. Sample reviews are never testimonials, and marketing pages use no sample as evidence. Public and member pages never show `isDemo`, `demoBatchId`, a batch id, a seed or any other seed metadata.
+- **Genuine first.** Every public listing query sorts with `genuineFirst(sort)` (`@/server/services/marketplace/listing`): genuine records before samples, then the listing's own order, ending with `_id`. Count listings by realm with `countListedJobsByRealm()` and `countListedFreelancersByRealm()` (`@/server/services/marketplace/realm`), and never add the genuine and sample numbers together.
+- **Realm guards** (`@/server/security/demo-guard`) in every new action on a record that can be a sample:
+  - `assertSameDataRealm(actor, entity)` in every mutation. Real accounts never apply to, hire, message, invite, save, review or pay a sample; sample accounts act only on samples. A refusal is a `DemoRestrictedError`, by default "This is a sample that shows how FORGE works. You can browse it, but you can't act on it."
+  - `assertCanModerate(actor, entity)` only in staff moderation: a real ADMIN or SUPER_ADMIN may moderate samples as well. Never use it for payments, refunds, withdrawals, memberships, disputes, roles, sessions, sign-out or support view. `tests/unit/security/demo-guard.test.ts` lists its four callers (job, review, member status and portfolio moderation) and fails on any other. Moderation changes a sample in place and never deletes it, notifies nobody about a sample, and records `targetIsDemo` in the audit entry.
+  - `assertNotSampleAccount(actor, refusal)` wherever a sample account would put new text on a public page (`SAMPLE_ACCOUNT_REFUSALS`: publishing a job, editing a listed job, a review comment, a contract title).
+- **Analytics.** Genuine figures go through `@/server/services/analytics/genuine` (`countGenuine`, `countScoped`, `scopedStages`) with the record's references (`JOB_REFERENCES`, `PROPOSAL_REFERENCES`, `CONTRACT_REFERENCES`, `SUBSCRIPTION_REFERENCES`): a record is genuine only when it and every account and job it references have `isDemo: false`.
+  - Money follows each record's own flag, so a sample is never money. The "Sample data" scope computes no money or membership figures (`null`, shown as "Not applicable to sample data").
+  - Test-mode figures show only while `isTestModeVisible(testRows)` (`@/server/services/analytics/shared`) and are never added to live ones.
+  - The marketplace inventory (`getMarketplaceInventory`) is the only view with both realms, side by side and never summed.
+  - `tests/integration/admin/metrics-realm.test.ts` fails when a genuine figure moves because of samples.
+- **The production seed** (`src/server/seed/production.ts`) is never imported by the app and is not exported from `@/server/seed`; it runs only through `pnpm marketplace:seed-production` (`tests/unit/demo/production-isolation.test.ts`).
 
 ## 1. Protected page with loading and empty states
 
@@ -198,7 +221,7 @@ export async function listSavedJobs(viewer: Viewer, params: PageParams): Promise
 
 - Reads take a `Viewer` (or `Viewer | null` for public data), so they also work during a support view.
 - `paginateModel(model, filter, { params, sort, projection?, map })` counts and reads in parallel, adds an `_id` tie-breaker and returns `Paginated<DTO>`; `map` receives lean documents.
-- Public listings and searches: `const { demoMode } = await getDemoVisibility();` then `{ status: "OPEN", ...demoFilter(demoMode) }`.
+- Public listings and searches: `const { demoMode } = await getDemoVisibility();` then `{ status: "OPEN", ...demoFilter(demoMode) }`, sorted with `genuineFirst(sort)` (see "Samples").
 - DTOs list their fields explicitly. Never return a whole document, another user's email, `clientNote` to a freelancer, or payout details.
 
 ## 3. Shared Zod schema

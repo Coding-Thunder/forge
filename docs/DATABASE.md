@@ -20,7 +20,7 @@ The binding rules are in [ARCHITECTURE.md](ARCHITECTURE.md) §7 (conventions), �
 | `forge` | `mongodb://127.0.0.1:27018/forge?replicaSet=rs0` (`pnpm db:dev`) | Development: `pnpm dev` and the CLI scripts |
 | `forge_e2e` | the same server | The Playwright suite only. The URI is hard-coded in `tests/e2e/support/constants.ts`, and every run drops its collections and initializes it again. |
 | `forge_test_<12 hex characters>` | a throwaway replica set that Vitest starts from the installed `mongod`, on a random loopback port | Vitest: one database per test file, dropped when the file finishes |
-| the production database | known only to the hosting platform's secret store | The production server and the operator's production commands ([DEPLOYMENT.md](DEPLOYMENT.md#5-production-database-operator-only)) |
+| the production database | known only to the hosting platform's secret store | The production server and the operator's production commands ([DEPLOYMENT.md](DEPLOYMENT.md#5-production-database-operator-only)), including the sample marketplace seed ([section 7](#the-production-sample-seed), [DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md) §6) |
 
 No other database is allowed. FORGE never uses port 27017: leave whatever runs there alone. Nobody working on the code opens `.env.prod`, which holds the production URI.
 
@@ -89,13 +89,13 @@ On a **remote** database it runs only for the operator of a production deploymen
 
 ## 5. Collections
 
-"Demo" marks collections whose documents carry `isDemo` and `demoBatchId`, so labelled demo records can live beside real ones and be removed by a reset ([DEMO-DATA.md](DEMO-DATA.md)). "Soft delete" marks collections that use `deletedAt` instead of removing documents.
+"Demo" marks collections whose documents carry `isDemo` and `demoBatchId`, so labelled demo records can live beside real ones. On a development database a reset removes them ([DEMO-DATA.md](DEMO-DATA.md)). On production they are the labelled samples that `pnpm marketplace:seed-production` inserts ([section 7](#the-production-sample-seed)); no command removes them there, and turning "Show demo data" off hides every sample at once. "Soft delete" marks collections that use `deletedAt` instead of removing documents.
 
 ### Accounts, security and platform
 
 | Collection | Holds | Demo | Notes |
 | --- | --- | --- | --- |
-| `users` | Accounts: name, email, email verification, role, status, username, onboarding progress, notification preferences | yes | Shared by Better Auth and the app. Soft delete. Password hashes are never stored here. |
+| `users` | Accounts: name, email, email verification, role, status, username, onboarding progress, notification preferences | yes | Shared by Better Auth and the app. Soft delete. Password hashes are never stored here. Demo accounts use addresses on `demo.forge.invalid`; sign-up and `admin:bootstrap` refuse every `.invalid` address. |
 | `sessions` | Better Auth sessions | | Managed by Better Auth. The app reads them only to revoke sessions. |
 | `accounts` | Better Auth sign-in methods, including password hashes (`providerId: "credential"`) | | Managed by Better Auth. Never selected by application code. |
 | `verifications` | Better Auth email verification and password reset tokens | | Managed by Better Auth. |
@@ -110,7 +110,7 @@ On a **remote** database it runs only for the operator of a production deploymen
 | `announcements` | Banners admins publish | | |
 | `counters` | Named sequences such as `invoice-2026` | | Incremented atomically by `nextSequence()`. |
 | `contactMessages` | Contact form submissions | | |
-| `demoMetadata` | One record per demo seed or generate batch | | History stays after a reset. |
+| `demoMetadata` | One record per demo seed or generate batch, and the batch of the production sample seed | | History stays after a reset. The production seed's batch has `profile: "PRODUCTION"` (development batches have none) and also stores `worldDigest` and `taxonomyDigest` (SHA-256 fingerprints of what its first attempt built), `claimToken` (the run that holds it) and `attempts`, so an interrupted run resumes the same batch. |
 | `forgeMeta` | The environment marker | | Not a Mongoose model; see [section 7](#7-production-data-guards-and-markers). |
 
 ### Marketplace and work
@@ -121,7 +121,7 @@ On a **remote** database it runs only for the operator of a production deploymen
 | `skills` | Skills, each in one category | | Seeded by `db:init`; slugs unique across categories. |
 | `freelancerProfiles` | One profile per freelancer | yes | |
 | `clientProfiles` | One company profile per client | yes | |
-| `portfolioProjects` | Freelancers' work samples | yes | Soft delete. |
+| `portfolioProjects` | Projects in freelancers' portfolios | yes | Soft delete. When staff remove a project, it gets `deletedAt` and a `moderation` record (`reason`, `by`, `at`); restoring clears both. A project its owner deleted has no `moderation`. |
 | `jobs` | Job posts | yes | Soft delete. |
 | `proposals` | Proposals; one per job and freelancer | yes | |
 | `jobInvitations` | Invitations to a job; one per job and freelancer | yes | |
@@ -164,7 +164,7 @@ Defined in the model files and applied by `pnpm db:init`. Every collection marke
 | `freelancerProfiles` | `user` (unique); text index `freelancer_profile_text` on `headline` (weight 5) and `bio` (weight 1); `skills`; `{ primaryCategory, ratingAvg: -1 }`; `{ visibility, isDemo }` |
 | `clientProfiles` | `user` (unique) |
 | `portfolioProjects` | `{ freelancer, createdAt: -1 }` |
-| `jobs` | `slug` (unique); text index `job_text` on `title` (weight 10) and `description` (weight 2); `{ status, "moderation.status", publishedAt: -1 }`; `{ category, status, publishedAt: -1 }`; `{ skills, status }`; `{ client, status, createdAt: -1 }`; `{ budgetType, budgetMax }`; `{ isDemo, status }` |
+| `jobs` | `slug` (unique); text index `job_text` on `title` (weight 10) and `description` (weight 2); `{ status, "moderation.status", publishedAt: -1 }`; `{ status, visibility, isDemo, publishedAt: -1, _id: -1 }` (public listings, newest first with genuine jobs before samples); `{ category, status, publishedAt: -1 }`; `{ skills, status }`; `{ client, status, createdAt: -1 }`; `{ budgetType, budgetMax }`; `{ isDemo, status }` |
 | `proposals` | `{ job, freelancer }` (unique); `{ freelancer, status, createdAt: -1 }`; `{ job, status, createdAt: -1 }`; `{ client, status }` |
 | `jobInvitations` | `{ job, freelancer }` (unique); `{ freelancer, status, createdAt: -1 }`; `{ client, createdAt: -1 }`; `{ status, expiresAt }` |
 | `savedJobs` | `{ user, job }` (unique); `{ user, createdAt: -1 }`; `job` |
@@ -188,7 +188,7 @@ Defined in the model files and applied by `pnpm db:init`. Every collection marke
 
 The unique indexes enforce integrity rules: one proposal per job and freelancer, one review per contract and reviewer, one membership record per real user, one open membership checkout per real member, one invoice per transaction, and each Razorpay order, payment, refund and webhook event recorded once. Services translate duplicate-key errors into a conflict message (the membership checkout replaces or reuses the open one instead, [RAZORPAY.md](RAZORPAY.md) §5.1).
 
-`one_open_membership_checkout` is a partial index whose filter uses `$in`, which needs MongoDB 6.0 or later (MongoDB Atlas clusters and the local `mongod` are newer). After pulling these index changes, run `pnpm db:init` again; on production the operator runs it as part of the release ([DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md)).
+`one_open_membership_checkout` is a partial index whose filter uses `$in`, which needs MongoDB 6.0 or later (MongoDB Atlas clusters and the local `mongod` are newer). After pulling these index changes, run `pnpm db:init` again; on production the operator runs it as part of the release ([DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md)). The jobs index `{ status, visibility, isDemo, publishedAt: -1, _id: -1 }` came with the sample marketplace: it serves the newest public jobs, genuine first, without a sort in memory (`tests/integration/models/job-indexes.test.ts`). The production sample seed refuses to start while a collection it writes lacks an index ("Indexes are built"), so run `db:init` with the release before seeding.
 
 Better Auth's own collections have no FORGE model. `db:init` creates their indexes (`ensureAuthIndexes()` in `src/server/auth/indexes.ts`), so a database has them before the first sign-in whatever the app's database user may do:
 
@@ -208,7 +208,7 @@ Better Auth's own collections have no FORGE model. `db:init` creates their index
 
 ## 7. Production-data guards and markers
 
-Owner decision (2026-12-11, ARCHITECTURE.md §27): demo seeding, resets and other destructive operations must never reach a production database. The guards live in `src/server/db/safety.ts`, `src/server/db/target.ts`, `src/server/db/connect.ts` and `scripts/lib/target.ts`. Never weaken, bypass or mock them outside their own tests (`tests/unit/db/safety.test.ts`, `tests/integration/db/safety.test.ts`).
+Owner decision (2026-12-11, ARCHITECTURE.md §27): demo seeding, resets and other destructive operations must never reach a production database. The owner decision of 2026-12-15 adds one command that writes to the production database without destroying anything: `pnpm marketplace:seed-production` only inserts labelled sample records, and it has its own guard ([below](#the-production-sample-seed)). It is not an exception to the destructive-operation guard, which still refuses production. The guards live in `src/server/db/safety.ts`, `src/server/db/target.ts`, `src/server/db/connect.ts` and `scripts/lib/target.ts`. Never weaken, bypass or mock them outside their own tests (`tests/unit/db/safety.test.ts`, `tests/integration/db/safety.test.ts`, and `tests/integration/demo/production-guard.test.ts` for the production seed's guard).
 
 ### The environment marker
 
@@ -244,7 +244,7 @@ Better Auth's client applies both rules itself: `getAuthMongoClient()` checks th
 - every host of the live connection is a loopback address;
 - the database is marked `development` (or, under `NODE_ENV=test` only, it is a `forge_test_*` Vitest database).
 
-There is no flag, setting or environment variable that bypasses it. The admin demo-data page uses the non-throwing form, `checkDestructiveOperationSafety()`, to explain why its tools are disabled ("Demo data tools are disabled on this database: …").
+There is no flag, setting or environment variable that bypasses it. The admin demo-data page uses the non-throwing form, `checkDestructiveOperationSafety()`, to explain why its tools are disabled ("Demo data tools are disabled on this database: …"). The production sample seed never calls it: it writes in bulk too, but it deletes nothing and changes no document except its own batch record.
 
 ### Script guard
 
@@ -253,9 +253,42 @@ Every CLI script calls `guardScriptTarget()` before it connects. It prints the t
 | Scripts | Non-local database |
 | --- | --- |
 | `demo:seed`, `demo:generate`, `demo:reset`, `demo:verify` | Always refused, whatever flags are given. |
-| `db:init`, `admin:bootstrap`, `maintenance:run` | Refused unless both `--allow-remote` and `NODE_ENV=production` are given. That path exists only for the owner's production deployment, run by the operator from a trusted machine; no agent or automated workflow uses it. |
+| `db:init`, `admin:bootstrap`, `maintenance:run`, `marketplace:seed-production` | Refused unless both `--allow-remote` and `NODE_ENV=production` are given. That path exists only for the owner's production deployment, run by the operator from a trusted machine; no agent or automated workflow uses it. `marketplace:seed-production` checks its target again after connecting (below). |
 
 Connection strings are never printed or logged: `formatDatabaseTarget()` keeps only the scheme, hosts and database name. Shell variables override `.env.local`, so never export a production `MONGODB_URI` in a development shell (the loopback rule refuses it anyway).
+
+### The production sample seed
+
+`pnpm marketplace:seed-production` (`scripts/seed-production.ts`, `src/server/seed/production.ts`) inserts the sample marketplace that production launches with. Only the operator runs it against production, from a trusted machine, after the owner's explicit authorization; agents and automated workflows never do. The procedure is in [DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md) §6.
+
+Before it reads or writes anything else, the target passes three checks in this order:
+
+1. `guardScriptTarget` (above): a non-local database needs `--allow-remote` and `NODE_ENV=production`.
+2. `connectDB()`: every process except a real production server refuses a non-local database and a database marked `production` ([connection rules](#connection-rules)).
+3. `assertProductionSeedTarget({ confirmDatabase })` in `src/server/db/safety.ts`. `--confirm-database` must name the connected database, and the process and the database must form one of three modes:
+
+| Mode | Process | Database |
+| --- | --- | --- |
+| `production` | `NODE_ENV=production` without `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION` | marked `production` (`NODE_ENV=production pnpm db:init --allow-remote`) |
+| `rehearsal` | any other process | local (loopback) and marked `development` (`pnpm db:init`) |
+| `test` | `NODE_ENV=test` (Vitest) | local, unmarked and named `forge_test_*` (Vitest's throwaway databases) |
+
+Every other combination throws `ProductionSafetyError` ("Refusing to seed the marketplace: …"), and the command exits with code 2. A wrong name is refused with the name of the connected database: `Refusing to seed the marketplace: --confirm-database names "<name>", but the connected database is "<db>".` No flag or environment variable bypasses the guard; its refusals name databases, never hosts. The service's test-only options (smaller quantities, an interrupt hook) are refused outside the `test` mode, and the command has no flag for them.
+
+What it writes:
+
+- Inserts only. A run claims one batch in `demoMetadata` (kind `SEED`, profile `PRODUCTION`), inserts the documents that are not stored yet and marks the batch `COMPLETE` once every check passes. A complete batch makes a rerun a no-op; a failed or stalled run is resumed by the same command. A failure marks only that batch `FAILED` and deletes nothing. The audit log records a completed run (`demo.production_seed`) and a run marked `FAILED` (`demo.production_seed_failed`).
+- Every record has `isDemo: true` and the batch id. The quantities are fixed: 800 freelancer profiles, 200 client profiles, 1,000 portfolio projects, 1,000 jobs, 4,000 proposals, 500 contracts, 500 reviews and 5,000 messages. The other counts follow from them and from the categories and skills. With the current release, the default categories and skills and seed 20261211, the batch holds 17,560 documents: 1,000 `users`, 800 `freelancerProfiles`, 200 `clientProfiles`, 1,000 `portfolioProjects`, 1,000 `jobs`, 332 `jobInvitations`, 4,000 `proposals`, 960 `savedJobs`, 500 `contracts`, 1,350 `milestones` (all unpaid), 500 `reviews`, 918 `conversations` and 5,000 `messages`.
+- Nothing else: no `subscriptions`, `transactions`, `invoices`, `withdrawals` or `notifications`, no sign-in methods or sessions, no showcase accounts, and no account marked verified. Sample accounts use `@demo.forge.invalid` addresses.
+- It never updates a document other than its own batch record, never changes or deletes a real record and never writes the settings. Among other checks, its preflight refuses to start while an index is missing, "Show demo data" is on, "Showcase sign-ins" is on (production mode), other demo data exists, a real account uses the sample email domain or a real record carries a demo batch id.
+
+No command removes the sample records from production: turning "Show demo data" off hides every sample at once. Staff moderate samples one at a time (ARCHITECTURE.md §17); moderation changes the record in place, so a later run of the seed, which only inserts, never brings it back.
+
+Exit codes:
+
+- 0: seeded or resumed to complete; already seeded (nothing written); a dry run printed its plan; `--verify-only` passed; `--help`.
+- 1: a check refused the run (nothing written); another run is writing the batch; the run failed (the batch is `FAILED`, nothing deleted); `--verify-only` found a failed check; any other error, such as an unreachable database.
+- 2: wrong usage, or a guard refused the target.
 
 ## 8. Backups and restore
 
@@ -276,6 +309,7 @@ The backup includes `forgeMeta`, so a restored development database stays marked
 ### Production
 
 - Use the database provider's managed backups (with MongoDB Atlas: continuous cloud backup or scheduled snapshots) and turn them on before launch. Practise a restore into a separate cluster once.
+- Take a backup or snapshot right before the operator runs `pnpm marketplace:seed-production` ([DEPLOY-TELOSFORGE.md](DEPLOY-TELOSFORGE.md) §6). No command can undo the seed: nothing removes its records again. The rollback for samples is turning "Show demo data" off, which hides every sample at once; restoring a backup taken before the seed would also undo every real change made since.
 - Back up uploaded files as well: `files` records point at objects in the bucket. Turn on bucket versioning or the provider's backups so a database restore and the files stay consistent.
 - To restore: restore into a new cluster or database, check it, then point `MONGODB_URI` and `MONGODB_DB_NAME` (hosting secrets) at it and redeploy. The restored data keeps its `production` marker. Afterwards the operator can run `NODE_ENV=production pnpm db:init --allow-remote` to add any missing indexes.
 - Never restore production data into the development database or onto a developer machine. It holds real people's personal data, and development processes refuse a database marked `production` anyway.
