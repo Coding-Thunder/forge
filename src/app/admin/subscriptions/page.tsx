@@ -36,7 +36,7 @@ export const metadata: Metadata = { title: "Subscriptions" };
 const FILTER_PARAMS = ["status", "plan", "source", "environment", "ending"] as const;
 
 function SourceBadge({ subscription }: { subscription: AdminSubscriptionListItemDTO }) {
-  if (subscription.isDemo) return <DemoBadge />;
+  if (subscription.isDemo) return <DemoBadge label="Sample" />;
   if (subscription.source === "COMPLIMENTARY") return <ToneBadge tone="accent">Complimentary</ToneBadge>;
   return <ToneBadge tone="info">Paid</ToneBadge>;
 }
@@ -121,7 +121,7 @@ export default async function AdminSubscriptionsPage({ searchParams }: PageProps
           <StatCard
             label="Active members"
             value={formatNumber(summary.total)}
-            hint="Real accounts with a running membership"
+            hint="Genuine accounts whose membership gives access now"
             icon={BadgeCheckIcon}
           />
           {summary.plans.map((plan) => (
@@ -129,7 +129,11 @@ export default async function AdminSubscriptionsPage({ searchParams }: PageProps
               key={plan.plan}
               label={SUBSCRIPTION_PLAN_LABELS[plan.plan]}
               value={formatNumber(plan.paidLive)}
-              hint={`Paid live · ${formatNumber(plan.paidTest)} test mode · ${formatNumber(plan.complimentary)} complimentary`}
+              hint={
+                summary.testModeVisible
+                  ? `Paid live · ${formatNumber(plan.paidTest)} test mode · ${formatNumber(plan.complimentary)} complimentary`
+                  : `Paid live · ${formatNumber(plan.complimentary)} complimentary`
+              }
             />
           ))}
         </StatGrid>
@@ -153,7 +157,7 @@ export default async function AdminSubscriptionsPage({ searchParams }: PageProps
                 options: [
                   { value: "PAYMENT", label: "Paid" },
                   { value: "COMPLIMENTARY", label: "Complimentary" },
-                  { value: "DEMO", label: "Demo (showcase)" },
+                  { value: "DEMO", label: "Sample (simulated)" },
                 ],
               },
               {

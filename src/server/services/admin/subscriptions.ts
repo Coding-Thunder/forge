@@ -13,20 +13,24 @@ import {
 import type { PageParams, Paginated } from "@/lib/pagination";
 import { SUBSCRIPTION_ENDING_WINDOWS } from "@/lib/validation/admin";
 import { searchParamEnum, type SearchParamsRecord } from "@/lib/validation/common";
+import { activeMembershipQuery } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
 import { toIso, toIsoOrNull } from "@/server/db/dto";
 import { paginateModel } from "@/server/db/pagination";
 import { SubscriptionModel, type SubscriptionAttrs } from "@/server/models/subscription";
+import { SUBSCRIPTION_REFERENCES, countGenuine, scopedStages } from "@/server/services/analytics/genuine";
+import { isTestModeVisible } from "@/server/services/analytics/shared";
 import { assertAdminPermission, loadUserRefs, userRefOrMissing, type AdminUserRefDTO, type AdminViewer } from "./shared";
 
 /**
  * Membership records for the admin console (F8, admin.subscriptions.manage).
  * Read-only: grants and revocations happen on the member's user page through
- * F7's membership service. Demo memberships are a separate "Demo" source and
- * never mix with real ones.
+ * F7's membership service. Sample memberships are a separate "Sample" source
+ * and never mix with genuine ones; the summary counts genuine memberships
+ * only (§17, services/analytics/genuine.ts).
  */
 
-/** Paid, complimentary, or the labelled demo records. */
+/** Paid, complimentary, or the labelled sample records ("DEMO"). */
 export const SUBSCRIPTION_SOURCE_FILTERS = ["PAYMENT", "COMPLIMENTARY", "DEMO"] as const;
 export type SubscriptionSourceFilter = (typeof SUBSCRIPTION_SOURCE_FILTERS)[number];
 
@@ -119,16 +123,27 @@ export async function listAdminSubscriptions(
 
 export interface ActiveMembersSummaryDTO {
   plans: Array<{ plan: SubscriptionPlan; paidLive: number; paidTest: number; complimentary: number }>;
+  /** Genuine members whose membership gives access now (the §18 ACTIVE rule). */
   total: number;
+  /** Whether the page shows the test-mode counts (`isTestModeVisible`). */
+  testModeVisible: boolean;
 }
 
-/** Running real memberships by plan: paid (live / test kept apart) and complimentary. */
+/**
+ * Running genuine memberships by plan: paid (live / test kept apart) and
+ * complimentary. The total counts memberships that give access in this
+ * process (`activeMembershipQuery`), so a test-mode membership, which gives
+ * none in a real production deployment, is never counted there.
+ */
 export async function getActiveMembersSummary(viewer: AdminViewer, now: Date = new Date()): Promise<ActiveMembersSummaryDTO> {
   assertAdminPermission(viewer, "admin.subscriptions.manage");
   await connectDB();
-  const rows = await SubscriptionModel.aggregate<{ _id: { plan: string; source: string; environment: string }; count: number }>([
-    { $match: { isDemo: false, status: "ACTIVE", currentPeriodEnd: { $gt: now } } },
-    { $group: { _id: { plan: "$plan", source: "$source", environment: "$environment" }, count: { $sum: 1 } } },
+  const [rows, total] = await Promise.all([
+    SubscriptionModel.aggregate<{ _id: { plan: string; source: string; environment: string }; count: number }>([
+      ...scopedStages("production", { status: "ACTIVE", currentPeriodEnd: { $gt: now } }, SUBSCRIPTION_REFERENCES),
+      { $group: { _id: { plan: "$plan", source: "$source", environment: "$environment" }, count: { $sum: 1 } } },
+    ]),
+    countGenuine(SubscriptionModel, activeMembershipQuery(now), SUBSCRIPTION_REFERENCES),
   ]);
   const plans = SUBSCRIPTION_PLANS.map((plan) => {
     const entry = { plan, paidLive: 0, paidTest: 0, complimentary: 0 };
@@ -140,5 +155,5 @@ export async function getActiveMembersSummary(viewer: AdminViewer, now: Date = n
     }
     return entry;
   });
-  return { plans, total: rows.reduce((sum, row) => sum + row.count, 0) };
+  return { plans, total, testModeVisible: isTestModeVisible(plans.reduce((sum, entry) => sum + entry.paidTest, 0)) };
 }

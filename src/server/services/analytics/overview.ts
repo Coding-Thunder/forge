@@ -11,12 +11,14 @@ import { ProposalModel } from "@/server/models/proposal";
 import { ReportModel } from "@/server/models/report";
 import { TransactionModel } from "@/server/models/transaction";
 import { UserModel } from "@/server/models/user";
+import { CONTRACT_REFERENCES, JOB_REFERENCES, PROPOSAL_REFERENCES, countScoped, scopedStages } from "./genuine";
 import {
   STAFF_ROLES,
   assertAnalyticsAccess,
   bucketKey,
   cachedAnalytics,
   dateTruncExpression,
+  isTestModeVisible,
   rate,
   scopeMatch,
   timeBuckets,
@@ -28,12 +30,18 @@ import {
 /**
  * Admin overview metrics (F8, /admin).
  *
+ * The production scope counts genuine records only (./genuine.ts): genuine
+ * registered users (sample and staff accounts excluded), genuine applications
+ * and completed projects (both parties and the job genuine) and actual
+ * subscription revenue. The demo scope counts the sample records and computes
+ * no money at all (§17: simulated activity is never presented as revenue).
+ *
  * Money rules (§17, §21): payment volume is milestone payments collected
  * through Razorpay; subscription revenue is captured membership payments
- * minus their refunds. Both are split by Razorpay environment (LIVE and TEST
- * are never added together), complimentary memberships and off-platform
- * records never count as money, and the production scope never includes demo
- * records.
+ * minus their refunds. Both are split by Razorpay environment: LIVE is the
+ * actual figure, TEST (test keys, no real money) is shown apart only where
+ * `isTestModeVisible` allows and never added to LIVE. Complimentary
+ * memberships and off-platform records never count as money.
  */
 
 export const MONEY_ENVIRONMENTS = ["LIVE", "TEST"] as const;
@@ -55,32 +63,37 @@ export type MoneyByEnvironment = Record<MoneyEnvironment, MoneyTotalsDTO>;
 export interface OverviewMetricsDTO {
   scope: AnalyticsScope;
   generatedAt: string;
+  /** Registered users: staff and deleted accounts excluded. */
   users: { total: number; activeFreelancers: number; activeClients: number; newLast30Days: number };
   jobs: { published: number; open: number };
+  /** Proposals; in the production scope only from genuine freelancers to genuine jobs. */
   applications: { total: number };
+  /** In the production scope only contracts whose parties and job are genuine. */
   contracts: { active: number; disputed: number; completed: number };
-  /** Milestone payments collected through Razorpay. */
-  paymentVolume: MoneyByEnvironment;
-  /** Membership payments, net of refunds. */
-  subscriptionRevenue: MoneyByEnvironment;
-  /** Off-platform payment records: counted, never added to any money total. */
-  offPlatformRecords: number;
+  /** Milestone payments collected through Razorpay (null in the demo scope). */
+  paymentVolume: MoneyByEnvironment | null;
+  /** Membership payments, net of refunds (null in the demo scope). LIVE is the actual revenue. */
+  subscriptionRevenue: MoneyByEnvironment | null;
+  /** Off-platform payment records: counted, never added to any money total (null in the demo scope). */
+  offPlatformRecords: number | null;
+  /** Whether the page shows the TEST figures next to LIVE (`isTestModeVisible`; false in the demo scope). */
+  testModeVisible: boolean;
   conversions: {
-    /** Members (non-staff sign-ups) who completed onboarding. */
+    /** Registered users who completed onboarding. */
     signupToOnboarding: RateDTO;
     /** Published jobs that hired at least one freelancer. */
     jobToHire: RateDTO;
     /** Proposals per published job (null without published jobs). */
     proposalsPerJob: number | null;
-    /** Sign-ups who paid for a membership at least once, per environment. */
-    signupToPaidMembership: Record<MoneyEnvironment, RateDTO>;
+    /** Sign-ups who paid for a membership at least once, per environment (null in the demo scope). */
+    signupToPaidMembership: Record<MoneyEnvironment, RateDTO> | null;
   };
   queues: { openReports: number; openDisputes: number };
 }
 
 const OPEN_DISPUTE_STATUSES: DisputeStatus[] = ["OPEN", "UNDER_REVIEW"];
 
-/** Members of the marketplace (staff accounts excluded, deleted accounts excluded). */
+/** Registered users of the marketplace in the scope (staff accounts excluded, deleted accounts excluded). */
 export function memberUsersMatch(scope: AnalyticsScope) {
   return { ...scopeMatch(scope), deletedAt: null, role: { $nin: [...STAFF_ROLES] } };
 }
@@ -104,14 +117,14 @@ interface MoneyRow {
 }
 
 /**
- * Razorpay payments of the two money kinds plus their refunds, grouped by
- * environment, the kind of the original payment and whether it is a refund.
+ * Genuine Razorpay payments of the two money kinds plus their refunds, grouped
+ * by environment, the kind of the original payment and whether it is a refund.
  */
-async function moneyRows(scope: AnalyticsScope): Promise<MoneyRow[]> {
+async function moneyRows(): Promise<MoneyRow[]> {
   const pipeline: PipelineStage[] = [
     {
       $match: {
-        ...scopeMatch(scope),
+        ...scopeMatch("production"),
         provider: "RAZORPAY",
         environment: { $in: [...MONEY_ENVIRONMENTS] },
         $or: [
@@ -166,11 +179,12 @@ function moneyFor(rows: MoneyRow[], kind: "SUBSCRIPTION_PAYMENT" | "MILESTONE_PA
   return totals;
 }
 
-async function payingMembers(scope: AnalyticsScope): Promise<Record<MoneyEnvironment, number>> {
+/** Genuine accounts with at least one captured membership payment, per environment. */
+async function payingMembers(): Promise<Record<MoneyEnvironment, number>> {
   const rows = await TransactionModel.aggregate<{ _id: string; users: number }>([
     {
       $match: {
-        ...scopeMatch(scope),
+        ...scopeMatch("production"),
         kind: "SUBSCRIPTION_PAYMENT",
         provider: "RAZORPAY",
         status: { $in: ["CAPTURED", "REFUNDED"] },
@@ -185,6 +199,28 @@ async function payingMembers(scope: AnalyticsScope): Promise<Record<MoneyEnviron
   return result;
 }
 
+interface GenuineMoney {
+  subscriptionRevenue: MoneyByEnvironment;
+  paymentVolume: MoneyByEnvironment;
+  offPlatformRecords: number;
+  payers: Record<MoneyEnvironment, number>;
+}
+
+/** The money figures, genuine records only: the production scope's (the demo scope has none). */
+async function loadGenuineMoney(): Promise<GenuineMoney> {
+  const [rows, payers, offPlatformRecords] = await Promise.all([
+    moneyRows(),
+    payingMembers(),
+    TransactionModel.countDocuments({ ...scopeMatch("production"), kind: "MILESTONE_OFF_PLATFORM_RECORD" }),
+  ]);
+  return {
+    subscriptionRevenue: moneyFor(rows, "SUBSCRIPTION_PAYMENT"),
+    paymentVolume: moneyFor(rows, "MILESTONE_PAYMENT"),
+    offPlatformRecords,
+    payers,
+  };
+}
+
 async function loadOverview(scope: AnalyticsScope): Promise<OverviewMetricsDTO> {
   await connectDB();
   const realm = scopeMatch(scope);
@@ -196,6 +232,7 @@ async function loadOverview(scope: AnalyticsScope): Promise<OverviewMetricsDTO> 
     status: "ACTIVE" as const,
     "onboarding.completedAt": { $ne: null },
   });
+  const published = { publishedAt: { $ne: null } };
 
   const [
     totalUsers,
@@ -210,29 +247,25 @@ async function loadOverview(scope: AnalyticsScope): Promise<OverviewMetricsDTO> 
     activeContracts,
     disputedContracts,
     completedContracts,
-    offPlatformRecords,
     openReports,
     openDisputes,
-    rows,
-    payers,
+    money,
   ] = await Promise.all([
     UserModel.countDocuments(members),
     UserModel.countDocuments(activeMember("FREELANCER")),
     UserModel.countDocuments(activeMember("CLIENT")),
     UserModel.countDocuments({ ...members, createdAt: { $gte: thirtyDaysAgo } }),
     UserModel.countDocuments({ ...members, "onboarding.completedAt": { $ne: null } }),
-    JobModel.countDocuments({ ...realm, publishedAt: { $ne: null } }),
-    JobModel.countDocuments({ ...realm, status: "OPEN", "moderation.status": { $ne: "REMOVED" }, deletedAt: null }),
-    JobModel.countDocuments({ ...realm, publishedAt: { $ne: null }, hiredCount: { $gt: 0 } }),
-    ProposalModel.countDocuments(realm),
-    ContractModel.countDocuments({ ...realm, status: "ACTIVE" }),
-    ContractModel.countDocuments({ ...realm, status: "DISPUTED" }),
-    ContractModel.countDocuments({ ...realm, status: "COMPLETED" }),
-    TransactionModel.countDocuments({ ...realm, kind: "MILESTONE_OFF_PLATFORM_RECORD" }),
+    countScoped(JobModel, scope, published, JOB_REFERENCES),
+    countScoped(JobModel, scope, { status: "OPEN", "moderation.status": { $ne: "REMOVED" }, deletedAt: null }, JOB_REFERENCES),
+    countScoped(JobModel, scope, { ...published, hiredCount: { $gt: 0 } }, JOB_REFERENCES),
+    countScoped(ProposalModel, scope, {}, PROPOSAL_REFERENCES),
+    countScoped(ContractModel, scope, { status: "ACTIVE" }, CONTRACT_REFERENCES),
+    countScoped(ContractModel, scope, { status: "DISPUTED" }, CONTRACT_REFERENCES),
+    countScoped(ContractModel, scope, { status: "COMPLETED" }, CONTRACT_REFERENCES),
     ReportModel.countDocuments({ ...realm, status: "OPEN" }),
     DisputeModel.countDocuments({ ...realm, status: { $in: OPEN_DISPUTE_STATUSES } }),
-    moneyRows(scope),
-    payingMembers(scope),
+    scope === "production" ? loadGenuineMoney() : null,
   ]);
 
   return {
@@ -242,14 +275,15 @@ async function loadOverview(scope: AnalyticsScope): Promise<OverviewMetricsDTO> 
     jobs: { published: publishedJobs, open: openJobs },
     applications: { total: applications },
     contracts: { active: activeContracts, disputed: disputedContracts, completed: completedContracts },
-    paymentVolume: moneyFor(rows, "MILESTONE_PAYMENT"),
-    subscriptionRevenue: moneyFor(rows, "SUBSCRIPTION_PAYMENT"),
-    offPlatformRecords,
+    paymentVolume: money?.paymentVolume ?? null,
+    subscriptionRevenue: money?.subscriptionRevenue ?? null,
+    offPlatformRecords: money?.offPlatformRecords ?? null,
+    testModeVisible: money !== null && isTestModeVisible(money.subscriptionRevenue.TEST.payments + money.paymentVolume.TEST.payments),
     conversions: {
       signupToOnboarding: rate(onboarded, totalUsers),
       jobToHire: rate(hiredJobs, publishedJobs),
       proposalsPerJob: publishedJobs > 0 ? applications / publishedJobs : null,
-      signupToPaidMembership: { LIVE: rate(payers.LIVE, totalUsers), TEST: rate(payers.TEST, totalUsers) },
+      signupToPaidMembership: money ? { LIVE: rate(money.payers.LIVE, totalUsers), TEST: rate(money.payers.TEST, totalUsers) } : null,
     },
     queues: { openReports, openDisputes },
   };
@@ -267,9 +301,9 @@ export interface GrowthPointDTO {
   key: string;
   label: string;
   short: string;
-  /** New member sign-ups (staff excluded). */
+  /** New sign-ups (staff excluded). */
   users: number;
-  /** Jobs first published. */
+  /** Jobs first published (in the production scope, by genuine clients). */
   jobs: number;
 }
 
@@ -284,8 +318,9 @@ interface BucketRow {
   count: number;
 }
 
-function growthPipeline(match: Record<string, unknown>, field: string, interval: GrowthInterval): PipelineStage[] {
-  return [{ $match: match }, { $group: { _id: dateTruncExpression(`$${field}`, interval), count: { $sum: 1 } } }];
+/** `stages` (the scope's records), then one count per bucket of `field`. */
+function growthPipeline(stages: PipelineStage[], field: string, interval: GrowthInterval): PipelineStage[] {
+  return [...stages, { $group: { _id: dateTruncExpression(`$${field}`, interval), count: { $sum: 1 } } }];
 }
 
 function byBucket(rows: BucketRow[]): Map<string, number> {
@@ -297,8 +332,12 @@ async function loadGrowth(scope: AnalyticsScope, interval: GrowthInterval): Prom
   const buckets = timeBuckets(interval);
   const since = buckets[0].start;
   const [userRows, jobRows] = await Promise.all([
-    UserModel.aggregate<BucketRow>(growthPipeline({ ...memberUsersMatch(scope), createdAt: { $gte: since } }, "createdAt", interval)),
-    JobModel.aggregate<BucketRow>(growthPipeline({ ...scopeMatch(scope), publishedAt: { $gte: since } }, "publishedAt", interval)),
+    UserModel.aggregate<BucketRow>(
+      growthPipeline([{ $match: { ...memberUsersMatch(scope), createdAt: { $gte: since } } }], "createdAt", interval),
+    ),
+    JobModel.aggregate<BucketRow>(
+      growthPipeline(scopedStages(scope, { publishedAt: { $gte: since } }, JOB_REFERENCES), "publishedAt", interval),
+    ),
   ]);
   const users = byBucket(userRows);
   const jobs = byBucket(jobRows);

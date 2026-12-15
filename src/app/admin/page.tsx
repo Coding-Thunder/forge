@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { Route } from "next";
+import type * as React from "react";
 import Link from "next/link";
 import {
   BriefcaseBusinessIcon,
@@ -13,6 +14,7 @@ import {
 import { ColumnChart } from "@/components/admin/charts";
 import { formatRate } from "@/components/admin/format";
 import { adminHref } from "@/components/admin/href";
+import { MarketplaceInventory } from "@/components/admin/marketplace-inventory";
 import { PaymentConfigurationSummary } from "@/components/admin/payment-configuration";
 import { DemoScopeNotice } from "@/components/admin/scope-notice";
 import { SegmentedLinks } from "@/components/admin/segmented-links";
@@ -26,21 +28,47 @@ import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { StatusBadge, ToneBadge } from "@/components/shared/status-badge";
 import { REPORT_REASON_LABELS, REPORT_TARGET_TYPE_LABELS, ROLE_LABELS } from "@/lib/domain/enums";
 import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { GROWTH_INTERVALS, GROWTH_INTERVAL_LABELS } from "@/lib/validation/admin";
 import { requireRole } from "@/server/auth/viewer";
 import { getPaymentConfiguration } from "@/server/services/admin/payments";
-import { getGrowthSeries, getOpenQueues, getOverviewMetrics, listRecentRegistrations } from "@/server/services/analytics/overview";
+import { getMarketplaceInventory } from "@/server/services/analytics/inventory";
+import {
+  getGrowthSeries,
+  getOpenQueues,
+  getOverviewMetrics,
+  listRecentRegistrations,
+  type MoneyByEnvironment,
+} from "@/server/services/analytics/overview";
 import { parseAnalyticsScope, parseGrowthInterval } from "@/server/services/analytics/shared";
 
 export const metadata: Metadata = { title: "Admin overview" };
+
+/** Shown where the sample scope has no figure: sample accounts never pay (§17). */
+const NOT_APPLICABLE = "Not applicable to sample data";
+
+/** Card labels per scope: genuine figures say so; sample figures never borrow the genuine names. */
+const LABELS = {
+  production: {
+    users: "Genuine registered users",
+    applications: "Genuine applications",
+    completed: "Genuine completed projects",
+  },
+  demo: {
+    users: "Sample accounts",
+    applications: "Sample applications",
+    completed: "Sample completed projects",
+  },
+} as const;
 
 export default async function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {
   const viewer = await requireRole(["ADMIN", "SUPER_ADMIN"]);
   const query = await searchParams;
   const scope = parseAnalyticsScope(query.scope);
   const interval = parseGrowthInterval(query.interval, "week");
-  const [metrics, growth, recent, queues, payments] = await Promise.all([
+  const [metrics, inventory, growth, recent, queues, payments] = await Promise.all([
     getOverviewMetrics(viewer, scope),
+    getMarketplaceInventory(viewer),
     getGrowthSeries(viewer, scope, interval),
     listRecentRegistrations(viewer, scope, 8),
     getOpenQueues(viewer, scope, 5),
@@ -49,6 +77,8 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
   const demo = scope === "demo";
   const scopeParam = demo ? "demo" : null;
   const simulated = demo ? <DemoBadge label="Simulated" /> : undefined;
+  const labels = LABELS[scope];
+  const paidMembership = metrics.conversions.signupToPaidMembership;
 
   return (
     <>
@@ -60,8 +90,8 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             label="Data shown"
             active={scope}
             options={[
-              { value: "production", label: "Production", href: adminHref("/admin", { interval: query.interval ? interval : null }) },
-              { value: "demo", label: "Demo (simulated)", href: adminHref("/admin", { scope: "demo", interval: query.interval ? interval : null }) },
+              { value: "production", label: "Genuine", href: adminHref("/admin", { interval: query.interval ? interval : null }) },
+              { value: "demo", label: "Sample data", href: adminHref("/admin", { scope: "demo", interval: query.interval ? interval : null }) },
             ]}
           />
         }
@@ -69,12 +99,17 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
       <div className="space-y-6">
         {demo ? <DemoScopeNotice /> : null}
         <PaymentConfigurationSummary config={payments} />
+        <MarketplaceInventory inventory={inventory} />
 
         <StatGrid>
           <StatCard
-            label="Registered members"
+            label={labels.users}
             value={formatNumber(metrics.users.total)}
-            hint={`${formatNumber(metrics.users.newLast30Days)} in the last 30 days · staff not counted`}
+            hint={
+              demo
+                ? `${formatNumber(metrics.users.newLast30Days)} in the last 30 days`
+                : `Sample and staff accounts are not counted · ${formatNumber(metrics.users.newLast30Days)} in the last 30 days`
+            }
             icon={UsersRoundIcon}
             badge={simulated}
             href={adminHref("/admin/users", { data: scopeParam })}
@@ -102,9 +137,9 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             href={adminHref("/admin/jobs", { data: scopeParam })}
           />
           <StatCard
-            label="Applications"
+            label={labels.applications}
             value={formatNumber(metrics.applications.total)}
-            hint="Proposals sent, all time"
+            hint={demo ? "Sample proposals, all time" : "Proposals from genuine freelancers to genuine jobs, all time"}
             icon={FileTextIcon}
             badge={simulated}
             href={adminHref("/admin/applications", { data: scopeParam })}
@@ -118,9 +153,9 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             href={adminHref("/admin/contracts", { status: "ACTIVE", data: scopeParam })}
           />
           <StatCard
-            label="Completed projects"
+            label={labels.completed}
             value={formatNumber(metrics.contracts.completed)}
-            hint="Contracts completed"
+            hint={demo ? "Sample contracts completed" : "Completed contracts between genuine accounts"}
             icon={HandshakeIcon}
             badge={simulated}
             href={adminHref("/admin/contracts", { status: "COMPLETED", data: scopeParam })}
@@ -137,19 +172,29 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
         <div className="grid gap-4 lg:grid-cols-2">
           <Section
             variant="card"
-            title="Membership revenue"
-            description="Membership payments captured through Razorpay, minus refunds. Complimentary months are never revenue."
-            actions={simulated}
+            title="Subscription revenue (actual)"
+            description="Live membership payments captured through Razorpay, minus refunds. Complimentary months and sample records are never revenue."
           >
-            <MoneyByEnvironment totals={metrics.subscriptionRevenue} />
+            {metrics.subscriptionRevenue ? (
+              <EnvironmentTotals totals={metrics.subscriptionRevenue} testModeVisible={metrics.testModeVisible} />
+            ) : (
+              <NotApplicable>Sample accounts never pay, so there is no revenue to show.</NotApplicable>
+            )}
           </Section>
           <Section
             variant="card"
             title="Milestone payment volume"
-            description={`Milestone payments collected through Razorpay. ${formatNumber(metrics.offPlatformRecords)} off-platform records are not counted as volume.`}
-            actions={simulated}
+            description={
+              metrics.offPlatformRecords === null
+                ? "Milestone payments collected through Razorpay."
+                : `Milestone payments collected through Razorpay. ${formatNumber(metrics.offPlatformRecords)} off-platform records are not counted as volume.`
+            }
           >
-            <MoneyByEnvironment totals={metrics.paymentVolume} />
+            {metrics.paymentVolume ? (
+              <EnvironmentTotals totals={metrics.paymentVolume} testModeVisible={metrics.testModeVisible} />
+            ) : (
+              <NotApplicable>Sample contracts never move money, so there is no payment volume to show.</NotApplicable>
+            )}
           </Section>
         </div>
 
@@ -157,7 +202,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
           <StatCard
             label="Sign-up to onboarding complete"
             value={formatRate(metrics.conversions.signupToOnboarding.rate)}
-            hint={`${formatNumber(metrics.conversions.signupToOnboarding.numerator)} of ${formatNumber(metrics.conversions.signupToOnboarding.denominator)} members`}
+            hint={`${formatNumber(metrics.conversions.signupToOnboarding.numerator)} of ${formatNumber(metrics.conversions.signupToOnboarding.denominator)} accounts`}
             badge={simulated}
           />
           <StatCard
@@ -174,16 +219,21 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
           />
           <StatCard
             label="Sign-up to paid membership"
-            value={formatRate(metrics.conversions.signupToPaidMembership.LIVE.rate)}
-            hint={`Live payments · test mode: ${formatRate(metrics.conversions.signupToPaidMembership.TEST.rate)}`}
-            badge={simulated}
+            value={paidMembership ? formatRate(paidMembership.LIVE.rate) : "—"}
+            hint={
+              paidMembership
+                ? metrics.testModeVisible
+                  ? `Live payments · test mode: ${formatRate(paidMembership.TEST.rate)}`
+                  : "Live payments"
+                : NOT_APPLICABLE
+            }
           />
         </StatGrid>
 
         <Section
           variant="card"
           title="Growth"
-          description="New member sign-ups and newly published jobs, India time."
+          description="New sign-ups and newly published jobs, India time."
           actions={
             <SegmentedLinks
               label="Interval"
@@ -200,7 +250,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             <div className="min-w-0 space-y-2">
               <h3 className="type-label text-foreground">Sign-ups</h3>
               <ColumnChart
-                title={`New member sign-ups, ${GROWTH_INTERVAL_LABELS[interval].toLowerCase()}`}
+                title={`New sign-ups, ${GROWTH_INTERVAL_LABELS[interval].toLowerCase()}`}
                 data={growth.points}
                 xKey="short"
                 labelKey="label"
@@ -303,10 +353,25 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
   );
 }
 
-function MoneyByEnvironment({ totals }: { totals: { LIVE: MoneyTotals; TEST: MoneyTotals } }) {
+/** "Not applicable to sample data", with the reason. */
+function NotApplicable({ children }: { children: React.ReactNode }) {
   return (
-    <dl className="grid gap-4 sm:grid-cols-2">
-      {(["LIVE", "TEST"] as const).map((environment) => (
+    <p className="text-sm text-muted-foreground">
+      <span className="font-medium text-foreground">{NOT_APPLICABLE}.</span> {children}
+    </p>
+  );
+}
+
+/**
+ * LIVE (the actual figure) first; TEST beside it only while `testModeVisible`
+ * (§21), labelled "Test mode" and never added to LIVE. LIVE shows ₹0 rather
+ * than nothing before the first payment.
+ */
+function EnvironmentTotals({ totals, testModeVisible }: { totals: MoneyByEnvironment; testModeVisible: boolean }) {
+  const environments = testModeVisible ? (["LIVE", "TEST"] as const) : (["LIVE"] as const);
+  return (
+    <dl className={cn("grid gap-4", testModeVisible && "sm:grid-cols-2")}>
+      {environments.map((environment) => (
         <div key={environment} className="space-y-1 rounded-lg border p-3">
           <dt className="flex items-center gap-2">
             <StatusBadge kind="paymentEnvironment" status={environment} />
@@ -318,15 +383,11 @@ function MoneyByEnvironment({ totals }: { totals: { LIVE: MoneyTotals; TEST: Mon
             {formatNumber(totals[environment].payments)} payments · <Money amount={totals[environment].gross} /> captured ·{" "}
             <Money amount={totals[environment].refunded} /> refunded
           </dd>
+          {environment === "TEST" ? (
+            <dd className="type-caption text-muted-foreground">Razorpay test mode: no real money moved. Never added to live figures.</dd>
+          ) : null}
         </div>
       ))}
     </dl>
   );
-}
-
-interface MoneyTotals {
-  gross: number;
-  refunded: number;
-  net: number;
-  payments: number;
 }

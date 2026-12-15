@@ -7,7 +7,7 @@ import { JobInvitationModel } from "@/server/models/job-invitation";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
 import { runMaintenance } from "@/server/services/billing/maintenance";
-import { createActor, createJobInvitation, createSubscription, daysFromNow } from "../../factories";
+import { createActor, createJobInvitation, createSubscription, createTransaction, daysFromNow } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { TEST_CRON_SECRET } from "../../helpers/env";
 
@@ -53,23 +53,35 @@ describe("runMaintenance", () => {
       reconciledPayments: 0,
       staleCheckouts: 1,
       expiredInvitations: 0,
+      expiredSampleInvitations: 0,
       failed: [],
     });
     expect(Date.parse(report.finishedAt)).toBeGreaterThanOrEqual(Date.parse(report.startedAt));
     expect(await runMaintenance()).toMatchObject({ expiredMemberships: 0, renewalReminders: 0, staleCheckouts: 0, failed: [] });
   });
 
-  it("writes EXPIRED on pending job invitations past their expiry, and only on those", async () => {
+  it("writes EXPIRED on pending job invitations past their expiry, and only on those, counting sample ones apart", async () => {
     const due = await createJobInvitation({ expiresAt: daysFromNow(-1) });
     const open = await createJobInvitation({ expiresAt: daysFromNow(3) });
     const answered = await createJobInvitation({ expiresAt: daysFromNow(-2), status: "DECLINED" });
+    const sample = await createJobInvitation({ expiresAt: daysFromNow(-1), isDemo: true });
 
     const report = await runMaintenance();
-    expect(report).toMatchObject({ expiredInvitations: 1, failed: [] });
+    expect(report).toMatchObject({ expiredInvitations: 1, expiredSampleInvitations: 1, failed: [] });
     expect((await JobInvitationModel.findById(due._id).lean())?.status).toBe("EXPIRED");
     expect((await JobInvitationModel.findById(open._id).lean())?.status).toBe("PENDING");
     expect((await JobInvitationModel.findById(answered._id).lean())?.status).toBe("DECLINED");
-    expect((await runMaintenance()).expiredInvitations).toBe(0);
+    expect((await JobInvitationModel.findById(sample._id).lean())?.status).toBe("EXPIRED");
+    expect(await runMaintenance()).toMatchObject({ expiredInvitations: 0, expiredSampleInvitations: 0 });
+  });
+
+  it("never fails a sample checkout: sample records never reach Razorpay", async () => {
+    await seedDueWork();
+    const sample = await createTransaction({ isDemo: true, status: "CREATED", razorpayPaymentId: undefined, capturedAt: null });
+    await TransactionModel.collection.updateOne({ _id: sample._id }, { $set: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+
+    expect(await runMaintenance()).toMatchObject({ staleCheckouts: 1, failed: [] });
+    expect((await TransactionModel.findById(sample._id).lean())?.status).toBe("CREATED");
   });
 
   it("keeps going when one job fails and names it", async () => {

@@ -15,7 +15,7 @@ import * as announcementsAdmin from "@/server/services/announcements/admin";
 import { getActiveAnnouncements } from "@/server/services/announcements/read";
 import { listCategories, listSkills } from "@/server/services/taxonomy";
 import * as taxonomyAdmin from "@/server/services/taxonomy/admin";
-import { actorFromUser, createAdminUser } from "../../factories";
+import { actorFromUser, createAdminUser, createCategory, createJob, createSkill } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { catchError } from "../../helpers/errors";
 import { getRevalidatePathCalls } from "../../helpers/next";
@@ -77,6 +77,24 @@ describe("categories", () => {
     expect(overview.categories.map((item) => [item.slug, item.isActive])).toEqual([
       ["design", true],
       ["web-mobile", false],
+    ]);
+  });
+
+  it("counts each category's jobs by realm, never summed, leaving out deleted jobs", async () => {
+    const admin = actorFromUser(await createAdminUser());
+    const web = await createCategory({ name: "Web development", slug: "web-development", order: 1 });
+    await createCategory({ name: "Design", slug: "design", order: 2 });
+    const inWeb = { category: web._id, skills: [(await createSkill({ category: web._id }))._id] };
+    await createJob(inWeb);
+    await createJob({ ...inWeb, status: "CLOSED" });
+    await createJob({ ...inWeb, deletedAt: new Date() });
+    await createJob({ ...inWeb, isDemo: true });
+    await createJob({ ...inWeb, isDemo: true, deletedAt: new Date() });
+
+    const overview = await taxonomyAdmin.getAdminTaxonomy(admin);
+    expect(overview.categories.map((item) => [item.slug, item.jobCount])).toEqual([
+      ["web-development", { genuine: 2, sample: 1 }],
+      ["design", { genuine: 0, sample: 0 }],
     ]);
   });
 

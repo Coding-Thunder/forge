@@ -1,5 +1,6 @@
 import "server-only";
 import type { Role } from "@/lib/domain/enums";
+import { env, isRealProductionEnv, type ServerEnv } from "@/lib/env";
 import {
   ANALYTICS_SCOPES,
   GROWTH_INTERVALS,
@@ -15,11 +16,14 @@ import { ForbiddenError } from "@/server/errors";
 /**
  * Shared pieces of the admin analytics (F8).
  *
- * Every function takes a scope: "production" reads only real records
- * (`isDemo: false`), "demo" only the labelled demo records (§17). Every number
- * comes from a MongoDB aggregation or count; nothing is estimated. Time
- * buckets are calendar days, Monday-start weeks and months in Asia/Kolkata.
- * Heavy aggregations are cached for 60 seconds per scope.
+ * Every function takes a scope (§17): "production" (shown as "Genuine") reads
+ * only genuine records (`isDemo: false`, references checked by ./genuine.ts),
+ * "demo" (shown as "Sample data") only the labelled sample records, and never
+ * any money. The two are never mixed; only the marketplace inventory shows
+ * both realms, side by side and never summed. Every number comes from a
+ * MongoDB aggregation or count; nothing is estimated. Time buckets are
+ * calendar days, Monday-start weeks and months in Asia/Kolkata. Heavy
+ * aggregations are cached for 60 seconds per scope.
  */
 
 export type { AnalyticsScope, GrowthInterval };
@@ -52,14 +56,33 @@ export function scopeMatch(scope: AnalyticsScope): { isDemo: boolean } {
   return { isDemo: scope === "demo" };
 }
 
-/** Memoizes an aggregation for 60 seconds under "analytics:<name>:<scope>[:<part>...]". */
-export function cachedAnalytics<T>(name: string, scope: AnalyticsScope, load: () => Promise<T>, ...parts: string[]): Promise<T> {
+/**
+ * Memoizes an aggregation for 60 seconds under "analytics:<name>:<scope>[:<part>...]".
+ * "both" is the marketplace inventory, which keeps the two realms side by side.
+ */
+export function cachedAnalytics<T>(
+  name: string,
+  scope: AnalyticsScope | "both",
+  load: () => Promise<T>,
+  ...parts: string[]
+): Promise<T> {
   const key = ["analytics", name, scope, ...parts].join(":");
   return memoizeWithTtl(key, ANALYTICS_TTL_MS, load);
 }
 
 export function invalidateAnalyticsCache(): void {
   invalidateCache("analytics:*");
+}
+
+/**
+ * Whether the console shows TEST-mode (Razorpay test keys) figures next to
+ * LIVE ones (§21): always outside a real production deployment; in one, only
+ * while `testRows` (TEST records behind the figures) exist, so a stray test
+ * payment stays visible and explained. They are labelled "Test mode" and never
+ * added to LIVE.
+ */
+export function isTestModeVisible(testRows: number, e: ServerEnv = env()): boolean {
+  return !isRealProductionEnv(e) || testRows > 0;
 }
 
 export interface TimeBucket {

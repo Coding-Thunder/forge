@@ -347,7 +347,8 @@ export function CategoryManager({ categories, skills }: { categories: AdminCateg
                     {category.description ? <p className="text-sm text-muted-foreground">{category.description}</p> : null}
                     <p className="type-caption text-muted-foreground">
                       {pluralize(category.activeSkillCount, "active skill")} of {category.skillCount} ·{" "}
-                      {pluralize(category.jobCount, "job")}
+                      {pluralize(category.jobCount.genuine, "genuine job")}
+                      {category.jobCount.sample > 0 ? ` · ${pluralize(category.jobCount.sample, "sample job")}` : null}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1">

@@ -25,9 +25,11 @@ beforeEach(() => {
 const MINUTE = 60_000;
 
 /**
- * Production: 4 members (A client, B freelancer, C freelancer still onboarding
- * with a complimentary membership, D suspended freelancer) plus one admin.
- * Demo: a demo client and freelancer with one job, one proposal and a demo payment.
+ * Genuine: 4 registered users (A client, B freelancer, C freelancer still
+ * onboarding with a complimentary membership, D suspended freelancer) plus
+ * one admin. Sample: a sample client and freelancer with one job, one proposal
+ * and a sample membership payment as the seed writes it (provider MANUAL, no
+ * payment environment, never money).
  */
 async function seedFixture() {
   const adminUser = await createAdminUser();
@@ -89,18 +91,27 @@ async function seedFixture() {
     capturedAt: null,
   });
 
-  // Demo records.
+  // Sample records.
   const demoClient = await createUser({ role: "CLIENT", isDemo: true });
   const demoFreelancer = await createUser({ role: "FREELANCER", isDemo: true });
   const demoJob = await createJob({ client: demoClient._id, isDemo: true });
   await createProposal({ job: demoJob._id, freelancer: demoFreelancer._id, isDemo: true });
-  await createTransaction({ user: demoClient._id, environment: "LIVE", amount: 9_900, isDemo: true });
+  await createTransaction({
+    user: demoClient._id,
+    provider: "MANUAL",
+    environment: "NONE",
+    amount: 9_900,
+    notes: "Demo record",
+    razorpayOrderId: undefined,
+    razorpayPaymentId: undefined,
+    isDemo: true,
+  });
 
   return { admin: actorFromUser(adminUser), a, b, c, d };
 }
 
 describe("overview metrics", () => {
-  it("counts production records only, keeping live and test money apart", async () => {
+  it("counts genuine records only, keeping live and test money apart", async () => {
     const { admin } = await seedFixture();
     const metrics = await getOverviewMetrics(admin, "production");
 
@@ -123,11 +134,13 @@ describe("overview metrics", () => {
     expect(metrics.conversions.signupToOnboarding).toEqual({ numerator: 3, denominator: 4, rate: 0.75 });
     expect(metrics.conversions.jobToHire).toEqual({ numerator: 1, denominator: 3, rate: 1 / 3 });
     expect(metrics.conversions.proposalsPerJob).toBe(1);
-    expect(metrics.conversions.signupToPaidMembership.LIVE).toEqual({ numerator: 2, denominator: 4, rate: 0.5 });
-    expect(metrics.conversions.signupToPaidMembership.TEST).toEqual({ numerator: 1, denominator: 4, rate: 0.25 });
+    expect(metrics.conversions.signupToPaidMembership?.LIVE).toEqual({ numerator: 2, denominator: 4, rate: 0.5 });
+    expect(metrics.conversions.signupToPaidMembership?.TEST).toEqual({ numerator: 1, denominator: 4, rate: 0.25 });
+    // Outside a real production deployment the test-mode figures are shown, apart from LIVE.
+    expect(metrics.testModeVisible).toBe(true);
   });
 
-  it("reads only the demo records in the demo scope", async () => {
+  it("reads only the sample records in the demo scope, and no money at all", async () => {
     const { admin } = await seedFixture();
     const metrics = await getOverviewMetrics(admin, "demo");
 
@@ -136,9 +149,11 @@ describe("overview metrics", () => {
     expect(metrics.jobs).toEqual({ published: 1, open: 1 });
     expect(metrics.applications.total).toBe(1);
     expect(metrics.contracts).toEqual({ active: 0, disputed: 0, completed: 0 });
-    expect(metrics.subscriptionRevenue.LIVE).toEqual({ gross: 9_900, refunded: 0, net: 9_900, payments: 1 });
-    expect(metrics.paymentVolume.LIVE.gross).toBe(0);
-    expect(metrics.offPlatformRecords).toBe(0);
+    expect(metrics.subscriptionRevenue).toBeNull();
+    expect(metrics.paymentVolume).toBeNull();
+    expect(metrics.offPlatformRecords).toBeNull();
+    expect(metrics.conversions.signupToPaidMembership).toBeNull();
+    expect(metrics.testModeVisible).toBe(false);
     expect(metrics.queues).toEqual({ openReports: 0, openDisputes: 0 });
   });
 
@@ -180,22 +195,30 @@ describe("growth, registrations and queues", () => {
   });
 });
 
+/** The value, failing the test when it is null (narrows the type for the assertions after it). */
+function present<T>(value: T | null): T {
+  expect(value).not.toBeNull();
+  return value as T;
+}
+
 describe("analytics charts", () => {
   it("splits membership revenue and new versus renewing members by environment", async () => {
     const { admin } = await seedFixture();
     const charts = await getAnalyticsCharts(admin, "production");
     const total = (points: Array<{ amount: number }>) => points.reduce((sum, point) => sum + point.amount, 0);
+    const revenue = present(charts.membershipRevenue);
 
-    expect(total(charts.membershipRevenue.LIVE)).toBe(19_800);
-    expect(total(charts.membershipRevenue.TEST)).toBe(7_900);
-    const live = charts.newVsRenewing.LIVE.reduce(
+    expect(total(revenue.LIVE)).toBe(19_800);
+    expect(total(revenue.TEST)).toBe(7_900);
+    const live = present(charts.newVsRenewing).LIVE.reduce(
       (sum, point) => ({ newMembers: sum.newMembers + point.newMembers, renewals: sum.renewals + point.renewals }),
       { newMembers: 0, renewals: 0 },
     );
     expect(live).toEqual({ newMembers: 2, renewals: 1 });
+    expect(charts.testModeVisible).toBe(true);
 
-    expect(charts.activeMembersByPlan.find((row) => row.plan === "MONTHLY")).toMatchObject({ paidLive: 0, paidTest: 3, complimentary: 1 });
-    expect(Object.fromEntries(charts.membershipStatusMix.map((item) => [item.key, item.count]))).toMatchObject({
+    expect(present(charts.activeMembersByPlan).find((row) => row.plan === "MONTHLY")).toMatchObject({ paidLive: 0, paidTest: 3, complimentary: 1 });
+    expect(Object.fromEntries(present(charts.membershipStatusMix).map((item) => [item.key, item.count]))).toMatchObject({
       ACTIVE_PAID: 3,
       ACTIVE_COMPLIMENTARY: 1,
       NONE: 0,
@@ -210,12 +233,14 @@ describe("analytics charts", () => {
     expect(roles).toEqual({ freelancers: 3, clients: 1 });
   });
 
-  it("never mixes demo records into production charts", async () => {
+  it("shows sample activity in the demo scope but no membership or money figures", async () => {
     const { admin } = await seedFixture();
     const demo = await getAnalyticsCharts(admin, "demo");
-    expect(demo.membershipStatusMix).toEqual([{ key: "DEMO", label: "Showcase account", count: 2 }]);
-    expect(demo.activeMembersByPlan.every((row) => row.paidLive + row.paidTest + row.complimentary === 0)).toBe(true);
     expect(demo.proposalFunnel[0]?.count).toBe(1);
-    expect(demo.membershipRevenue.LIVE.reduce((sum, point) => sum + point.amount, 0)).toBe(9_900);
+    expect(demo.membershipRevenue).toBeNull();
+    expect(demo.newVsRenewing).toBeNull();
+    expect(demo.activeMembersByPlan).toBeNull();
+    expect(demo.membershipStatusMix).toBeNull();
+    expect(demo.testModeVisible).toBe(false);
   });
 });

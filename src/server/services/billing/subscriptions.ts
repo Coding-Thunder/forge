@@ -130,11 +130,15 @@ export async function sendRenewalReminders(now: Date = new Date()): Promise<numb
   return sent;
 }
 
-/** CREATED Razorpay checkouts older than 24 hours become FAILED ("Checkout expired"). Returns how many. */
+/**
+ * CREATED genuine Razorpay checkouts older than 24 hours become FAILED
+ * ("Checkout expired"). Returns how many. Sample records never reach Razorpay;
+ * `isDemo: false` keeps them out by rule as well (§17).
+ */
 export async function failStaleCheckouts(now: Date = new Date()): Promise<number> {
   await connectDB();
   const cutoff = new Date(now.getTime() - PENDING_CHECKOUT_WINDOW_MS);
-  const stale = await TransactionModel.find({ status: "CREATED", provider: "RAZORPAY", createdAt: { $lte: cutoff } })
+  const stale = await TransactionModel.find({ status: "CREATED", provider: "RAZORPAY", isDemo: false, createdAt: { $lte: cutoff } })
     .select({ _id: 1, kind: 1, refs: 1 })
     .limit(1000)
     .lean();

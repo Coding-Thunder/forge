@@ -7,7 +7,8 @@ import { runMaintenance } from "@/server/services/billing/maintenance";
 /**
  * GET or POST /api/cron/maintenance (docs/ARCHITECTURE.md §18, §21): membership
  * expiry, renewal reminders, payment reconciliation, stale checkout cleanup,
- * job invitation expiry and queued email retries.
+ * job invitation expiry (genuine and sample counted apart, §17) and queued
+ * email retries. The JSON body is the `MaintenanceReport` plus `ok`.
  * Authenticated by `Authorization: Bearer <CRON_SECRET>` (compared in constant
  * time); 401 without it or with a wrong one, 503 when CRON_SECRET is not set.
  */

@@ -9,6 +9,7 @@ import {
   type SubscriptionPlan,
 } from "@/lib/domain/enums";
 import type { Viewer } from "@/server/auth/viewer";
+import { countedMembershipEnvironments } from "@/server/billing/entitlements";
 import { connectDB } from "@/server/db/connect";
 import { CategoryModel } from "@/server/models/category";
 import { ContractModel } from "@/server/models/contract";
@@ -17,12 +18,21 @@ import { ProposalModel } from "@/server/models/proposal";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
 import { UserModel } from "@/server/models/user";
+import {
+  CONTRACT_REFERENCES,
+  JOB_REFERENCES,
+  PROPOSAL_REFERENCES,
+  SUBSCRIPTION_REFERENCES,
+  countScoped,
+  scopedStages,
+} from "./genuine";
 import { MONEY_ENVIRONMENTS, memberUsersMatch, type MoneyEnvironment } from "./overview";
 import {
   assertAnalyticsAccess,
   bucketKey,
   cachedAnalytics,
   dateTruncExpression,
+  isTestModeVisible,
   scopeMatch,
   timeBuckets,
   type AnalyticsScope,
@@ -31,9 +41,11 @@ import {
 
 /**
  * Charts for /admin/analytics (F8). Monthly series cover the last 12 months
- * in India time. Membership money follows the overview rules: LIVE and TEST
- * are separate series, complimentary memberships never count as revenue and
- * the production scope excludes demo records.
+ * in India time. The production scope counts genuine records only, with the
+ * same rules as the overview (./genuine.ts), so the funnel and the overview
+ * always agree. Membership charts exist only there: LIVE and TEST are
+ * separate series, complimentary memberships never count as revenue, and the
+ * demo scope has no membership or money figures at all (null).
  */
 
 interface PeriodPoint {
@@ -82,10 +94,13 @@ export interface AnalyticsChartsDTO {
   jobsByCategory: CountItemDTO[];
   proposalFunnel: CountItemDTO[];
   contractsByStatus: CountItemDTO[];
-  membershipRevenue: Record<MoneyEnvironment, RevenuePointDTO[]>;
-  activeMembersByPlan: MembersByPlanDTO[];
-  membershipStatusMix: CountItemDTO[];
-  newVsRenewing: Record<MoneyEnvironment, NewVsRenewingPointDTO[]>;
+  /** Genuine membership charts; null in the demo scope (sample data has no money or memberships). */
+  membershipRevenue: Record<MoneyEnvironment, RevenuePointDTO[]> | null;
+  activeMembersByPlan: MembersByPlanDTO[] | null;
+  membershipStatusMix: CountItemDTO[] | null;
+  newVsRenewing: Record<MoneyEnvironment, NewVsRenewingPointDTO[]> | null;
+  /** Whether the page shows the TEST series and counts (`isTestModeVisible`; false in the demo scope). */
+  testModeVisible: boolean;
 }
 
 const TOP_CATEGORIES = 8;
@@ -117,7 +132,7 @@ async function usersByRole(scope: AnalyticsScope, buckets: TimeBucket[]): Promis
 
 async function jobsByCategory(scope: AnalyticsScope): Promise<CountItemDTO[]> {
   const rows = await JobModel.aggregate<{ _id: Types.ObjectId | null; count: number }>([
-    { $match: { ...scopeMatch(scope), publishedAt: { $ne: null } } },
+    ...scopedStages(scope, { publishedAt: { $ne: null } }, JOB_REFERENCES),
     { $group: { _id: "$category", count: { $sum: 1 } } },
     { $sort: { count: -1, _id: 1 } },
   ]);
@@ -133,16 +148,18 @@ async function jobsByCategory(scope: AnalyticsScope): Promise<CountItemDTO[]> {
   return [...top, { key: "other", label: "Other categories", count: rest }];
 }
 
+/** Sent, shortlisted, hired and completed, counted like the overview's applications and completed projects. */
 async function proposalFunnel(scope: AnalyticsScope): Promise<CountItemDTO[]> {
-  const realm = scopeMatch(scope);
   const [sent, shortlisted, hired, completed] = await Promise.all([
-    ProposalModel.countDocuments(realm),
-    ProposalModel.countDocuments({
-      ...realm,
-      $or: [{ status: { $in: ["SHORTLISTED", "ACCEPTED"] } }, { "statusHistory.status": "SHORTLISTED" }],
-    }),
-    ProposalModel.countDocuments({ ...realm, status: "ACCEPTED" }),
-    ContractModel.countDocuments({ ...realm, status: "COMPLETED" }),
+    countScoped(ProposalModel, scope, {}, PROPOSAL_REFERENCES),
+    countScoped(
+      ProposalModel,
+      scope,
+      { $or: [{ status: { $in: ["SHORTLISTED", "ACCEPTED"] } }, { "statusHistory.status": "SHORTLISTED" }] },
+      PROPOSAL_REFERENCES,
+    ),
+    countScoped(ProposalModel, scope, { status: "ACCEPTED" }, PROPOSAL_REFERENCES),
+    countScoped(ContractModel, scope, { status: "COMPLETED" }, CONTRACT_REFERENCES),
   ]);
   return [
     { key: "sent", label: "Proposals sent", count: sent },
@@ -154,33 +171,32 @@ async function proposalFunnel(scope: AnalyticsScope): Promise<CountItemDTO[]> {
 
 async function contractsByStatus(scope: AnalyticsScope): Promise<CountItemDTO[]> {
   const rows = await ContractModel.aggregate<{ _id: ContractStatus; count: number }>([
-    { $match: scopeMatch(scope) },
+    ...scopedStages(scope, {}, CONTRACT_REFERENCES),
     { $group: { _id: "$status", count: { $sum: 1 } } },
   ]);
   const counts = new Map(rows.map((row) => [row._id, row.count]));
   return CONTRACT_STATUSES.map((status) => ({ key: status, label: CONTRACT_STATUS_LABELS[status], count: counts.get(status) ?? 0 }));
 }
 
-function membershipPaymentMatch(scope: AnalyticsScope) {
-  return {
-    ...scopeMatch(scope),
-    kind: "SUBSCRIPTION_PAYMENT",
-    provider: "RAZORPAY",
-    status: { $in: ["CAPTURED", "REFUNDED"] },
-    environment: { $in: [...MONEY_ENVIRONMENTS] },
-  };
-}
+/** Genuine membership payments through Razorpay (captured, including those refunded later). */
+const MEMBERSHIP_PAYMENT_MATCH = {
+  ...scopeMatch("production"),
+  kind: "SUBSCRIPTION_PAYMENT",
+  provider: "RAZORPAY",
+  status: { $in: ["CAPTURED", "REFUNDED"] },
+  environment: { $in: [...MONEY_ENVIRONMENTS] },
+};
 
 function isMoneyEnvironment(value: unknown): value is MoneyEnvironment {
   return value === "LIVE" || value === "TEST";
 }
 
-async function membershipRevenue(scope: AnalyticsScope, buckets: TimeBucket[]): Promise<Record<MoneyEnvironment, RevenuePointDTO[]>> {
+async function membershipRevenue(buckets: TimeBucket[]): Promise<Record<MoneyEnvironment, RevenuePointDTO[]>> {
   const since = buckets[0].start;
   const pipeline: PipelineStage[] = [
     {
       $match: {
-        ...scopeMatch(scope),
+        ...scopeMatch("production"),
         provider: "RAZORPAY",
         environment: { $in: [...MONEY_ENVIRONMENTS] },
         $or: [{ kind: "SUBSCRIPTION_PAYMENT", status: { $in: ["CAPTURED", "REFUNDED"] } }, { kind: "REFUND" }],
@@ -222,9 +238,9 @@ async function membershipRevenue(scope: AnalyticsScope, buckets: TimeBucket[]): 
   return result;
 }
 
-async function newVsRenewing(scope: AnalyticsScope, buckets: TimeBucket[]): Promise<Record<MoneyEnvironment, NewVsRenewingPointDTO[]>> {
+async function newVsRenewing(buckets: TimeBucket[]): Promise<Record<MoneyEnvironment, NewVsRenewingPointDTO[]>> {
   const rows = await TransactionModel.aggregate<{ _id: { period: Date; environment: string; first: boolean }; count: number }>([
-    { $match: membershipPaymentMatch(scope) },
+    { $match: MEMBERSHIP_PAYMENT_MATCH },
     { $addFields: { at: { $ifNull: ["$capturedAt", "$createdAt"] } } },
     {
       $setWindowFields: {
@@ -255,9 +271,10 @@ async function newVsRenewing(scope: AnalyticsScope, buckets: TimeBucket[]): Prom
   return result;
 }
 
-async function activeMembersByPlan(scope: AnalyticsScope, now: Date): Promise<MembersByPlanDTO[]> {
+/** Running genuine memberships by plan, counted like the /admin/subscriptions summary. */
+async function activeMembersByPlan(now: Date): Promise<MembersByPlanDTO[]> {
   const rows = await SubscriptionModel.aggregate<{ _id: { plan: string; source: string; environment: string }; count: number }>([
-    { $match: { ...scopeMatch(scope), status: "ACTIVE", currentPeriodEnd: { $gt: now } } },
+    ...scopedStages("production", { status: "ACTIVE", currentPeriodEnd: { $gt: now } }, SUBSCRIPTION_REFERENCES),
     { $group: { _id: { plan: "$plan", source: "$source", environment: "$environment" }, count: { $sum: 1 } } },
   ]);
   return SUBSCRIPTION_PLANS.map((plan) => {
@@ -283,17 +300,16 @@ const MEMBERSHIP_MIX_LABELS = {
 type MembershipMixKey = keyof typeof MEMBERSHIP_MIX_LABELS;
 
 /**
- * Members by the state of their membership record (one per account). This
- * reads the stored records; the live status a member sees is computed per
- * request and can differ briefly (for example a checkout that expired).
+ * Genuine accounts by the state of their membership record (one per
+ * account). This reads the stored records; the live status a member sees is
+ * computed per request and can differ briefly (for example a checkout that
+ * expired). Like `getMembership` (§18), it reads only records in an
+ * environment that gives access in this process, so a test-mode membership
+ * is never an active paid member in a real production deployment.
  */
-async function membershipStatusMix(scope: AnalyticsScope, now: Date): Promise<CountItemDTO[]> {
-  if (scope === "demo") {
-    const count = await UserModel.countDocuments(memberUsersMatch(scope));
-    return [{ key: "DEMO", label: "Showcase account", count }];
-  }
+async function membershipStatusMix(now: Date): Promise<CountItemDTO[]> {
   const rows = await UserModel.aggregate<{ _id: MembershipMixKey; count: number }>([
-    { $match: memberUsersMatch(scope) },
+    { $match: memberUsersMatch("production") },
     {
       $lookup: {
         from: SubscriptionModel.collection.name,
@@ -301,7 +317,7 @@ async function membershipStatusMix(scope: AnalyticsScope, now: Date): Promise<Co
         foreignField: "user",
         as: "membership",
         pipeline: [
-          { $match: { isDemo: false } },
+          { $match: { isDemo: false, environment: { $in: countedMembershipEnvironments() } } },
           { $sort: { currentPeriodEnd: -1, createdAt: -1 } },
           { $limit: 1 },
           { $project: { status: 1, source: 1, currentPeriodEnd: 1 } },
@@ -347,19 +363,47 @@ async function membershipStatusMix(scope: AnalyticsScope, now: Date): Promise<Co
   }));
 }
 
+interface MembershipCharts {
+  revenue: Record<MoneyEnvironment, RevenuePointDTO[]>;
+  members: MembersByPlanDTO[];
+  mix: CountItemDTO[];
+  cohorts: Record<MoneyEnvironment, NewVsRenewingPointDTO[]>;
+}
+
+/** The genuine membership charts (production scope only). */
+async function loadMembershipCharts(months: TimeBucket[], now: Date): Promise<MembershipCharts> {
+  const [revenue, members, mix, cohorts] = await Promise.all([
+    membershipRevenue(months),
+    activeMembersByPlan(now),
+    membershipStatusMix(now),
+    newVsRenewing(months),
+  ]);
+  return { revenue, members, mix, cohorts };
+}
+
+/**
+ * TEST figures in the membership charts (0 when they hold none): test
+ * payments in the window, months with test revenue or refunds, and running
+ * test memberships.
+ */
+function testFigures(membership: MembershipCharts): number {
+  return (
+    membership.cohorts.TEST.reduce((sum, point) => sum + point.newMembers + point.renewals, 0) +
+    membership.revenue.TEST.filter((point) => point.amount !== 0).length +
+    membership.members.reduce((sum, row) => sum + row.paidTest, 0)
+  );
+}
+
 async function loadCharts(scope: AnalyticsScope): Promise<AnalyticsChartsDTO> {
   await connectDB();
   const now = new Date();
   const months = timeBuckets("month", now);
-  const [roles, categories, funnel, contracts, revenue, members, mix, cohorts] = await Promise.all([
+  const [roles, categories, funnel, contracts, membership] = await Promise.all([
     usersByRole(scope, months),
     jobsByCategory(scope),
     proposalFunnel(scope),
     contractsByStatus(scope),
-    membershipRevenue(scope, months),
-    activeMembersByPlan(scope, now),
-    membershipStatusMix(scope, now),
-    newVsRenewing(scope, months),
+    scope === "production" ? loadMembershipCharts(months, now) : null,
   ]);
   return {
     scope,
@@ -368,10 +412,11 @@ async function loadCharts(scope: AnalyticsScope): Promise<AnalyticsChartsDTO> {
     jobsByCategory: categories,
     proposalFunnel: funnel,
     contractsByStatus: contracts,
-    membershipRevenue: revenue,
-    activeMembersByPlan: members,
-    membershipStatusMix: mix,
-    newVsRenewing: cohorts,
+    membershipRevenue: membership?.revenue ?? null,
+    activeMembersByPlan: membership?.members ?? null,
+    membershipStatusMix: membership?.mix ?? null,
+    newVsRenewing: membership?.cohorts ?? null,
+    testModeVisible: membership !== null && isTestModeVisible(testFigures(membership)),
   };
 }
 

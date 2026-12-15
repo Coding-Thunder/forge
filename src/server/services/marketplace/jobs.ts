@@ -313,18 +313,25 @@ async function relatedJobs(job: LeanJob, demoMode: boolean): Promise<JobCardDTO[
 
 /**
  * Counts a view of the job page (best effort): never for the job's client,
- * admins, support view or signed-out requests, and at most once per viewer
- * per job per UTC day (see `JOB_VIEW_WINDOW_SEC`). `updatedAt` is left alone.
+ * admins, support view or signed-out requests, never across realms (§17: a
+ * genuine member's view of a sample job, or a sample account's view of a
+ * genuine one, is not added to its counter), and at most once per viewer per
+ * job per UTC day (see `JOB_VIEW_WINDOW_SEC`). `updatedAt` is left alone.
  */
-export async function recordJobView(viewer: Viewer | null, jobId: string, relation: { isOwner: boolean; isAdmin: boolean }): Promise<boolean> {
+export async function recordJobView(
+  viewer: Viewer | null,
+  job: { id: string; isDemo: boolean },
+  relation: { isOwner: boolean; isAdmin: boolean },
+): Promise<boolean> {
   if (!viewer || viewer.supportView || relation.isOwner || relation.isAdmin) return false;
+  if (job.isDemo !== viewer.isDemo) return false;
   try {
-    const { allowed } = await consumeRateLimit(`job_view:${jobId}:${viewer.id}`, { limit: 1, windowSec: JOB_VIEW_WINDOW_SEC });
+    const { allowed } = await consumeRateLimit(`job_view:${job.id}:${viewer.id}`, { limit: 1, windowSec: JOB_VIEW_WINDOW_SEC });
     if (!allowed) return false;
-    await JobModel.updateOne({ _id: toObjectId(jobId) }, { $inc: { viewCount: 1 } }, { timestamps: false });
+    await JobModel.updateOne({ _id: toObjectId(job.id) }, { $inc: { viewCount: 1 } }, { timestamps: false });
     return true;
   } catch (error) {
-    logger.warn("marketplace.job_view_not_counted", { jobId, error });
+    logger.warn("marketplace.job_view_not_counted", { jobId: job.id, error });
     return false;
   }
 }
@@ -382,7 +389,7 @@ export async function getJobBySlug(viewer: Viewer | null, slug: string): Promise
     loadJobClient(job.client),
     taxonomyLookup([toId(job.category)], job.skills.map((skill) => toId(skill))),
     relatedJobs(job, demoMode),
-    recordJobView(viewer, job._id.toHexString(), viewerState),
+    recordJobView(viewer, { id: job._id.toHexString(), isDemo: job.isDemo === true }, viewerState),
   ]);
   return { job: toJobDetail(job, client, taxonomy), viewerState, related };
 }

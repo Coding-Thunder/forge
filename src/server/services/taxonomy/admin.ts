@@ -13,6 +13,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@
 import { CategoryModel, type CategoryAttrs } from "@/server/models/category";
 import { JobModel } from "@/server/models/job";
 import { SkillModel, type SkillAttrs } from "@/server/models/skill";
+import { toRealmSplit, type RealmSplit } from "@/server/services/marketplace/realm";
 import { invalidateTaxonomyCache } from "./index";
 import type { CategoryDTO, SkillDTO } from "./types";
 
@@ -33,8 +34,11 @@ function assertTaxonomyAdmin(viewer: Pick<Viewer, "role">): void {
 export interface AdminCategoryDTO extends CategoryDTO {
   skillCount: number;
   activeSkillCount: number;
-  /** Jobs ever posted in this category (any status, real and demo). */
-  jobCount: number;
+  /**
+   * Jobs in this category (any status, deleted ones excluded), split by each
+   * job's realm (§17): genuine and sample are never added together.
+   */
+  jobCount: RealmSplit;
 }
 
 export interface AdminSkillDTO extends SkillDTO {
@@ -53,9 +57,16 @@ export async function getAdminTaxonomy(viewer: Pick<Viewer, "role">): Promise<Ad
   const [categories, skills, jobCounts] = await Promise.all([
     CategoryModel.find({}).sort({ order: 1, name: 1 }).lean<LeanCategory[]>(),
     SkillModel.find({}).sort({ name: 1 }).lean<LeanSkill[]>(),
-    JobModel.aggregate<{ _id: unknown; count: number }>([{ $group: { _id: "$category", count: { $sum: 1 } } }]),
+    JobModel.aggregate<{ _id: { category: unknown; isDemo: boolean }; count: number }>([
+      { $match: { deletedAt: null } },
+      { $group: { _id: { category: "$category", isDemo: { $eq: ["$isDemo", true] } }, count: { $sum: 1 } } },
+    ]),
   ]);
-  const jobsByCategory = new Map(jobCounts.map((row) => [String(row._id), row.count]));
+  const realmRowsByCategory = new Map<string, Array<{ _id: boolean; count: number }>>();
+  for (const row of jobCounts) {
+    const key = String(row._id.category);
+    realmRowsByCategory.set(key, [...(realmRowsByCategory.get(key) ?? []), { _id: row._id.isDemo, count: row.count }]);
+  }
   const names = new Map(categories.map((category) => [category._id.toHexString(), category.name]));
   const skillDTOs: AdminSkillDTO[] = skills.map((skill) => ({
     id: skill._id.toHexString(),
@@ -79,7 +90,7 @@ export async function getAdminTaxonomy(viewer: Pick<Viewer, "role">): Promise<Ad
         isActive: category.isActive !== false,
         skillCount: own.length,
         activeSkillCount: own.filter((skill) => skill.isActive).length,
-        jobCount: jobsByCategory.get(id) ?? 0,
+        jobCount: toRealmSplit(realmRowsByCategory.get(id) ?? []),
       };
     }),
     skills: skillDTOs,

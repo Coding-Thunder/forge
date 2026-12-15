@@ -13,7 +13,9 @@ import { expireDueSubscriptions, failStaleCheckouts, sendRenewalReminders } from
  * of queued emails that were never delivered. Shared by
  * `/api/cron/maintenance` and `pnpm maintenance:run`. Every job is
  * idempotent; one failing job does not stop the others (its name is listed in
- * `failed`).
+ * `failed`). The membership, payment and invitation counts are of genuine
+ * records (§17); sample invitations, which expire like any other, are
+ * reported apart.
  */
 
 export interface MaintenanceReport {
@@ -21,7 +23,10 @@ export interface MaintenanceReport {
   renewalReminders: number;
   reconciledPayments: number;
   staleCheckouts: number;
+  /** Genuine job invitations marked EXPIRED. */
   expiredInvitations: number;
+  /** Sample job invitations marked EXPIRED (never added to `expiredInvitations`). */
+  expiredSampleInvitations: number;
   emailsRetried: number;
   failed: string[];
   startedAt: string;
@@ -45,7 +50,8 @@ export async function runMaintenance(now: Date = new Date()): Promise<Maintenanc
   const renewalReminders = await step("sendRenewalReminders", failed, () => sendRenewalReminders(now));
   const reconciledPayments = await step("reconcilePendingPayments", failed, () => reconcilePendingPayments(now));
   const staleCheckouts = await step("failStaleCheckouts", failed, () => failStaleCheckouts(now));
-  const expiredInvitations = await step("expireDueInvitations", failed, () => expireDueInvitations({}, now));
+  const expiredInvitations = await step("expireDueInvitations", failed, () => expireDueInvitations({ isDemo: false }, now));
+  const expiredSampleInvitations = await step("expireDueSampleInvitations", failed, () => expireDueInvitations({ isDemo: true }, now));
   const emailsRetried = await step("deliverStaleQueuedEmails", failed, () => deliverStaleQueuedEmails());
   const report = {
     expiredMemberships,
@@ -53,6 +59,7 @@ export async function runMaintenance(now: Date = new Date()): Promise<Maintenanc
     reconciledPayments,
     staleCheckouts,
     expiredInvitations,
+    expiredSampleInvitations,
     emailsRetried,
     failed,
     startedAt,

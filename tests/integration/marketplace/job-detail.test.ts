@@ -181,6 +181,24 @@ describe("job views", () => {
     expect(await viewCountOf(job._id)).toBe(2);
   });
 
+  it("count only within one realm: members never add to a sample job's counter, nor sample accounts to a genuine one", async () => {
+    const taxonomy = await createTaxonomy();
+    const sampleJob = await webJob(taxonomy, { title: "Sample viewed job", isDemo: true, viewCount: 40 });
+    const genuineJob = await webJob(taxonomy, { title: "Genuine viewed job" });
+    const member = viewerOf(await createFreelancerUser());
+    const sampleAccount = viewerOf(await createFreelancerUser({ isDemo: true }));
+
+    expect((await getJobBySlug(member, sampleJob.slug))?.job.isDemo).toBe(true);
+    expect(await getJobBySlug(sampleAccount, genuineJob.slug)).not.toBeNull();
+    expect(await viewCountOf(sampleJob._id)).toBe(40);
+    expect(await viewCountOf(genuineJob._id)).toBe(0);
+
+    await getJobBySlug(sampleAccount, sampleJob.slug);
+    await getJobBySlug(member, genuineJob.slug);
+    expect(await viewCountOf(sampleJob._id)).toBe(41);
+    expect(await viewCountOf(genuineJob._id)).toBe(1);
+  });
+
   it("do not change the job's updatedAt", async () => {
     const taxonomy = await createTaxonomy();
     const job = await webJob(taxonomy, { title: "Timestamp views job" });

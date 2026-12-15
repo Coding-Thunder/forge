@@ -90,21 +90,21 @@ test.describe("admin journey", { tag: "@journey-admin" }, () => {
         createStaffAccount(page, db, adminAccount, "ADMIN", { browser, testInfo, monitor: pageHealthMonitor }),
       );
 
-      await test.step("overview: production figures by default, demo figures only in their own labelled scope", async () => {
+      await test.step("overview: genuine figures by default, sample figures only in their own labelled scope", async () => {
         const scope = page.getByRole("navigation", { name: "Data shown" });
-        await expect(scope.getByRole("link", { name: "Production" })).toHaveAttribute("aria-current", "page");
-        const revenue = adminUi.section(page, "Membership revenue");
+        await expect(scope.getByRole("link", { name: "Genuine" })).toHaveAttribute("aria-current", "page");
+        const revenue = adminUi.section(page, "Subscription revenue (actual)");
         await expect(revenue.getByText("Live", { exact: true })).toBeVisible();
         await expect(revenue.getByText("Test mode", { exact: true })).toBeVisible();
         await expect(adminUi.section(page, "Milestone payment volume")).toContainText("off-platform records are not counted as volume");
         await expect(page.getByRole("link", { name: /^Payments: .*Test keys/ })).toBeVisible();
-        await scope.getByRole("link", { name: "Demo (simulated)" }).click();
+        await scope.getByRole("link", { name: "Sample data" }).click();
         await page.waitForURL((url) => url.searchParams.get("scope") === "demo");
-        await expect(scope.getByRole("link", { name: "Demo (simulated)" })).toHaveAttribute("aria-current", "page");
-        await expect(page.getByRole("alert").filter({ hasText: "Demo data" })).toContainText("never mixed with production numbers");
-        await scope.getByRole("link", { name: "Production" }).click();
+        await expect(scope.getByRole("link", { name: "Sample data" })).toHaveAttribute("aria-current", "page");
+        await expect(page.getByRole("alert").filter({ hasText: "Sample data" })).toContainText("never mixed with genuine numbers");
+        await scope.getByRole("link", { name: "Genuine" }).click();
         await page.waitForURL((url) => !url.searchParams.has("scope"));
-        await expect(page.getByRole("alert").filter({ hasText: "never mixed with production numbers" })).toHaveCount(0);
+        await expect(page.getByRole("alert").filter({ hasText: "never mixed with genuine numbers" })).toHaveCount(0);
       });
 
       await test.step("users: finds the freelancer, inspects the account, suspends it with a reason and reactivates it", async () => {
@@ -253,15 +253,15 @@ test.describe("admin journey", { tag: "@journey-admin" }, () => {
         await expect(card).toContainText(reasons.report);
       });
 
-      await test.step("analytics: production by default, demo figures only in their own labelled scope", async () => {
+      await test.step("analytics: genuine by default, sample figures only in their own labelled scope", async () => {
         await openAdminArea(page, "Analytics");
         const scope = page.getByRole("navigation", { name: "Data shown" });
-        await expect(scope.getByRole("link", { name: "Production" })).toHaveAttribute("aria-current", "page");
+        await expect(scope.getByRole("link", { name: "Genuine" })).toHaveAttribute("aria-current", "page");
         await expect(adminUi.section(page, "Proposal funnel")).toBeVisible();
-        await expect(page.getByRole("alert").filter({ hasText: "never mixed with production numbers" })).toHaveCount(0);
-        await scope.getByRole("link", { name: "Demo (simulated)" }).click();
+        await expect(page.getByRole("alert").filter({ hasText: "never mixed with genuine numbers" })).toHaveCount(0);
+        await scope.getByRole("link", { name: "Sample data" }).click();
         await page.waitForURL((url) => url.searchParams.get("scope") === "demo");
-        await expect(page.getByRole("alert").filter({ hasText: "Demo data" })).toContainText("never mixed with production numbers");
+        await expect(page.getByRole("alert").filter({ hasText: "Sample data" })).toContainText("never mixed with genuine numbers");
         await expect(adminUi.section(page, "Proposal funnel").getByText("Simulated")).toBeVisible();
       });
 
