@@ -186,7 +186,7 @@ export function SettingsForm({
         <SwitchField control={control} name="billing.pricesIncludeTax" label="Prices include tax" />
       </Group>
 
-      <Group title="Support contact" description="Shown on the contact page and in emails. Leave empty to hide.">
+      <Group title="Support contact" description="Shown on the contact page and the policy pages. Leave empty to hide. Emails use the SUPPORT_EMAIL environment variable.">
         <TextField control={control} name="support.email" label="Support email" type="email" optional />
         <TextField control={control} name="support.phone" label="Support phone" type="tel" optional />
       </Group>

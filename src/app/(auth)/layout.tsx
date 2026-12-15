@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { PATHS, toRoute } from "@/components/layout/nav";
+import { PolicyLinks } from "@/components/layout/policy-links";
 
 const POINTS = [
   {
@@ -28,29 +29,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center py-10 outline-none">
           <div className="w-full max-w-[25rem] rounded-xl border bg-card p-6 shadow-sm sm:p-8">{children}</div>
         </main>
-        <nav aria-label="Company and policies" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 type-caption text-muted-foreground">
-          <Link href={toRoute(PATHS.pricing)} className="hover:text-foreground">
-            Pricing
-          </Link>
-          <Link href={toRoute(PATHS.about)} className="hover:text-foreground">
-            About
-          </Link>
-          <Link href={toRoute(PATHS.terms)} className="hover:text-foreground">
-            Terms
-          </Link>
-          <Link href={toRoute(PATHS.privacy)} className="hover:text-foreground">
-            Privacy
-          </Link>
-          <Link href={toRoute(PATHS.refundPolicy)} className="hover:text-foreground">
-            Refund policy
-          </Link>
-          <Link href={toRoute(PATHS.shippingPolicy)} className="hover:text-foreground">
-            Shipping and delivery
-          </Link>
-          <Link href={toRoute(PATHS.contact)} className="hover:text-foreground">
-            Contact
-          </Link>
-        </nav>
+        <PolicyLinks />
       </div>
       <aside className="relative hidden overflow-hidden bg-inverse text-inverse-foreground lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden className="forge-grid absolute inset-0 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />

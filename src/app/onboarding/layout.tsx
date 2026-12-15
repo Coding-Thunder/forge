@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { toClientViewer } from "@/components/layout/client-viewer";
 import { PATHS, toRoute } from "@/components/layout/nav";
+import { PolicyLinks } from "@/components/layout/policy-links";
 import { SignOutButton } from "@/components/layout/session-actions";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { requireViewer } from "@/server/auth/viewer";
@@ -32,6 +33,9 @@ export default async function OnboardingLayout({ children }: LayoutProps<"/onboa
       <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-8 outline-none sm:px-6 sm:py-12">
         <div className="mx-auto w-full max-w-3xl">{children}</div>
       </main>
+      <footer className="px-4 pb-8 sm:px-6">
+        <PolicyLinks />
+      </footer>
     </ViewerProvider>
   );
 }

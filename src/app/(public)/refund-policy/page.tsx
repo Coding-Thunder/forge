@@ -26,6 +26,11 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             considered one by one.
           </li>
           <li>A full refund removes the membership period that payment paid for. A partial refund leaves your membership as it is.</li>
+          <li>
+            FORGE can end a membership before its period ends, for example when it suspends an account for breaking the terms. Access
+            then ends at once and the unused time is not refunded automatically; you can ask for a refund, which we consider one by
+            one.
+          </li>
         </ul>
       ),
     },

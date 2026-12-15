@@ -116,6 +116,11 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
               for (complimentary time is kept), and a partial refund leaves the membership as it is.
             </li>
             <li>
+              FORGE can end a membership before its period ends, for example when it suspends an account for breaking these terms.
+              Access then ends at once and the unused time is not refunded automatically; you can ask for a refund under the refund
+              policy.
+            </li>
+            <li>
               One checkout is open at a time. A payment that still goes through for a checkout you replaced, or one that expired, is
               recorded and adds the period you paid for at the price you paid; it is reviewed by our team, and you can ask for a refund
               if you did not mean to pay twice.

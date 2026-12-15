@@ -2,6 +2,7 @@ import type * as React from "react";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { PATHS, toRoute } from "@/components/layout/nav";
+import { PolicyLinks } from "@/components/layout/policy-links";
 import { cn } from "@/lib/utils";
 
 export interface StatusPageProps {
@@ -33,6 +34,9 @@ export function StatusPage({ code, title, description, actions, children, classN
           {children ? <div className="mt-8">{children}</div> : null}
         </div>
       </main>
+      <footer className="px-4 pb-8 sm:px-8">
+        <PolicyLinks />
+      </footer>
     </div>
   );
 }
