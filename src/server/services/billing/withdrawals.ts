@@ -152,7 +152,7 @@ async function notifyPayoutStaff(title: string, body: string, session: Parameter
 export async function requestWithdrawal(actor: Actor, input: RequestWithdrawalInput): Promise<{ withdrawalId: string }> {
   if (actor.role !== "FREELANCER") throw new ForbiddenError("Only freelancers can request withdrawals.");
   if (actor.isDemo) {
-    throw new DemoRestrictedError("This is a demo account in FORGE's simulated marketplace, so it can't request withdrawals.");
+    throw new DemoRestrictedError("This is a sample account that shows how FORGE works, so it can't request withdrawals.");
   }
   if (!actor.emailVerified) throw new EmailNotVerifiedError();
   const settings = await getPlatformSettings();
@@ -272,7 +272,7 @@ export async function processWithdrawal(
   await connectDB();
   const existing = await WithdrawalModel.findById(withdrawalId).lean();
   if (!existing) throw new NotFoundError("Withdrawal not found.");
-  if (existing.isDemo) throw new DemoRestrictedError("Demo withdrawals are simulated and cannot be processed.");
+  if (existing.isDemo) throw new DemoRestrictedError("Sample withdrawals are simulated and can't be processed.");
 
   const now = new Date();
   await withTransaction(async (session) => {

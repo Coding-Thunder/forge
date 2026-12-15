@@ -229,7 +229,7 @@ describe("sign-in", () => {
     });
     expect(await signInAction({ email: demo.email, password: TEST_PASSWORD })).toMatchObject({
       ok: false,
-      error: { code: "FORBIDDEN", message: expect.stringMatching(/Demo accounts/) },
+      error: { code: "FORBIDDEN", message: expect.stringMatching(/Sample accounts/) },
     });
     // Showcase logins are off by default.
     expect(await signInAction({ email: showcase.email, password: TEST_PASSWORD })).toMatchObject({

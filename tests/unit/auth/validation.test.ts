@@ -60,6 +60,13 @@ describe("sign up", () => {
       password: ["Use at most 128 characters."],
     });
   });
+
+  it("refuses the reserved .invalid domain that sample accounts use (§17)", () => {
+    for (const email of ["someone@demo.forge.invalid", "Someone@Example.INVALID", "team@forge.invalid"]) {
+      expect(errorsOf(signUpSchema, { ...valid, email })).toEqual({ email: ["Use an email address that can receive mail."] });
+    }
+    expect(errorsOf(signUpSchema, { ...valid, email: "priya@invalid.example.com" })).toEqual({});
+  });
 });
 
 describe("password reset and change", () => {

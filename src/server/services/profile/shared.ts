@@ -16,7 +16,7 @@ import { SkillModel } from "@/server/models/skill";
 /** Showcase demo accounts are shared by many visitors, so their profiles and settings stay as seeded. */
 export function assertCanEditOwnAccount(actor: Actor): void {
   if (actor.isDemo) {
-    throw new DemoRestrictedError("This is a sample account in FORGE's simulated marketplace, so its profile and settings can't be changed.");
+    throw new DemoRestrictedError("This is a sample account that shows how FORGE works, so its profile and settings can't be changed.");
   }
 }
 

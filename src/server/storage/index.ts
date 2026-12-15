@@ -174,7 +174,7 @@ function reconcileType(sniffed: SupportedMime, extension: string): SupportedMime
 
 export async function storeUpload(actor: Actor, purpose: UploadPurpose, file: File): Promise<FileRefDTO> {
   // Showcase demo accounts are shared; they must not become anonymous file hosting.
-  if (actor.isDemo) throw new DemoRestrictedError("Demo accounts cannot upload files.");
+  if (actor.isDemo) throw new DemoRestrictedError("Sample accounts can't upload files.");
   const rule = UPLOAD_RULES[purpose];
   if (!rule) throw new ValidationError(undefined, { purpose: ["Choose what the file is for."] });
   if (!MEMBERSHIP_EXEMPT_UPLOAD_PURPOSES.has(purpose) && !actor.membership.hasAccess) {

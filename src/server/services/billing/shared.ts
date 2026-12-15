@@ -58,7 +58,7 @@ export function isMemberRole(role: Role | null | undefined): role is "CLIENT" | 
 export function assertCanBuyMembership(actor: Actor): void {
   if (!isMemberRole(actor.role)) throw new ForbiddenError("Only client and freelancer accounts need a membership.");
   if (actor.isDemo) {
-    throw new DemoRestrictedError("This is a demo account in FORGE's simulated marketplace, so it can't make payments.");
+    throw new DemoRestrictedError("This is a sample account that shows how FORGE works, so it can't make payments.");
   }
 }
 

@@ -165,12 +165,13 @@ export async function getApplicantsForCompare(viewer: Viewer, jobId: string, pro
 async function loadPortfolioRefs(proposal: Pick<LeanProposal, "portfolioRefs" | "freelancer">): Promise<PortfolioRefDTO[]> {
   if (proposal.portfolioRefs.length === 0) return [];
   const projects = await PortfolioProjectModel.find({ _id: { $in: proposal.portfolioRefs }, freelancer: proposal.freelancer })
-    .select({ title: 1, images: 1, link: 1, deletedAt: 1 })
+    .select({ title: 1, images: 1, link: 1, deletedAt: 1, moderation: 1 })
     .lean();
   const byId = new Map(projects.map((project) => [project._id.toHexString(), project]));
   return proposal.portfolioRefs.flatMap((ref): PortfolioRefDTO[] => {
     const project = byId.get(ref.toHexString());
-    if (!project) return [];
+    // Removed by the FORGE team: not even the title is shown. A project its owner deleted keeps its title line.
+    if (!project || project.moderation) return [];
     return [
       {
         id: project._id.toHexString(),

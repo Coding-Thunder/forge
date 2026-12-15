@@ -146,7 +146,7 @@ describe("getConversation", () => {
     const conversation = await createConversation({ participants: [client._id, sample._id], isDemo: true });
     expect(await getConversation(actorFromUser(client), conversation._id.toHexString())).toMatchObject({
       canSend: false,
-      sendBlockedReason: "This is a sample conversation in FORGE's simulated marketplace, so it can't receive messages.",
+      sendBlockedReason: "This is a sample conversation that shows how FORGE works, so it can't receive messages.",
     });
   });
 });

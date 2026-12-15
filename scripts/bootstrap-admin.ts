@@ -2,7 +2,7 @@
 // Inputs: --email <address> --name "<full name>" [--force-additional] [--allow-remote (operator only)]; the password from a hidden prompt or ADMIN_BOOTSTRAP_PASSWORD; MONGODB_URI / MONGODB_DB_NAME / APP_URL / BETTER_AUTH_SECRET (env or .env.local).
 // Outputs: progress lines on stdout (never the password); exit code 0 on success, 1 on invalid input or failure, 2 when the database target is refused.
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/validation/auth";
-import { emailSchema } from "@/lib/validation/common";
+import { deliverableEmailSchema } from "@/lib/validation/common";
 import { recordAudit } from "@/server/audit";
 import { createCredentialUser } from "@/server/auth/admin-users";
 import { connectDB, disconnectDB } from "@/server/db/connect";
@@ -86,7 +86,7 @@ async function readPassword(): Promise<string> {
 async function main(): Promise<number> {
   guardScriptTarget(SCRIPT, { remoteAllowed: true });
 
-  const email = emailSchema.safeParse(flagValue("--email") ?? "");
+  const email = deliverableEmailSchema.safeParse(flagValue("--email") ?? "");
   const fullName = (flagValue("--name") ?? "").trim();
   if (!email.success || fullName.length < 2) {
     complain(USAGE);

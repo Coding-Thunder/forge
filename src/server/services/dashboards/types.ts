@@ -78,7 +78,7 @@ export interface ActivityEventDTO {
   rating: number | null;
   /** Where the event can be followed up. */
   href: Route | null;
-  /** From FORGE's simulated marketplace: money is labelled "Simulated", reviews "Sample review". */
+  /** From the sample marketplace: money is labelled "Sample", reviews "Sample review". */
   isDemo: boolean;
 }
 
@@ -124,7 +124,7 @@ export interface FreelancerEarningsDTO {
   pendingPayments: number;
   approvedUnpaid: number;
   awaitingConfirmation: number;
-  /** Amounts from FORGE's simulated marketplace: shown as "Simulated", never as earned or paid. */
+  /** Sample amounts: shown as "Sample", never as earned or paid. */
   isDemo: boolean;
 }
 

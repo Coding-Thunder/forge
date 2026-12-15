@@ -91,7 +91,7 @@ const SIGN_IN_BLOCK_MESSAGES: Record<SignInBlockCode, string> = {
   ACCOUNT_BANNED: "This account has been closed for violating the terms of use.",
   ACCOUNT_DEACTIVATED: "This account is deactivated. Contact support to reactivate it.",
   ACCOUNT_DELETED: "This account no longer exists.",
-  DEMO_LOGIN_DISABLED: "Demo accounts cannot sign in right now.",
+  DEMO_LOGIN_DISABLED: "Sample accounts can't sign in right now.",
 };
 
 export function signInBlockMessage(code: string): string | null {

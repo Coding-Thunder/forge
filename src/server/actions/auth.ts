@@ -265,7 +265,7 @@ export const changePasswordAction = createAction({
   handler: async (input, { actor }): Promise<{ changed: true }> => {
     // Showcase (demo) accounts share one fixed password; changing it would lock other visitors out.
     if (actor.isDemo) {
-      throw new DemoRestrictedError("This is a sample account in FORGE's simulated marketplace, so its password can't be changed.");
+      throw new DemoRestrictedError("This is a sample account that shows how FORGE works, so its password can't be changed.");
     }
     try {
       await (await getAuth()).api.changePassword({

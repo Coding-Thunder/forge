@@ -201,8 +201,8 @@ function sendBlockedReason(viewer: Viewer, conversation: LeanConversation, other
   if (!viewer.role || !can(viewer.role, "message.use")) return "Your account can't send messages.";
   if (viewer.isDemo !== conversation.isDemo) {
     return conversation.isDemo
-      ? "This is a sample conversation in FORGE's simulated marketplace, so it can't receive messages."
-      : "Demo accounts can only message sample profiles in FORGE's simulated marketplace.";
+      ? "This is a sample conversation that shows how FORGE works, so it can't receive messages."
+      : "Sample accounts can only message sample profiles.";
   }
   if (!other.active) return `${other.fullName}'s account is not active, so they can't receive messages.`;
   if (!viewer.emailVerified) return "Verify your email address to send messages.";

@@ -6,7 +6,7 @@ import { SUPPORT_REASON_MAX_LENGTH, SUPPORT_REASON_MIN_LENGTH } from "@/lib/vali
 import { recordAudit, recordAuditBestEffort } from "@/server/audit";
 import { connectDB } from "@/server/db/connect";
 import { isObjectIdString, toIso } from "@/server/db/dto";
-import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { DemoRestrictedError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { SupportSessionModel, type SupportSessionEndReason } from "@/server/models/support-session";
 import { signValue, verifySignedValue } from "@/server/security/crypto";
 import { getClientIp, getRequestHeaders, getUserAgent } from "@/server/security/ip";
@@ -72,6 +72,8 @@ export async function startSupportView(actor: Actor, targetUserId: string, reaso
   if (!isSupportTarget(target.role)) {
     throw new ForbiddenError("Support view is available only for client and freelancer accounts.");
   }
+  // Sample accounts are not real people (§17): there is no one to support.
+  if (target.isDemo) throw new DemoRestrictedError("This is a sample account, so support view is turned off for it.");
 
   await connectDB();
   const now = new Date();

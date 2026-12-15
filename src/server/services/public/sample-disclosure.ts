@@ -16,20 +16,23 @@ export type SampleShare = "most" | "some";
 const SAMPLE_SHARE_CACHE_KEY = "public:sample-share";
 
 /**
- * The current share, cached for 60 seconds per server instance under
+ * The current share, or null when no sample job or profile is listed at all
+ * (every sample was retired), cached for 60 seconds per server instance under
  * "public:*" (cleared with the other public aggregations by
  * `invalidatePublicStatsCache`).
  */
-export function getSampleShare(): Promise<SampleShare> {
+export function getSampleShare(): Promise<SampleShare | null> {
   return memoizeWithTtl(SAMPLE_SHARE_CACHE_KEY, PUBLIC_STATS_TTL_MS, async () => {
     const [jobs, freelancers] = await Promise.all([countListedJobsByRealm(), countListedFreelancersByRealm()]);
+    if (jobs.sample === 0 && freelancers.sample === 0) return null;
     return jobs.sample > jobs.genuine || freelancers.sample > freelancers.genuine ? "most" : "some";
   });
 }
 
 /**
  * The disclosure variant to render, or null while the disclosures are off
- * (`showDemoDisclosures`: "Show demo data" off, or no completed sample batch).
+ * (`showDemoDisclosures`: "Show demo data" off, or no completed sample batch)
+ * or no sample is listed.
  */
 export async function getSampleDisclosure(): Promise<SampleShare | null> {
   if (!(await showDemoDisclosures())) return null;

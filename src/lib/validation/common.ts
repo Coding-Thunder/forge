@@ -82,6 +82,18 @@ export const emailSchema = z
   .max(LIMITS.email.max, "This email address is too long.")
   .pipe(z.email("Enter a valid email address."));
 
+/**
+ * True for an address on the reserved ".invalid" top-level domain (RFC 2606).
+ * Sample accounts use it (§17), and it can never receive mail.
+ */
+export function isReservedInvalidEmail(value: string): boolean {
+  const domain = value.slice(value.lastIndexOf("@") + 1).trim().toLowerCase();
+  return domain === "invalid" || domain.endsWith(".invalid");
+}
+
+/** An email address for a real account: one that can receive mail, never the sample accounts' ".invalid" domain. */
+export const deliverableEmailSchema = emailSchema.refine((value) => !isReservedInvalidEmail(value), "Use an email address that can receive mail.");
+
 /** Lowercased username that matches the format rules and is not reserved. */
 export const usernameSchema = z
   .string()

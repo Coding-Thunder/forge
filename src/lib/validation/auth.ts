@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LIMITS } from "@/lib/domain/limits";
-import { emailSchema, objectIdSchema, trimmedString } from "@/lib/validation/common";
+import { deliverableEmailSchema, emailSchema, objectIdSchema, trimmedString } from "@/lib/validation/common";
 
 /**
  * Authentication form schemas, shared by the forms (React Hook Form +
@@ -45,7 +45,7 @@ export const signUpSchema = z
       .trim()
       .min(2, "Enter your full name.")
       .max(LIMITS.personName.max, `Use at most ${LIMITS.personName.max} characters.`),
-    email: emailSchema,
+    email: deliverableEmailSchema,
     password: newPasswordSchema,
     confirmPassword: z.string().min(1, "Type the password again."),
     acceptTerms: z.boolean().refine((value) => value, "Accept the terms and the privacy policy to continue."),

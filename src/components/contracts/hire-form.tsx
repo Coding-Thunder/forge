@@ -137,7 +137,7 @@ function SampleContractTitle({ control, title }: { control: HireControl; title: 
       </FieldTitle>
       <p className="text-sm break-words">{title}</p>
       <FieldDescription className="type-caption">
-        This is a sample account in FORGE&apos;s simulated marketplace, so a contract keeps its job&apos;s title.
+        This is a sample account that shows how FORGE works, so a contract keeps its job&apos;s title.
       </FieldDescription>
       <FieldError errors={errors.title ? [errors.title] : undefined} className="type-caption" />
     </Field>

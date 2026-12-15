@@ -998,7 +998,7 @@ export default async function StyleGuidePage({ searchParams }: PageProps<"/dev/u
           {/* Banners */}
           <GuideSection id="banners" description="Global banners sit above the page in this order: demo environment, support view, then email verification, membership and announcements inside each layout. Previews below use sample viewers and their buttons are inert.">
             <div className="space-y-4">
-              <Specimen label="Simulated marketplace" note="While demo mode is on; hidden for the rest of the visit when dismissed" surface="bare" className="overflow-hidden rounded-lg border">
+              <Specimen label="Sample notice" note="While demo mode is on; hidden for the rest of the visit when dismissed" surface="bare" className="overflow-hidden rounded-lg border">
                 <DemoEnvironmentBar preview />
               </Specimen>
               <Specimen label="Support view" note="Sample: an admin viewing Meera Nair" surface="bare" className="overflow-hidden rounded-lg">

@@ -388,7 +388,7 @@ export const MEMBERSHIP_STATUSES = ["STAFF", "DEMO", "ACTIVE", "PENDING", "FAILE
 export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
 export const MEMBERSHIP_STATUS_LABELS: Record<MembershipStatus, string> = {
   STAFF: "Staff account",
-  DEMO: "Showcase account",
+  DEMO: "Sample account",
   ACTIVE: "Active",
   PENDING: "Payment pending",
   FAILED: "Payment failed",

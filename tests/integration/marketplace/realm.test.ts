@@ -105,6 +105,16 @@ describe("sample disclosure", () => {
     expect(await getSampleDisclosure()).toBe("some");
   });
 
+  it("is null when no sample job or profile is listed, even with disclosures on", async () => {
+    await setDemoMode(true);
+    await createDemoMetadata({ status: "COMPLETE" });
+    await createJob();
+    await createJob({ isDemo: true, status: "CLOSED" });
+    await freelancer({ isDemo: true }, { visibility: "PRIVATE" });
+    expect(await getSampleShare()).toBeNull();
+    expect(await getSampleDisclosure()).toBeNull();
+  });
+
   it("is cached until the public aggregations are invalidated", async () => {
     await setDemoMode(true);
     await createDemoMetadata({ status: "COMPLETE" });

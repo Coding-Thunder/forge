@@ -294,7 +294,7 @@ export async function refundTransaction(actor: Actor, transactionId: string, inp
   await connectDB();
   const original = await TransactionModel.findById(transactionId).lean();
   if (!original) throw new NotFoundError("Payment not found.");
-  if (original.isDemo) throw new DemoRestrictedError("Demo payments are simulated and cannot be refunded.");
+  if (original.isDemo) throw new DemoRestrictedError("Sample payments are simulated and can't be refunded.");
   if (original.provider !== "RAZORPAY" || !REFUNDABLE_KINDS.has(original.kind)) {
     throw new ValidationError("Only membership and milestone payments made through Razorpay can be refunded here.");
   }

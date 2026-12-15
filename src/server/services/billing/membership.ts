@@ -550,7 +550,7 @@ async function memberTarget(userId: string, session: ClientSession | null = null
     .session(session)
     .lean();
   if (!user || user.deletedAt) throw new NotFoundError("Account not found.");
-  if (user.isDemo) throw new DemoRestrictedError("Demo accounts are part of the simulated marketplace and never hold a membership.");
+  if (user.isDemo) throw new DemoRestrictedError("Sample accounts never hold a membership.");
   if (!isMemberRole(user.role)) throw new ValidationError("Only client and freelancer accounts need a membership.");
   return user;
 }

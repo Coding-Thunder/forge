@@ -75,8 +75,10 @@ export function PaymentConfigurationPanel({ config }: { config: PaymentConfigura
             },
             {
               label: "Captured payments",
-              value: `${formatNumber(config.capturedPayments.LIVE)} live · ${formatNumber(config.capturedPayments.TEST)} test`,
-              hint: "Real records only. Live and test payments are never added together.",
+              value: config.testModeVisible
+                ? `${formatNumber(config.capturedPayments.LIVE)} live · ${formatNumber(config.capturedPayments.TEST)} test`
+                : `${formatNumber(config.capturedPayments.LIVE)} live`,
+              hint: config.testModeVisible ? "Real records only. Live and test payments are never added together." : "Real records only.",
             },
           ]}
         />

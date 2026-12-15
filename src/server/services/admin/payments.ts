@@ -22,6 +22,7 @@ import type { PageParams, Paginated } from "@/lib/pagination";
 import type { DataRealmFilter } from "@/lib/validation/admin";
 import { searchParamEnum, searchParamObjectId, type SearchParamsRecord } from "@/lib/validation/common";
 import { connectDB } from "@/server/db/connect";
+import { isTestModeVisible } from "@/server/services/analytics/shared";
 import { isObjectIdString, toIso, toIsoOrNull, toObjectId } from "@/server/db/dto";
 import { paginateModel, type LeanDocument } from "@/server/db/pagination";
 import { NotFoundError } from "@/server/errors";
@@ -63,6 +64,8 @@ export interface PaymentConfigurationDTO extends RazorpayConfigurationSummary {
   lastWebhook: { event: string; status: WebhookEventStatus | null; receivedAt: string; error: string | null } | null;
   /** Captured (or later refunded) Razorpay payments on real records, by environment. */
   capturedPayments: { LIVE: number; TEST: number };
+  /** False in a real production deployment without TEST records: the panel then shows live payments only. */
+  testModeVisible: boolean;
   /** Captured payments flagged for an admin's review (late or no-longer-eligible membership payments, §21). */
   paymentsToReview: number;
 }
@@ -99,6 +102,7 @@ export async function getPaymentConfiguration(viewer: AdminViewer): Promise<Paym
         }
       : null,
     capturedPayments,
+    testModeVisible: isTestModeVisible(capturedPayments.TEST),
     paymentsToReview,
   };
 }

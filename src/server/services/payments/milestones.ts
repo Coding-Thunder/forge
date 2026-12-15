@@ -42,7 +42,7 @@ const UNPAID_STATUSES = new Set(["UNPAID", "PENDING"]);
 export async function createMilestonePaymentOrder(actor: Actor, milestoneId: string): Promise<CheckoutOrderDTO> {
   if (actor.role !== "CLIENT") throw new ForbiddenError("Only the client of a contract pays its milestones.");
   if (actor.isDemo) {
-    throw new DemoRestrictedError("This is a demo account in FORGE's simulated marketplace, so it can't make payments.");
+    throw new DemoRestrictedError("This is a sample account that shows how FORGE works, so it can't make payments.");
   }
   if (!actor.emailVerified) throw new EmailNotVerifiedError("Verify your email address before paying. Your receipts are sent there.");
   if (!isObjectIdString(milestoneId)) throw new NotFoundError("Milestone not found.");
@@ -52,7 +52,7 @@ export async function createMilestonePaymentOrder(actor: Actor, milestoneId: str
   const contract = await ContractModel.findById(milestone.contract).lean();
   if (!contract || toId(contract.client) !== actor.id) throw new NotFoundError("Milestone not found.");
   if (contract.isDemo || milestone.isDemo) {
-    throw new DemoRestrictedError("This is a sample contract in FORGE's simulated marketplace, so it can't receive payments.");
+    throw new DemoRestrictedError("This is a sample contract that shows how FORGE works, so it can't receive payments.");
   }
   assertSameDataRealm(actor, { isDemo: Boolean(contract.isDemo) });
   if (contract.paymentMode !== "RAZORPAY") {
