@@ -68,6 +68,8 @@ export interface WorldFreelancer extends WorldUserBase {
   /** Paise per hour. */
   rate: number;
   skills: TaxonomySkill[];
+  /** The role the headline and bio name ("Penetration tester"); unset for a profile that already existed. */
+  profession?: string;
   headline: string;
   bio: string;
   languages: { name: string; proficiency: LanguageProficiency }[];

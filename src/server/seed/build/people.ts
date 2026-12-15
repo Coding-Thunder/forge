@@ -22,7 +22,7 @@ import {
   isBlockedName,
   type RegionKey,
 } from "../content/people";
-import type { PortfolioTemplate } from "../content";
+import { ROLE_SKILLS, TOOL_SKILLS, type CategoryContent, type PortfolioTemplate } from "../content";
 import type { Random } from "../random";
 import type { Taxonomy, TaxonomyCategory, TaxonomySkill } from "../taxonomy";
 import { addDays, addMs, between, daysBefore, HOUR_MS, MINUTE_MS } from "../time";
@@ -293,7 +293,28 @@ function skillNames(skills: readonly TaxonomySkill[]): Record<string, string> {
   return { s1: first, s2: s2?.name ?? first, s3: s3?.name ?? s2?.name ?? first };
 }
 
-function pickSkills(rng: Random, taxonomy: Taxonomy, category: TaxonomyCategory, required: readonly TaxonomySkill[]): TaxonomySkill[] {
+/** Skills that fit a role, and the category's skills that belong to its other roles only (ROLE_SKILLS). */
+interface RoleFit {
+  fit: ReadonlySet<string>;
+  foreign: ReadonlySet<string>;
+}
+
+const NO_FIT: RoleFit = { fit: new Set(), foreign: new Set() };
+
+function roleFit(categorySlug: string, role: string): RoleFit {
+  const roles = ROLE_SKILLS.get(categorySlug);
+  const own = roles?.[role];
+  if (!roles || !own) return NO_FIT;
+  const fit = new Set(own);
+  return { fit, foreign: new Set(Object.values(roles).flatMap((slugs) => slugs.filter((slug) => !fit.has(slug)))) };
+}
+
+/** A fitting skill counts this many times as much when the profile's skills are drawn. */
+const FIT_WEIGHT = 4;
+/** A profile takes skills foreign to its role only to reach this many. */
+const MIN_PROFILE_SKILLS = 5;
+
+function pickSkills(rng: Random, taxonomy: Taxonomy, category: TaxonomyCategory, required: readonly TaxonomySkill[], role: RoleFit): TaxonomySkill[] {
   const chosen = new Map<string, TaxonomySkill>();
   for (const skill of required) chosen.set(skill.slug, skill);
   const target = Math.max(chosen.size, rng.int(6, 12));
@@ -302,14 +323,20 @@ function pickSkills(rng: Random, taxonomy: Taxonomy, category: TaxonomyCategory,
   for (const job of content.jobs) job.skills.forEach((slug, position) => weights.set(slug, (weights.get(slug) ?? 0) + (position < 3 ? 3 : 1)));
   for (const project of content.portfolio) for (const slug of project.skills) weights.set(slug, (weights.get(slug) ?? 0) + 2);
   const pool = [...weights.entries()]
-    .map(([slug, weight]) => [taxonomy.skillBySlug.get(slug), weight] as const)
+    .filter(([slug]) => !role.foreign.has(slug))
+    .map(([slug, weight]) => [taxonomy.skillBySlug.get(slug), role.fit.has(slug) ? weight * FIT_WEIGHT : weight] as const)
     .filter((entry): entry is readonly [TaxonomySkill, number] => Boolean(entry[0]));
   while (chosen.size < target && pool.some(([skill]) => !chosen.has(skill.slug))) {
     const skill = rng.weighted(pool.filter(([candidate]) => !chosen.has(candidate.slug)));
     chosen.set(skill.slug, skill);
   }
-  for (const skill of rng.shuffle(category.skills)) {
+  const fillers = rng.shuffle(category.skills);
+  for (const skill of fillers) {
     if (chosen.size >= target) break;
+    if (!role.foreign.has(skill.slug)) chosen.set(skill.slug, skill);
+  }
+  for (const skill of fillers) {
+    if (chosen.size >= MIN_PROFILE_SKILLS) break;
     chosen.set(skill.slug, skill);
   }
   const relatedSkills = content.related
@@ -320,7 +347,101 @@ function pickSkills(rng: Random, taxonomy: Taxonomy, category: TaxonomyCategory,
     if (chosen.size >= PROFILE_SKILLS_MAX) break;
     chosen.set(skill.slug, skill);
   }
-  return [...chosen.values()].slice(0, PROFILE_SKILLS_MAX);
+  // The role's own skills first: cards and the profile list skills in this order.
+  const all = [...chosen.values()];
+  return [...all.filter((skill) => role.fit.has(skill.slug)), ...all.filter((skill) => !role.fit.has(skill.slug))].slice(0, PROFILE_SKILLS_MAX);
+}
+
+/**
+ * Portfolio projects for a freelancer in `role`: projects led by one of the
+ * role's skills and without skills foreign to it first, then projects without
+ * foreign skills, then any (the count is always met: the batch's portfolio
+ * total is fixed).
+ */
+function portfolioTemplatesFor(rng: Random, content: CategoryContent, count: number, role: RoleFit): PortfolioTemplate[] {
+  if (role.fit.size === 0) return rng.sample(content.portfolio, count);
+  const clean = (template: PortfolioTemplate) => !template.skills.some((slug) => role.foreign.has(slug));
+  const chosen = rng.sample(
+    content.portfolio.filter((template) => clean(template) && role.fit.has(template.skills[0] ?? "")),
+    count,
+  );
+  for (const tier of [content.portfolio.filter(clean), content.portfolio]) {
+    if (chosen.length >= count) break;
+    chosen.push(...rng.sample(tier.filter((template) => !chosen.includes(template)), count - chosen.length));
+  }
+  return chosen;
+}
+
+/** Words that may repeat in a headline. */
+const HEADLINE_STOP_WORDS: ReadonlySet<string> = new Set(["and", "the", "for", "with", "who", "from", "into", "that", "your", "their", "our"]);
+/** Words a role and a skill may share without the skill restating the role ("Video editor" and "Video editing" may not). */
+const GENERIC_ROLE_WORDS: ReadonlySet<string> = new Set([
+  "administration",
+  "design",
+  "designer",
+  "developer",
+  "development",
+  "engineer",
+  "engineering",
+  "management",
+  "marketing",
+  "services",
+  "specialist",
+  "support",
+  "testing",
+  "writing",
+]);
+
+function words(text: string): string[] {
+  return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+
+/** True when a word of three or more letters (not a stop word) appears twice ("TDS compliance and on-time compliance"). */
+function repeatsWord(text: string): boolean {
+  const seen = new Set<string>();
+  for (const word of words(text)) {
+    if (word.length < 3 || HEADLINE_STOP_WORDS.has(word)) continue;
+    if (seen.has(word)) return true;
+    seen.add(word);
+  }
+  return false;
+}
+
+/** True when the skill restates the role ("React Native" for a React Native developer). */
+function restatesRole(skill: TaxonomySkill, role: string): boolean {
+  const roleWords = new Set(words(role));
+  return words(skill.name).some((word) => word.length >= 3 && !GENERIC_ROLE_WORDS.has(word) && roleWords.has(word));
+}
+
+/**
+ * The skills a headline or bio names, the role's own first: {s1}–{s3} any
+ * skill, {t1}–{t3} tools (TOOL_SKILLS), {p1}–{p3} practices. Names with "and"
+ * ("HTML and CSS") and skills that restate the role are left out while others
+ * remain, so lists never read "A, B and C and D". Typed keys are set only for
+ * skills the profile has, so patterns that need a tool skip a profile without one.
+ */
+function mentionValues(rng: Random, skills: readonly TaxonomySkill[], role: string, fit: RoleFit): Record<string, string> {
+  const usable = skills.filter((skill) => !skill.name.includes(" and ") && !restatesRole(skill, role));
+  const pool = usable.length > 0 ? usable : skills;
+  const ordered = [...rng.shuffle(pool.filter((skill) => fit.fit.has(skill.slug))), ...rng.shuffle(pool.filter((skill) => !fit.fit.has(skill.slug)))];
+  const values: Record<string, string> = skillNames(ordered.slice(0, 3));
+  ordered
+    .filter((skill) => TOOL_SKILLS.has(skill.slug))
+    .slice(0, 3)
+    .forEach((skill, index) => (values[`t${index + 1}`] = skill.name));
+  ordered
+    .filter((skill) => !TOOL_SKILLS.has(skill.slug))
+    .slice(0, 3)
+    .forEach((skill, index) => (values[`p${index + 1}`] = skill.name));
+  return values;
+}
+
+const UNFILLED = /\{\w+\}/;
+
+/** One of the patterns, filled, whose placeholders all have values (the first pattern when none has). */
+function pickFilled(rng: Random, patterns: readonly string[], values: Readonly<Record<string, string>>): string {
+  const filled = rng.shuffle(patterns).map((pattern) => fillTemplate(pattern, values));
+  return filled.find((text) => !UNFILLED.test(text)) ?? filled[0] ?? "";
 }
 
 function languagesFor(rng: Random, region: RegionKey, country: string): WorldFreelancer["languages"] {
@@ -417,9 +538,12 @@ function portfolioProjects(
  * used, within the profile limit (the role alone when no pattern fits).
  */
 function pickHeadline(rng: Random, patterns: readonly string[], values: Readonly<Record<string, string>>, role: string, used: UsageCount): string {
-  const candidates = patterns
+  const fitting = patterns
     .map((pattern) => fillTemplate(pattern, values))
-    .filter((candidate) => candidate.length <= LIMITS.freelancerProfile.headlineMax);
+    .filter((candidate) => candidate.length <= LIMITS.freelancerProfile.headlineMax && !UNFILLED.test(candidate));
+  // Never a word twice ("Video editor: video editing…") while another pattern reads cleanly.
+  const clean = fitting.filter((candidate) => !repeatsWord(candidate));
+  const candidates = clean.length > 0 ? clean : fitting;
   const headline = candidates.length > 0 ? pickLeastUsed(rng, candidates, (candidate) => used.of(candidate)) : role;
   used.add(headline);
   return headline;
@@ -444,14 +568,16 @@ export function buildFreelancers(
   for (const entry of skeletons) {
     const { rng, person, category, level, years } = entry;
     const content = category.content;
-    const templates = rng.sample(content.portfolio, entry.portfolioCount);
+    // The role comes first and steers the portfolio and skills (ROLE_SKILLS), so they agree.
+    const role = rng.pick(content.roles);
+    const fit = roleFit(category.slug, role);
+    const templates = portfolioTemplatesFor(rng, content, entry.portfolioCount, fit);
     const required = templates
       .flatMap((template) => template.skills)
       .map((slug) => context.taxonomy.skillBySlug.get(slug))
       .filter((skill): skill is TaxonomySkill => Boolean(skill));
-    const skills = pickSkills(rng, context.taxonomy, category, required.slice(0, PROFILE_SKILLS_MAX));
-    const role = rng.pick(content.roles);
-    const values = { role, years: yearsText(years), city: person.city, ...skillNames(rng.shuffle(skills.slice(0, 5))) };
+    const skills = pickSkills(rng, context.taxonomy, category, required.slice(0, PROFILE_SKILLS_MAX), fit);
+    const values = { role, years: yearsText(years), city: person.city, ...mentionValues(rng, skills, role, fit) };
     const headline = pickHeadline(rng, content.headlines, values, role, context.usage.headlines);
     const pinnedAvailability = pinned[entry.index - firstIndex]?.availability;
     const availability =
@@ -462,8 +588,8 @@ export function buildFreelancers(
         ["UNAVAILABLE", 10],
       ]);
     const bio = [
-      fillTemplate(rng.pick(content.bioOpeners), values),
-      fillTemplate(rng.pick(content.bioWork), values),
+      pickFilled(rng, content.bioOpeners, values),
+      pickFilled(rng, content.bioWork, values),
       rng.pick(BIO_APPROACH),
       rng.pick(BIO_AVAILABILITY[availability]),
     ].join("\n\n");
@@ -490,6 +616,7 @@ export function buildFreelancers(
       years,
       rate: hourlyRate(rng, entry),
       skills,
+      profession: role,
       headline,
       bio,
       languages: languagesFor(rng, person.region, person.country),

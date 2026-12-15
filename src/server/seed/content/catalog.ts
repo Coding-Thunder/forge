@@ -1,5 +1,5 @@
 import "server-only";
-import type { BudgetType, ExperienceLevel, JobDuration } from "@/lib/domain/enums";
+import type { BudgetType, CompanySize, ExperienceLevel, JobDuration } from "@/lib/domain/enums";
 
 /**
  * Shape of the per-category writing used by the demo generator. Skill
@@ -38,6 +38,8 @@ export interface JobTemplate {
   deliverableNoun: string;
   /** The whole piece of work as a review names it mid-sentence ("the dashboard rebuild"). */
   projectNoun: string;
+  /** Only clients of these sizes post it, when its text names a head count ("We have 30 people"). */
+  companySizes?: readonly CompanySize[];
 }
 
 export interface PortfolioTemplate {

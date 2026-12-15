@@ -9,9 +9,9 @@ export const WEB_DEVELOPMENT: CategoryContent = {
   headlines: [
     "{role} building fast, accessible web apps with {s1} and {s2}",
     "{role}: {s1}, {s2} and {s3} for product teams",
-    "{role} who ships reliable {s1} features and clean APIs",
+    "{role} who ships reliable features and clean APIs ({t1})",
     "{role} for SaaS dashboards, admin panels and APIs ({s1}, {s2})",
-    "{role} for {s1} projects, from first commit to production",
+    "{role} for {t1} projects, from first commit to production",
     "{role} with {years} of experience in {s1}, {s2} and {s3}",
     "{role} who builds dashboards, booking flows and internal tools",
     "{role} based in {city}: {s1}, {s2} and careful code reviews",
@@ -431,7 +431,7 @@ export const MOBILE_APP_DEVELOPMENT: CategoryContent = {
     "I'm a {role} from {city}, working with startups that need their first app or a dependable second version.",
   ],
   bioWork: [
-    "I mostly work with {s1} and {s2}, plus {s3} for back-end services. I have handled offline sync, push notifications and in-app purchases, and I take apps through store review.",
+    "I mostly work with {s1}, {s2} and {s3}. I have handled offline sync, push notifications and in-app purchases, and I take apps through store review.",
     "Recent projects include a delivery tracking app for a logistics company, a habit tracker with reminders and charts, and a field sales app that works without a connection.",
     "I test on low-end Android phones as well as new iPhones, because that is where most of your users are. I care about smooth scrolling, small app size and sensible battery use.",
   ],
@@ -985,7 +985,7 @@ export const DATA_SCIENCE_AND_ANALYTICS: CategoryContent = {
     "I'm a {role} from {city}. I like the part of analytics where a vague question becomes a clear number that someone acts on.",
   ],
   bioWork: [
-    "Recent projects include a sales dashboard for a distribution company, a customer churn analysis for a subscription business and a data pipeline that replaced a dozen manual exports, using {s1} and {s2}.",
+    "Recent projects include a sales dashboard for a distribution company, a customer churn analysis for a subscription business and a data pipeline that replaced a dozen manual exports, using {t1} and {t2}.",
     "I work with {s1}, {s2} and {s3}. I start by agreeing definitions, because most reporting problems are really two teams counting the same thing differently.",
     "I am equally comfortable building pipelines and presenting findings. I write up what the data says, what it does not say, and what I would check next.",
   ],
@@ -1223,10 +1223,10 @@ export const CLOUD_AND_DEVOPS: CategoryContent = {
   roles: ["DevOps engineer", "Cloud engineer", "Site reliability engineer", "Platform engineer"],
   headlines: [
     "{role}: {s1}, {s2} and calm, boring deployments",
-    "{role} helping small teams run reliable infrastructure on {s1}",
+    "{role} helping small teams run reliable infrastructure ({t1}, {t2})",
     "{role} for CI/CD, containers and cloud cost control",
     "{role} who automates the work you keep doing by hand",
-    "{role} with {years} of experience on {s1} and {s2}",
+    "{role} with {years} of experience on {t1} and {t2}",
     "{role} for startups and SaaS teams: {s1} and {s2}",
     "{role} based in {city}: {s1}, {s2} and {s3}",
     "{role} for migrations, monitoring and on-call support",
@@ -1239,7 +1239,7 @@ export const CLOUD_AND_DEVOPS: CategoryContent = {
     "I'm a {role} from {city}. I like infrastructure that nobody has to think about on a Friday evening.",
   ],
   bioWork: [
-    "Recent work includes a migration from a single VPS to containers on {s1}, CI/CD pipelines that cut release time from an afternoon to minutes, and a cloud bill review that removed a third of the spend.",
+    "Recent work includes a migration from a single VPS to containers, CI/CD pipelines that cut release time from an afternoon to minutes, and a cloud bill review that removed a third of the spend.",
     "I use {s1}, {s2} and {s3} day to day, always with infrastructure as code, so environments can be rebuilt and changes reviewed like any other code.",
     "I am careful with production: changes go through staging, have a rollback plan and come with monitoring so we know they worked.",
   ],
@@ -1473,7 +1473,7 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
     "I'm a {role} from {city}, focused on sensible, affordable security for teams without an IT department.",
   ],
   bioWork: [
-    "Recent work includes {s1} for a 40-person office, a security review of a fintech web app and email authentication setup that stopped spoofed invoices.",
+    "Recent work includes {p1} for a 40-person office, a security review of a fintech web app and email authentication setup that stopped spoofed invoices.",
     "I work with {s1}, {s2} and {s3}. Every engagement ends with a report that ranks issues by risk and says exactly how to fix each one.",
     "I am patient with non-technical staff and leave clear guides, so small problems do not wait for me.",
   ],
@@ -1596,6 +1596,7 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
       milestones: ["First month", "Second month", "Third month"],
       deliverableNoun: "the monthly summary",
       projectNoun: "the IT support",
+      companySizes: ["11_50"],
     },
   ],
   portfolio: [
@@ -1681,7 +1682,7 @@ export const SOFTWARE_TESTING_AND_QA: CategoryContent = {
     "I'm a {role} from {city}, working with product teams that release often and want fewer surprises.",
   ],
   bioWork: [
-    "Recent work includes an end-to-end test suite with {s1} for a booking platform, regression testing for monthly mobile releases and API test collections in {s2}.",
+    "Recent work includes {p1} for a booking platform, regression testing for monthly mobile releases and API test collections.",
     "I start with a risk-based test plan, so testing time goes where failures would hurt most, then automate the checks that run every release.",
     "I write bug reports developers like: clear steps, expected and actual results, screenshots or recordings, and the environment.",
   ],

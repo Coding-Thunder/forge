@@ -338,7 +338,9 @@ export function buildJob(context: MarketContext, index: number, plan: JobPlan, d
   if (status === "OPEN") openJobs.set(client, (openJobs.get(client) ?? 0) + 1);
 
   const content = category.content;
-  const template = rng.pick(content.jobs);
+  // A template that names a head count goes only to clients of that size.
+  const sized = content.jobs.filter((candidate) => !candidate.companySizes || candidate.companySizes.includes(client.companySize));
+  const template = rng.pick(sized.length > 0 ? sized : content.jobs);
   const duration = rng.pick(template.durations);
   const engagement = engagementFor(rng, duration);
   const level =

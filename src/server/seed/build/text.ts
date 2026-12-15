@@ -9,7 +9,8 @@ const CONSONANT_SOUND_PREFIXES = ["uni", "use", "usu", "eu", "one", "ubi"];
 const SILENT_H_PREFIXES = ["hour", "honest", "honour"];
 
 export function indefiniteArticle(phrase: string): "a" | "an" {
-  const word = phrase.trim().split(/[\s-]/)[0] ?? "";
+  // Letters only, so "UI/UX designer" is read as "UI".
+  const word = /^[A-Za-z]+/.exec(phrase.trim().split(/[\s-]/)[0] ?? "")?.[0] ?? "";
   if (!word) return "a";
   if (word.length > 1 && word === word.toUpperCase() && /^[A-Z]+$/.test(word)) {
     return VOWEL_SOUND_LETTERS.has(word.charAt(0)) ? "an" : "a";
@@ -25,18 +26,23 @@ function startsSentence(before: string): boolean {
   return trimmed === "" || /[.!?:\n]$/.test(trimmed);
 }
 
+/** Placeholders holding a role or a skill name: lowercased mid-sentence (`lowerFirst`). */
+const NAME_PLACEHOLDER = /^(?:role|[spt][1-3])$/;
+
 /**
- * Replaces `{key}` placeholders. `{role}` is lowercased in the middle of a
- * sentence ("I'm a web developer") and keeps its capital at the start
- * ("Web developer: …"); "a"/"an" before a placeholder is corrected for the
- * value that replaces it. Unknown placeholders are left as they are.
+ * Replaces `{key}` placeholders. `{role}` and the skill placeholders ({s1}–{s3},
+ * {t1}–{t3}, {p1}–{p3}) are lowercased in the middle of a sentence ("I'm a web
+ * developer", "with endpoint management") unless they are names ("React",
+ * "Adobe Photoshop"), and keep their capital at the start ("Web developer: …");
+ * "a"/"an" before a placeholder is corrected for the value that replaces it.
+ * Unknown placeholders are left as they are.
  */
 export function fillTemplate(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/(\b(?:a|an|A|An) )?\{(\w+)\}/g, (match: string, article: string | undefined, key: string, offset: number) => {
     const raw = values[key];
     if (raw === undefined) return match;
     const before = template.slice(0, offset);
-    const value = key === "role" && (article || !startsSentence(before)) ? lowerFirst(raw) : raw;
+    const value = NAME_PLACEHOLDER.test(key) && (article || !startsSentence(before)) ? lowerFirst(raw) : raw;
     if (!article) return value;
     const fixed = indefiniteArticle(value);
     const capital = article.charAt(0) === "A";

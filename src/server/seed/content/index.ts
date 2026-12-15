@@ -34,6 +34,7 @@ import {
  */
 
 export type { CategoryContent, JobTemplate, PortfolioTemplate } from "./catalog";
+export { ROLE_SKILLS, TOOL_SKILLS } from "./role-skills";
 
 const ALL_CONTENT: readonly CategoryContent[] = [
   WEB_DEVELOPMENT,
@@ -94,12 +95,109 @@ export function categoryWeight(slug: string): number {
 }
 
 /** First words of catalogue roles that are names and keep their capital mid-sentence. */
-const NAME_WORDS: ReadonlySet<string> = new Set(["Android", "Flutter", "React"]);
+/**
+ * First words of names that keep their capital mid-sentence: products,
+ * platforms, languages and methods ("React Native developer", "Adobe
+ * Photoshop", "Hindi to English translation", "Scrum").
+ */
+const NAME_WORDS: ReadonlySet<string> = new Set([
+  "Ableton",
+  "Active",
+  "Adobe",
+  "Agile",
+  "Amazon",
+  "Android",
+  "Angular",
+  "Ansible",
+  "Apache",
+  "Appium",
+  "Arabic",
+  "Arduino",
+  "Asana",
+  "Bengali",
+  "Blender",
+  "Canva",
+  "Confluence",
+  "Cypress",
+  "Dart",
+  "Django",
+  "Docker",
+  "English",
+  "Expo",
+  "Figma",
+  "Final",
+  "Firebase",
+  "Flutter",
+  "French",
+  "Freshdesk",
+  "Fusion",
+  "German",
+  "Go",
+  "Google",
+  "Gujarati",
+  "Hindi",
+  "Hugging",
+  "Instagram",
+  "Ionic",
+  "Japanese",
+  "Jenkins",
+  "Jetpack",
+  "Jira",
+  "Kanban",
+  "Kannada",
+  "Kotlin",
+  "Kubernetes",
+  "Laravel",
+  "Linux",
+  "Logic",
+  "Looker",
+  "Malayalam",
+  "Marathi",
+  "Meta",
+  "Microsoft",
+  "Moodle",
+  "Next.js",
+  "Nginx",
+  "Node.js",
+  "Notion",
+  "Pandas",
+  "Playwright",
+  "Postman",
+  "Power",
+  "Punjabi",
+  "Python",
+  "Raspberry",
+  "React",
+  "Redis",
+  "Revit",
+  "Ruby",
+  "Salesforce",
+  "Scrum",
+  "Selenium",
+  "Shopify",
+  "Snowflake",
+  "Spanish",
+  "Spring",
+  "Swift",
+  "Tableau",
+  "Tailwind",
+  "Tally",
+  "Tamil",
+  "Telugu",
+  "Terraform",
+  "Urdu",
+  "Vue.js",
+  "Wi",
+  "Xero",
+  "Zendesk",
+  "Zoho",
+]);
 
 /**
  * Lowercases the first letter for use mid-sentence, unless the first word is
  * an acronym, has a capital inside it or is a name ("AI and…", "DevOps
- * engineer" and "Flutter developer" stay; "Web developer" does not).
+ * engineer", "Flutter developer" and "Adobe Photoshop" stay; "Web developer"
+ * and "Endpoint management" do not).
  */
 export function lowerFirst(text: string): string {
   if (text.length < 2) return text.toLowerCase();

@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { PLATFORM_SETTINGS_DEFAULTS } from "@/lib/domain/platform-settings";
 import { buildSeedWorld, type SeedWorldInput } from "@/server/seed/build/assemble";
+import { lowerFirst, ROLE_SKILLS } from "@/server/seed/content";
 import { PRODUCTION_WORLD_PROFILE } from "@/server/seed/production-world";
 import { buildTaxonomy, type Taxonomy } from "@/server/seed/taxonomy";
 import { DEFAULT_SEED_QUANTITIES } from "@/server/seed/types";
@@ -13,7 +14,9 @@ import { TAXONOMY } from "@/server/taxonomy-data";
  * is generated"): open jobs almost never share a title, a portfolio title
  * appears at most three times and never twice in one portfolio, review
  * comments and headlines rarely repeat, and the variety never costs a title
- * that contradicts the job's experience level. Built without a database, from the
+ * that contradicts the job's experience level. Profiles agree with the role
+ * they name, skill names read in lower case mid-sentence, and a job that
+ * names a head count goes to a client of that size. Built without a database, from the
  * default quantities and seed (DEMO_SEED), for the development seed (with
  * showcase accounts) and for the production sample world.
  */
@@ -60,6 +63,22 @@ function overused(values: readonly string[], limit: number): string[] {
   return [...counts].filter(([, count]) => count > limit).map(([value, count]) => `${value} (${count})`);
 }
 
+/** True when a word of three or more letters (not a stop word) appears twice. */
+function repeatsWord(text: string): boolean {
+  const stop = new Set(["and", "the", "for", "with", "who", "from", "into", "that", "your", "their", "our"]);
+  const seen = new Set<string>();
+  for (const word of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+    if (word.length < 3 || stop.has(word)) continue;
+    if (seen.has(word)) return true;
+    seen.add(word);
+  }
+  return false;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** The title without the "(ongoing)" long-term jobs sometimes add. */
 function baseTitle(title: string): string {
   return title.replace(/ \(ongoing\)$/, "");
@@ -99,6 +118,40 @@ describe.each(WORLDS)("writing variety in %s", (_name, build) => {
 
   it("uses a headline at most twice", () => {
     expect(overused(world.freelancers.map((freelancer) => freelancer.headline), 2)).toEqual([]);
+  });
+
+  it("fills every placeholder of a headline and bio, and never repeats a word in a headline", () => {
+    expect(world.freelancers.filter((freelancer) => /\{\w+\}/.test(`${freelancer.headline}\n${freelancer.bio}`)).map((freelancer) => freelancer.headline)).toEqual([]);
+    expect(world.freelancers.filter((freelancer) => repeatsWord(freelancer.headline)).map((freelancer) => freelancer.headline)).toEqual([]);
+  });
+
+  it("lists first a skill that fits the role each profile names", () => {
+    const misfits = world.freelancers.flatMap((freelancer) => {
+      const own = freelancer.profession ? ROLE_SKILLS.get(freelancer.category.slug)?.[freelancer.profession] : undefined;
+      if (!own) return [];
+      const top = freelancer.skills.slice(0, 3);
+      return top.some((skill) => own.includes(skill.slug)) ? [] : [`${freelancer.profession}: ${top.map((skill) => skill.name).join(", ")}`];
+    });
+    expect(misfits).toEqual([]);
+  });
+
+  it("writes skill names mid-sentence in lower case unless they are names", () => {
+    const lowered = [...new Set(world.freelancers.flatMap((freelancer) => freelancer.skills.map((skill) => skill.name)))].filter(
+      (name) => lowerFirst(name) !== name,
+    );
+    const capitalised = world.freelancers.flatMap((freelancer) => {
+      const text = `${freelancer.headline}\n${freelancer.bio}`;
+      return lowered.filter((name) => new RegExp(`(?:[^.!?:\\n]\\s|\\()${escapeRegExp(name)}\\b`).test(text)).map((name) => `${name}: ${freelancer.headline}`);
+    });
+    expect(capitalised).toEqual([]);
+  });
+
+  it("gives a job that names a head count only to a client of that size", () => {
+    const misfits = world.jobs
+      .filter((job) => /\b(?:We have 30 people|grown to 40 people|for a [34]0-person)\b/.test(`${job.title}\n${job.description}`))
+      .filter((job) => job.client.companySize !== "11_50")
+      .map((job) => `${job.client.companySize}: ${job.title}`);
+    expect(misfits).toEqual([]);
   });
 
   it("never asks an entry-level job for experience, or a job below expert level for a senior", () => {

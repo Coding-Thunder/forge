@@ -7,7 +7,7 @@ export const DESIGN_AND_CREATIVE: CategoryContent = {
   slug: "design-and-creative",
   roles: ["Product designer", "UI/UX designer", "Brand designer", "Graphic designer"],
   headlines: [
-    "{role} designing clear, usable products in {s1}",
+    "{role} focused on {s1} and {s2}",
     "{role}: {s1}, {s2} and design systems",
     "{role} for brand identities that work everywhere",
     "{role} who turns research into simple interfaces",
@@ -24,8 +24,8 @@ export const DESIGN_AND_CREATIVE: CategoryContent = {
     "I'm a {role} from {city}. I care about clarity first and polish second, and I try hard to have both.",
   ],
   bioWork: [
-    "Recent projects include a redesign of a lending app's onboarding, a design system for a SaaS dashboard and a brand identity for a specialty food company, mostly in {s1}.",
-    "I work in {s1} and {s2}, and I hand over files developers can build from: named layers, components with states, and notes on spacing and behaviour.",
+    "Recent projects include a redesign of a lending app's onboarding, a design system for a SaaS dashboard and a brand identity for a specialty food company, mostly in {t1}.",
+    "I work in {t1} and {t2}, and I hand over files developers can build from: named layers, components with states, and notes on spacing and behaviour.",
     "I like starting with a short round of research or a look at real usage data, so design decisions have a reason behind them.",
   ],
   rates: { ENTRY: [350, 800], INTERMEDIATE: [800, 1800], EXPERT: [1800, 4000] },
@@ -308,7 +308,7 @@ export const VIDEO_AND_ANIMATION: CategoryContent = {
     "I'm a {role} from {city}, working mostly with small teams who publish video every week.",
   ],
   bioWork: [
-    "Recent work includes a weekly YouTube series for a personal finance channel, a set of product explainers for a SaaS company and short-form ads for a skincare brand, edited in {s1}.",
+    "Recent work includes a weekly YouTube series for a personal finance channel, a set of product explainers for a SaaS company and short-form ads for a skincare brand, edited in {t1}.",
     "I use {s1}, {s2} and {s3}. I care about pacing, clean audio and captions that are easy to read on a phone.",
     "I keep projects organised so revisions are quick, and I deliver in every format you need, from landscape to vertical.",
   ],
@@ -524,7 +524,7 @@ export const MUSIC_AND_AUDIO: CategoryContent = {
   slug: "music-and-audio",
   roles: ["Voice-over artist", "Audio engineer", "Podcast editor", "Music producer"],
   headlines: [
-    "{role}: warm, clear {s1} for ads, apps and e-learning",
+    "{role}: warm, clear {p1} for ads, apps and e-learning",
     "{role} for podcasts that sound professional ({s1}, {s2})",
     "{role} with a home studio and quick turnaround",
     "{role} for jingles, background music and sound design",
@@ -541,7 +541,7 @@ export const MUSIC_AND_AUDIO: CategoryContent = {
     "I'm a {role} from {city}, working from a treated home studio with broadcast-quality equipment.",
   ],
   bioWork: [
-    "Recent work includes {s1} for e-learning modules, a weekly interview podcast and jingles for regional radio ads.",
+    "Recent work includes {p1} for e-learning modules, a weekly interview podcast and jingles for regional radio ads.",
     "I work with {s1}, {s2} and {s3}. Files come back clean, levelled to the right loudness for each platform, and named so you can find them.",
     "I am happy to record several takes with different reads, and I follow pronunciation guides carefully.",
   ],
@@ -720,7 +720,7 @@ export const WRITING_AND_CONTENT: CategoryContent = {
     "I'm a {role} from {city}. I interview subject experts, read the source material and write it up in plain language.",
   ],
   bioWork: [
-    "Recent work includes {s1} for a fintech blog, product pages for a SaaS company and a weekly newsletter for a learning platform.",
+    "Recent work includes {p1} for a fintech blog, product pages for a SaaS company and a weekly newsletter for a learning platform.",
     "I write {s1}, {s2} and {s3}. I research properly, cite sources and meet search intent without stuffing keywords.",
     "Editors like working with me because drafts arrive on time, follow the brief and need light edits rather than rewrites.",
   ],
@@ -984,7 +984,7 @@ export const TRANSLATION_AND_LOCALISATION: CategoryContent = {
     "I'm a {role} from {city}, working between English and the languages I grew up with.",
   ],
   bioWork: [
-    "Recent work includes {s1} for a banking app, {s2} for a health information website and subtitles for a documentary series.",
+    "Recent work includes {p1} for a banking app, {p2} for a health information website and subtitles for a documentary series.",
     "I keep glossaries and style notes for every client, so terms stay consistent from the first file to the hundredth.",
     "I translate meaning, not just words, and I flag anything that will not work culturally before it goes live.",
   ],

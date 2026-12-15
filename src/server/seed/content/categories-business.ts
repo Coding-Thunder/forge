@@ -24,7 +24,7 @@ export const SALES_AND_MARKETING: CategoryContent = {
     "I'm a {role} from {city}, working with founders and small marketing teams.",
   ],
   bioWork: [
-    "Recent work includes {s1} for a skincare brand, {s2} for a B2B software company and an email programme that brought back lapsed customers.",
+    "Recent work includes {p1} for a skincare brand, {p2} for a B2B software company and an email programme that brought back lapsed customers.",
     "I work across {s1}, {s2} and {s3}. Every engagement starts with tracking we can trust, because most wasted budgets come from measuring the wrong thing.",
     "I report weekly in plain language: what we spent, what it brought in, what I would change next.",
   ],
@@ -469,7 +469,7 @@ export const FINANCE_AND_ACCOUNTING: CategoryContent = {
     "I'm a {role} from {city}, working with startups, traders and professional firms.",
   ],
   bioWork: [
-    "I handle {s1} and {s2} for a dozen regular clients and build {s3} for companies raising their first rounds.",
+    "I handle {p1} and {p2} for a dozen regular clients, and I help companies raising their first rounds get their numbers in order.",
     "I work with {s1}, {s2} and {s3}. Books are reconciled monthly, so year-end is a review rather than a rescue.",
     "I explain the numbers in plain language and send reminders well before every due date.",
   ],
@@ -576,6 +576,7 @@ export const FINANCE_AND_ACCOUNTING: CategoryContent = {
       milestones: ["First payroll run", "Second payroll run", "Third payroll run"],
       deliverableNoun: "the payroll register",
       projectNoun: "the payroll work",
+      companySizes: ["11_50"],
     },
   ],
   portfolio: [
@@ -663,7 +664,7 @@ export const LEGAL: CategoryContent = {
     "I'm a {role} from {city}, focused on giving clear advice that founders can act on.",
   ],
   bioWork: [
-    "Recent work includes {s1} for a SaaS company's customer agreements, {s2} for a consumer brand and incorporation for several early-stage startups.",
+    "Recent work includes {p1} for a SaaS company's customer agreements, {p2} for a consumer brand and incorporation for several early-stage startups.",
     "I work on {s1}, {s2} and {s3}. I explain the risks in plain language and suggest what is worth negotiating and what is not.",
     "I keep fees predictable with fixed quotes for well-defined work.",
   ],
@@ -840,8 +841,8 @@ export const ENGINEERING_AND_ARCHITECTURE: CategoryContent = {
     "I'm a {role} from {city}, working with builders, manufacturers and hardware startups.",
   ],
   bioWork: [
-    "Recent projects include {s1} for a machine enclosure, {s2} for a residential renovation and a prototype IoT sensor.",
-    "I work in {s1}, {s2} and {s3}, and I check designs against how they will actually be made and installed.",
+    "Recent projects include {p1} and {p2} for clients in manufacturing, real estate and consumer products.",
+    "I work in {t1}, {t2} and {t3}, and I check designs against how they will actually be made and installed.",
     "My drawings are clearly labelled and dimensioned, with revision history, so there are fewer questions on site.",
   ],
   rates: { ENTRY: [400, 850], INTERMEDIATE: [850, 1900], EXPERT: [1900, 4000] },
@@ -1025,7 +1026,7 @@ export const PRODUCT_AND_PROJECT_MANAGEMENT: CategoryContent = {
     "I'm a {role} from {city}, working with founders and engineering leads who need someone to own the plan.",
   ],
   bioWork: [
-    "Recent work includes {s1} for a fintech launch, {s2} for an agency's delivery process and requirements for a logistics platform.",
+    "Recent work includes {p1} for a fintech launch, {p2} for an agency's delivery process and requirements for a logistics platform.",
     "I use {s1}, {s2} and {s3}, but I adapt to how your team already works rather than adding process for its own sake.",
     "I write clearly, keep stakeholders informed and make trade-offs visible early.",
   ],
@@ -1209,7 +1210,7 @@ export const HR_AND_RECRUITING: CategoryContent = {
     "I'm a {role} from {city}, working with startups and mid-size companies.",
   ],
   bioWork: [
-    "Recent work includes {s1} for engineering roles, {s2} for a 60-person company and an onboarding programme for a remote team.",
+    "Recent work includes {p1} for engineering roles, {p2} for a 60-person company and an onboarding programme for a remote team.",
     "I work on {s1}, {s2} and {s3}, with clear role briefs and structured interviews so decisions are fair and fast.",
     "Candidates hear back from me quickly, whatever the outcome.",
   ],
@@ -1274,6 +1275,7 @@ export const HR_AND_RECRUITING: CategoryContent = {
       milestones: ["Review and policy drafts", "Handbook and briefing"],
       deliverableNoun: "the handbook draft",
       projectNoun: "the HR policies",
+      companySizes: ["11_50"],
     },
     {
       titles: [
@@ -1385,7 +1387,7 @@ export const TEACHING_AND_TUTORING: CategoryContent = {
     "I'm an {role} from {city}, teaching online with interactive whiteboards and short, regular practice.",
   ],
   bioWork: [
-    "I currently teach {s1} and {s2}, and I design {s3} for a training company.",
+    "Most of my work is {p1} and {p2}, and I also build courses for a training company.",
     "I work with {s1}, {s2} and {s3}. Every learner gets a plan, regular feedback and practice between sessions.",
     "Parents and managers get a short progress note every month.",
   ],

@@ -1,6 +1,7 @@
 import "server-only";
 import type { AvailabilityStatus, BudgetType } from "@/lib/domain/enums";
 import type { Random } from "../random";
+import { lowerFirst } from "./index";
 
 /**
  * Cover letters, invitation messages and private client notes. Cover letters
@@ -48,7 +49,7 @@ const EXPERIENCE_TWO = [
 ];
 
 const EXPERIENCE_THREE = [
-  "My {years} of experience cover {s1}, {s2} and {s3}, which match the skills you listed.",
+  "My {years} of experience covers {s1}, {s2} and {s3}, which match the skills you listed.",
   "I work with {s1}, {s2} and {s3} every week, and I have {years} of experience in this area.",
 ];
 
@@ -93,8 +94,14 @@ const CLOSINGS = [
 
 const SIGN_OFFS = ["Thanks,\n{freelancer}", "Best regards,\n{freelancer}", "{freelancer}", "Kind regards,\n{freelancer}"];
 
+/** Fills `{key}` placeholders; skill names read in lower case mid-sentence unless they are names ("with endpoint management", "with React"). */
 function fill(template: string, values: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+  return template.replace(/\{(\w+)\}/g, (match, key: string, offset: number) => {
+    const value = values[key];
+    if (value === undefined) return match;
+    const midSentence = !/(^|[.!?:\n])\s*$/.test(template.slice(0, offset));
+    return /^s[1-3]$/.test(key) && midSentence ? lowerFirst(value) : value;
+  });
 }
 
 export function coverLetter(rng: Random, input: CoverLetterInput): string {

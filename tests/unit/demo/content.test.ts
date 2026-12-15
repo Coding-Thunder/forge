@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/domain/limits";
 import { SAYS_ONGOING } from "@/server/seed/build/market";
 import { asciiLetters, fillTemplate, indefiniteArticle } from "@/server/seed/build/text";
-import { CATEGORY_CONTENT, lowerFirst, type CategoryContent } from "@/server/seed/content";
+import { CATEGORY_CONTENT, lowerFirst, ROLE_SKILLS, TOOL_SKILLS, type CategoryContent } from "@/server/seed/content";
 import { PORTFOLIO_CLIENTS, portfolioClients } from "@/server/seed/content/clients";
 import { isBlockedName, REGIONS } from "@/server/seed/content/people";
 import { reviewComment } from "@/server/seed/content/reviews";
@@ -197,6 +197,7 @@ describe("template text", () => {
     expect(indefiniteArticle("university")).toBe("a");
     expect(indefiniteArticle("e-commerce brand")).toBe("an");
     expect(indefiniteArticle("web developer")).toBe("a");
+    expect(indefiniteArticle("UI/UX designer")).toBe("a");
   });
 
   it("fills placeholders, lowercases roles mid-sentence and fixes articles", () => {
@@ -211,17 +212,71 @@ describe("template text", () => {
     expect(fillTemplate("Hello {name}.", {})).toBe("Hello {name}.");
   });
 
+  it("writes skill names in lower case mid-sentence unless they are names, and keeps the capital where a sentence starts", () => {
+    expect(fillTemplate("I work with {s1}, {t1} and {p1}.", { s1: "Endpoint management", t1: "Adobe Photoshop", p1: "In-app purchases" })).toBe(
+      "I work with endpoint management, Adobe Photoshop and in-app purchases.",
+    );
+    expect(fillTemplate("{s1} and {s2} are the core of my work.", { s1: "Payroll processing", s2: "GST returns" })).toBe(
+      "Payroll processing and GST returns are the core of my work.",
+    );
+    expect(fillTemplate("Bookkeeper: {s1}, {s2} ({s3})", { s1: "Payroll processing", s2: "Node.js", s3: "Bank reconciliation" })).toBe(
+      "Bookkeeper: Payroll processing, Node.js (bank reconciliation)",
+    );
+  });
+
   it("lowercases a plain first word only", () => {
     expect(lowerFirst("Web developer")).toBe("web developer");
     expect(lowerFirst("E-commerce marketing")).toBe("e-commerce marketing");
     expect(lowerFirst("UI/UX designer")).toBe("UI/UX designer");
     expect(lowerFirst("React Native developer")).toBe("React Native developer");
     expect(lowerFirst("iOS developer")).toBe("iOS developer");
+    expect(lowerFirst("Adobe Photoshop")).toBe("Adobe Photoshop");
+    expect(lowerFirst("Wi-Fi network setup")).toBe("Wi-Fi network setup");
+    expect(lowerFirst("Go (Golang)")).toBe("Go (Golang)");
+    expect(lowerFirst("Hindi to English translation")).toBe("Hindi to English translation");
+    expect(lowerFirst("Endpoint management")).toBe("endpoint management");
+    expect(lowerFirst("In-app purchases")).toBe("in-app purchases");
   });
 
   it("turns names into ASCII email parts", () => {
     expect(asciiLetters("D'Souza")).toBe("dsouza");
     expect(asciiLetters("Inès")).toBe("ines");
     expect(asciiLetters("Ng-Wei")).toBe("ngwei");
+  });
+});
+
+describe("role skills", () => {
+  const CATEGORY_SKILLS = new Map(TAXONOMY.map((category) => [category.slug, new Set(category.skills.map((skill) => skill.slug))]));
+
+  it("names only catalogue roles, each with skills of its own category", () => {
+    for (const [slug, roles] of ROLE_SKILLS) {
+      const content = CATEGORY_CONTENT.get(slug);
+      expect(content, slug).toBeDefined();
+      for (const [role, skills] of Object.entries(roles)) {
+        expect(content?.roles, `${slug}: ${role}`).toContain(role);
+        expect(skills.length, `${slug}: ${role}`).toBeGreaterThan(0);
+        for (const skill of skills) expect(CATEGORY_SKILLS.get(slug)?.has(skill), `${slug}: ${role}: ${skill}`).toBe(true);
+      }
+    }
+  });
+
+  it("lists only taxonomy skills as tools", () => {
+    expect([...TOOL_SKILLS].filter((slug) => !SKILL_SLUGS.has(slug))).toEqual([]);
+  });
+
+  it("gives every category headline and bio patterns that need neither a tool nor a practice, so every profile can fill one", () => {
+    const typed = /\{[tp][1-3]\}/;
+    for (const content of CONTENT) {
+      for (const [field, patterns] of [
+        ["headlines", content.headlines],
+        ["bioOpeners", content.bioOpeners],
+        ["bioWork", content.bioWork],
+      ] as const) {
+        expect(
+          patterns.some((pattern) => !typed.test(pattern)),
+          `${content.slug}: ${field}`,
+        ).toBe(true);
+      }
+    }
   });
 });
