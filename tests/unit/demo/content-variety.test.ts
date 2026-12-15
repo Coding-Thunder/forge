@@ -75,6 +75,11 @@ function repeatsWord(text: string): boolean {
   return false;
 }
 
+/** The opening paragraph of a job description: the excerpt on its card. */
+function opening(description: string): string {
+  return description.split("\n\n")[0] ?? "";
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -147,11 +152,28 @@ describe.each(WORLDS)("writing variety in %s", (_name, build) => {
   });
 
   it("gives a job that names a head count only to a client of that size", () => {
-    const misfits = world.jobs
-      .filter((job) => /\b(?:We have 30 people|grown to 40 people|for a [34]0-person)\b/.test(`${job.title}\n${job.description}`))
-      .filter((job) => job.client.companySize !== "11_50")
-      .map((job) => `${job.client.companySize}: ${job.title}`);
-    expect(misfits).toEqual([]);
+    const sizeOf = (people: number): string =>
+      people <= 1 ? "SOLO" : people <= 10 ? "2_10" : people <= 50 ? "11_50" : people <= 200 ? "51_200" : people <= 1000 ? "201_1000" : "1000_PLUS";
+    // "-person", employees and laptops always count the client's people; "people" only after have/to/of
+    // ("We have 30 people", "grown to 40 people"), never in "enough work for 3 people" (the freelancers needed).
+    const headCount = /\b(\d+)(?:-person| employees| laptops)\b|\b(?:have|to|of) (\d+) people\b/;
+    const named = world.jobs.flatMap((job) => {
+      const match = headCount.exec(`${job.title}\n${job.description}`);
+      return match ? [{ job, size: sizeOf(Number(match[1] ?? match[2])) }] : [];
+    });
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter(({ job, size }) => job.client.companySize !== size).map(({ job }) => `${job.client.companySize}: ${job.title}`)).toEqual([]);
+  });
+
+  it("opens an open job with a paragraph at most four other open jobs share", () => {
+    const openers = world.jobs.filter((job) => job.status === "OPEN").map((job) => opening(job.description));
+    expect(overused(openers, 5)).toEqual([]);
+    expect(new Set(openers).size / openers.length).toBeGreaterThanOrEqual(0.6);
+  });
+
+  it("never opens an entry-level job with a paragraph that asks for experience", () => {
+    const contradicting = world.jobs.filter((job) => job.experienceLevel === "ENTRY" && /\b(experienced|expert|senior)\b/i.test(opening(job.description)));
+    expect(contradicting.map((job) => `${job.title}: ${opening(job.description)}`)).toEqual([]);
   });
 
   it("never asks an entry-level job for experience, or a job below expert level for a senior", () => {

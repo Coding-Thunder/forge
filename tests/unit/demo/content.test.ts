@@ -280,3 +280,34 @@ describe("role skills", () => {
     }
   });
 });
+
+describe("job openings", () => {
+  const SUMMARIES = CONTENT.flatMap((content) => content.jobs.flatMap((job) => job.summaries.map((summary) => ({ slug: content.slug, summary }))));
+
+  it("gives every job template five openings, so listings and related jobs rarely open alike", () => {
+    for (const content of CONTENT) {
+      for (const job of content.jobs) expect(job.summaries, `${content.slug}: ${job.titles[0]}`).toHaveLength(5);
+    }
+  });
+
+  it("starts every opening differently, since job cards show only its first words", () => {
+    expect(repeated(SUMMARIES.map(({ summary }) => summary.slice(0, 60)))).toEqual([]);
+  });
+
+  it("writes openings of one or two sentences, without placeholders", () => {
+    for (const { slug, summary } of SUMMARIES) {
+      expect(summary.length, `${slug}: ${summary}`).toBeGreaterThanOrEqual(90);
+      expect(summary.length, `${slug}: ${summary}`).toBeLessThanOrEqual(260);
+      expect(summary, slug).not.toMatch(/[{}]/);
+    }
+  });
+
+  it("leaves every template at least four openings an entry-level job can take", () => {
+    for (const content of CONTENT) {
+      for (const job of content.jobs) {
+        const fitting = job.summaries.filter((summary) => !/\b(experienced|expert|senior)\b/i.test(summary));
+        expect(fitting.length, `${content.slug}: ${job.titles[0]}`).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+});

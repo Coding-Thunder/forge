@@ -254,8 +254,38 @@ function bulletList(items: readonly string[]): string {
   return items.map((item) => `- ${item}`).join("\n");
 }
 
-export function jobDescription(rng: Random, job: Pick<WorldJob, "client" | "template" | "scope" | "deliverables" | "freelancersNeeded">): string {
-  const parts = [rng.pick(job.template.summaries)];
+/** An opening that asks for experience never goes on an entry-level job; repetition comes after that. */
+const MISFIT_SUMMARY_WEIGHT = 1_000_000_000;
+
+/**
+ * The opening paragraph of a job description, which is also the excerpt on its
+ * card. An OPEN job takes the one the fewest open jobs of the batch use, and
+ * every job the one the fewest jobs use, so listings and related jobs rarely
+ * open alike; one that asks for experience (`ASKS_EXPERIENCE`) is never picked
+ * for an entry-level job while another remains. One random draw, like
+ * `Random.pick`.
+ */
+function jobSummary(rng: Random, job: Pick<WorldJob, "template" | "status" | "experienceLevel">, usage: WritingUsage): string {
+  const open = job.status === "OPEN";
+  const summary = pickLeastUsed(
+    rng,
+    job.template.summaries,
+    (candidate) =>
+      (job.experienceLevel === "ENTRY" && ASKS_EXPERIENCE.test(candidate) ? MISFIT_SUMMARY_WEIGHT : 0) +
+      (open ? usage.openJobSummaries.of(candidate) * OPEN_TITLE_WEIGHT : 0) +
+      usage.jobSummaries.of(candidate),
+  );
+  usage.jobSummaries.add(summary);
+  if (open) usage.openJobSummaries.add(summary);
+  return summary;
+}
+
+export function jobDescription(
+  rng: Random,
+  job: Pick<WorldJob, "client" | "template" | "scope" | "deliverables" | "freelancersNeeded" | "status" | "experienceLevel">,
+  usage: WritingUsage,
+): string {
+  const parts = [jobSummary(rng, job, usage)];
   if (rng.chance(0.5) && job.client.description) {
     parts.push(`${job.client.companySize === "SOLO" ? "About me" : "About us"}: ${job.client.description}`);
   }

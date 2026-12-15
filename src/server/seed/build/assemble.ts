@@ -8,7 +8,7 @@ import { Random } from "../random";
 import type { Taxonomy, TaxonomyCategory } from "../taxonomy";
 import { addDays, addMs, between, DAY_MS, daysBefore, HOUR_MS, maxDate, minDate, MINUTE_MS } from "../time";
 import type { SeedQuantities } from "../types";
-import { newWritingUsage } from "../variety";
+import { newWritingUsage, type WritingUsage } from "../variety";
 import type { World, WorldClient, WorldContract, WorldFreelancer, WorldJob, WorldNotification } from "../world";
 import { buildConversations, notificationCandidates, selectNotifications } from "./activity";
 import {
@@ -205,7 +205,7 @@ function groupByCategory(freelancers: readonly WorldFreelancer[]): Map<string, W
 }
 
 /** Final job fields that depend on its contracts: hires, closing and pause times, the description. */
-function finalizeJob(rng: Random, job: WorldJob, anchor: Date): void {
+function finalizeJob(rng: Random, job: WorldJob, anchor: Date, usage: WritingUsage): void {
   const latest = daysBefore(anchor, 10 / (24 * 60));
   const accepted = job.contracts.filter((contract): contract is WorldContract & { acceptedAt: Date } => contract.acceptedAt !== null);
   const hires = accepted.length;
@@ -230,7 +230,7 @@ function finalizeJob(rng: Random, job: WorldJob, anchor: Date): void {
     const to = daysBefore(anchor, 0.2);
     job.pausedAt = to.getTime() > from.getTime() ? between(() => rng.next(), from, to) : maxDate(addMs(lastEvent, MINUTE_MS), minDate(to, latest));
   }
-  job.description = jobDescription(rng, job);
+  job.description = jobDescription(rng, job, usage);
   job.updatedAt = maxDate(job.publishedAt, job.closedAt ?? job.publishedAt, job.pausedAt ?? job.publishedAt, ...accepted.map((contract) => contract.acceptedAt));
 }
 
@@ -481,7 +481,7 @@ export function buildSeedWorld(input: SeedWorldInput): World {
 
   const bothReviews = addContracts(market, world, jobs, plans, byCategory, everyone);
   const finishing = rng.fork("finish-jobs");
-  jobs.forEach((job) => finalizeJob(finishing.fork(`job:${job.index}`), job, anchor));
+  jobs.forEach((job) => finalizeJob(finishing.fork(`job:${job.index}`), job, anchor, usage));
 
   jobs.forEach((job, index) => {
     for (const forced of plans[index]?.forcedProposals ?? []) addForcedProposal(market, job, forced.freelancer, forced.status);
@@ -568,7 +568,7 @@ export function buildGenerateWorld(input: GenerateWorldInput): World {
   const clients = [...world.clients, ...input.existingClients];
   const jobs = plans.map((plan, index) => buildJob(market, index, plan, { clients, taxonomy, openJobs }));
   const finishing = rng.fork("finish-jobs");
-  jobs.forEach((job) => finalizeJob(finishing.fork(`job:${job.index}`), job, anchor));
+  jobs.forEach((job) => finalizeJob(finishing.fork(`job:${job.index}`), job, anchor, usage));
   const proposalRng = rng.fork("proposal-counts");
   for (const job of jobs) addProposals(market, job, proposalRng.int(0, 8), byCategory, everyone);
   addInvitations(rng.fork("invitations"), world, jobs, everyone, Math.round(q.jobs * 0.1), 0.05);

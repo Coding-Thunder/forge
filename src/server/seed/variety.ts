@@ -4,8 +4,8 @@ import type { Random } from "./random";
 /**
  * Keeps the demo writing from repeating, so a full marketplace reads as if
  * many different people wrote it (docs/DEMO-DATA.md, "What is generated").
- * One `WritingUsage` per world build records the titles, headlines and
- * review comments used so far; each picker then prefers a variant nobody in
+ * One `WritingUsage` per world build records the titles, job openings,
+ * headlines and review comments used so far; each picker then prefers a variant nobody in
  * the batch has used yet.
  *
  * `pickLeastUsed` makes exactly one random draw, as `Random.pick` does, so
@@ -32,6 +32,10 @@ export interface WritingUsage {
   jobTitles: UsageCount;
   /** The same, over OPEN jobs only (the listings members browse). */
   openJobTitles: UsageCount;
+  /** Opening paragraphs of job descriptions (the excerpt on every job card), over every job of the batch. */
+  jobSummaries: UsageCount;
+  /** The same, over OPEN jobs only. */
+  openJobSummaries: UsageCount;
   headlines: UsageCount;
   portfolioTitles: UsageCount;
   /** Review comments before names are filled in. */
@@ -44,6 +48,8 @@ export function newWritingUsage(): WritingUsage {
   return {
     jobTitles: new UsageCount(),
     openJobTitles: new UsageCount(),
+    jobSummaries: new UsageCount(),
+    openJobSummaries: new UsageCount(),
     headlines: new UsageCount(),
     portfolioTitles: new UsageCount(),
     reviewComments: new UsageCount(),

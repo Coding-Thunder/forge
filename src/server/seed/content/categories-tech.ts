@@ -72,6 +72,9 @@ export const WEB_DEVELOPMENT: CategoryContent = {
       summaries: [
         "Our customer dashboard was built five years ago and has become slow and hard to change. We want to rebuild it in React with a cleaner structure, keeping the existing REST API.",
         "Customers log in to our portal to see orders, invoices and support tickets. The current version is a mix of jQuery and server templates, and we want a modern front end that our small team can maintain.",
+        "Customers have started to complain that our portal is slow and awkward on phones, so we want it rebuilt in React before anything new is added to it.",
+        "The REST API behind our customer area works well and is staying. It is the pages on top of it that need replacing: rebuilt in React, section by section, with tests on anything that touches money.",
+        "When this is done, customers should find an order, download an invoice or change a setting quickly on any screen, and our team should be able to add pages without breaking others.",
       ],
       scope: [
         "Rebuild the main dashboard, orders list and order detail pages against our existing API",
@@ -137,6 +140,9 @@ export const WEB_DEVELOPMENT: CategoryContent = {
       summaries: [
         "We need a back-end developer to build the API behind a new booking product: availability, bookings, payments status and notifications. A designer has finished the screens and a front-end developer starts next month.",
         "We track stock across three warehouses in spreadsheets. We want a proper API and a simple admin panel so staff can receive, move and dispatch stock with a full history.",
+        "Ideally the data model is agreed first, then each flow is built and tested in turn, with a staging server our front-end developer can call as soon as the first endpoints are ready.",
+        "Success for us is a REST API with clear validation errors, separate staff and manager roles, OpenAPI documentation and notes good enough to run and back it up ourselves.",
+        "There is no back end yet, only a clear picture of what staff and managers need to do. We are looking for someone to turn that into a data model and a tested Node.js API with an admin panel.",
       ],
       scope: [
         "Design the data model and write migrations",
@@ -200,6 +206,9 @@ export const WEB_DEVELOPMENT: CategoryContent = {
       summaries: [
         "Our WordPress site has grown messy over the years: too many plugins, slow pages and a theme nobody wants to touch. We want a developer to clean it up without changing how it looks.",
         "We run a Shopify store with a customised theme. We need several improvements to the product pages and an integration with our shipping provider.",
+        "Pages on our website load slowly on phones, especially product and blog pages, and small layout glitches keep appearing on smaller screens. We want it all fixed on a staging copy first.",
+        "Our marketing team updates the site often and worries about breaking it. We want the theme tidied, unused add-ons removed, backups set up and a short guide on making changes safely.",
+        "A good outcome is a site that looks exactly as it does now but loads quickly on mobile, runs only the add-ons it really uses and lets our team update product pages without a developer.",
       ],
       scope: [
         "Audit plugins and remove the ones we do not need",
@@ -238,7 +247,7 @@ export const WEB_DEVELOPMENT: CategoryContent = {
         "Part-time developer for our SaaS backlog",
         "Full-stack engineer (React, FastAPI) for ongoing product work",
         "Long-term contract: full-stack developer for a B2B SaaS app",
-        "Full-stack developer to support our two-person engineering team",
+        "Full-stack developer to support our small engineering team",
         "Python and React developer for features and performance work",
         "Ongoing contract for a full-stack Django developer",
         "Full-stack developer to fix customer-reported bugs and ship features",
@@ -259,8 +268,11 @@ export const WEB_DEVELOPMENT: CategoryContent = {
         "Freelance full-stack developer for our customer-facing app",
       ],
       summaries: [
-        "We are a small product team with a growing SaaS product and more work than our two developers can handle. We are looking for a full-stack developer for about 20 hours a week on features and bug fixes.",
+        "We are a small product team with a growing SaaS product and more work than our developers can handle. We are looking for a full-stack developer for about 20 hours a week on features and bug fixes.",
         "We need a dependable developer to work with us long term on new features, performance work and customer-reported issues across our React front end and Python back end.",
+        "Our backlog grows faster than we can ship, and customer-reported bugs wait weeks for a fix. We want a steady part-time developer who can take a ticket from the database to the UI and see it through review.",
+        "Each week starts with a planning session and ends with a short written summary; in between, every change to our React front end and Python back end goes through pull requests and code review.",
+        "In a few months we would like someone who knows our product well, fixes slow queries and pages as they come up and ships features with tests that keep them working.",
       ],
       scope: [
         "Pick up features from our backlog, from the database to the UI",
@@ -465,6 +477,9 @@ export const MOBILE_APP_DEVELOPMENT: CategoryContent = {
       summaries: [
         "We have finished designs in Figma for a customer app: browse products, place orders, track deliveries and chat with support. We need a developer to build it in Flutter for Android and iOS and release it to both stores.",
         "Our customers order by phone and WhatsApp today. We want a simple app where they can reorder, track deliveries and pay, connected to our existing back-end API.",
+        "The designs are signed off and the back-end API for products, orders and tracking is already live. What we need now is the Flutter app itself, built screen by screen and released on both stores.",
+        "Customers should be able to reorder in a few taps and see where their delivery is, even on a low-end Android phone with a patchy connection, with a push notification whenever an order changes.",
+        "A build we can try every week or two would suit us best: navigation and products first, then ordering and tracking, and finally the store listings and review under our own accounts.",
       ],
       scope: [
         "Build the app from our Figma designs, screen by screen",
@@ -511,6 +526,10 @@ export const MOBILE_APP_DEVELOPMENT: CategoryContent = {
       ],
       summaries: [
         "Our React Native app has a backlog of crashes and small feature requests since our previous developer left. We need someone to stabilise it, upgrade dependencies and ship regular updates.",
+        "Users on older phones keep hitting the same crashes, and the app is several React Native versions behind, which slows every fix down. We need it upgraded, stabilised and back on a regular release cycle.",
+        "We have a working React Native app on both stores, a crash dashboard full of reports and a list of small requests from users. We want someone to work through them steadily and release every two weeks.",
+        "The plan is a short upgrade phase first, then two-week cycles of fixes and small features, with each release shipped to both stores alongside a changelog anyone on our side can follow.",
+        "Success means fewer crash reports every month, dependencies that are current and documented, and a simple checklist so any release, by you or someone later, goes out the same way.",
       ],
       scope: [
         "Upgrade React Native and outdated libraries",
@@ -552,6 +571,10 @@ export const MOBILE_APP_DEVELOPMENT: CategoryContent = {
       ],
       summaries: [
         "Our sales team visits shops in areas with weak signal. The Android app needs to work offline and sync orders when a connection comes back, without duplicates.",
+        "When a salesperson loses signal halfway through an order, the app freezes or saves the order twice once it reconnects. We want orders captured offline and synced cleanly, with no duplicates.",
+        "Our Android app already handles products, customers and orders well when the network is good. Now it needs local storage and a sync process with retries, so it keeps working through dead zones.",
+        "A salesperson should be able to take a full day of orders with no signal, see clearly what has synced and what is still waiting, and trust that nothing is lost or counted twice.",
+        "Getting the data model right comes first, then the sync and conflict handling, with plenty of time to check odd cases before the update goes to our internal release track.",
       ],
       scope: [
         "Add local storage for products, customers and orders",
@@ -593,6 +616,10 @@ export const MOBILE_APP_DEVELOPMENT: CategoryContent = {
       ],
       summaries: [
         "Our Android app is doing well and iPhone users keep asking for a version of their own. We want a native SwiftUI app with the same core features, using our existing API.",
+        "We already have the designs, a working API and an Android app people use every day. The missing piece is a native iPhone app in SwiftUI, including the premium plan sold through in-app purchases.",
+        "Too many people who hear about us use iPhones and leave when they find only an Android app. We want a SwiftUI version with sign-in, profile, notifications and the premium plan, ready for App Store review.",
+        "The iPhone app should feel native rather than ported: smooth SwiftUI screens, purchases that restore correctly and a first App Store submission that goes through without surprises.",
+        "Our preferred order is core screens first, then purchases and notifications, then the App Store release, with a build at each step that we can install on our own phones.",
       ],
       scope: [
         "Build the core screens in SwiftUI from our designs",
@@ -755,6 +782,9 @@ export const AI_AND_MACHINE_LEARNING: CategoryContent = {
       summaries: [
         "Our support team answers the same questions every day, and the answers are already in our help centre and policy documents. We want an assistant that drafts answers from those documents, with links to the sources, for agents to review before sending.",
         "We have a few hundred product manuals and FAQs. We want customers to ask questions in plain language and get accurate answers with citations, and to hand over to a person when the assistant is unsure.",
+        "Answers to most support questions already exist in our help articles, manuals and policies, but finding the right paragraph takes too long. We want an LLM assistant that finds it and answers with the source attached.",
+        "Results have to be measured, not guessed: an evaluation set built from real support questions, answers that cite the document they came from, and a clear 'I do not know' when the documents have no answer.",
+        "Our plan is to start with the documents and a set of real questions, measure a simple baseline, then improve retrieval and guardrails step by step before it all goes behind an API.",
       ],
       scope: [
         "Prepare and chunk our documents and keep the index up to date",
@@ -799,6 +829,10 @@ export const AI_AND_MACHINE_LEARNING: CategoryContent = {
       ],
       summaries: [
         "We plan stock for our stores from last year's sales and gut feeling, and we often run out of fast movers. We want a forecasting model for weekly demand per product and store, with a simple report the buying team can use.",
+        "Every festival season we run short of our best sellers in some stores and sit on extra stock in others. We want weekly demand forecasts per product and store that take festivals and promotions into account.",
+        "Three years of store-level sales history, a record of past promotions and a buying team that plans by hand: that is our starting point. We want a Python pipeline that turns it into weekly forecasts.",
+        "What helps us most is a weekly forecast file our buyers can open on Monday, an honest comparison with how we plan today, and a plain explanation of where the model is likely to be wrong.",
+        "We would rather begin with a simple baseline and compare a few forecasting approaches, explained in plain language, before settling on one and building the weekly pipeline.",
       ],
       scope: [
         "Explore three years of sales data and clean it",
@@ -834,6 +868,10 @@ export const AI_AND_MACHINE_LEARNING: CategoryContent = {
       ],
       summaries: [
         "Our accounts team types invoice details into our system by hand. We want a service that reads supplier, date, amounts and tax from scanned invoices and photos, and flags anything it is unsure about.",
+        "Typing supplier invoices into our accounts system by hand is slow, and small mistakes in amounts or tax figures take hours to trace later. We want an extraction service that reads the key fields for us.",
+        "We have plenty of past invoices, both scans and phone photos, in a handful of common layouts. We want them labelled into a test set and used to build a service that reads each field with a confidence score.",
+        "The service does not need to be perfect, but it must know when it is unsure: every field should come back with a confidence score, and anything doubtful should be flagged for a person to check.",
+        "We see three steps: a labelled set of past invoices with a measured baseline, extraction improved field by field, and finally an API with an accuracy report our accounts team can read.",
       ],
       scope: [
         "Build extraction for our most common invoice layouts",
@@ -868,6 +906,10 @@ export const AI_AND_MACHINE_LEARNING: CategoryContent = {
       ],
       summaries: [
         "Our 'you may also like' section shows bestsellers to everyone. We want recommendations based on browsing and purchase history, tested properly against the current approach.",
+        "Every shopper sees the same bestsellers on our product pages, whatever they have browsed or bought before. We want personalised recommendations and a fair way to show they work better.",
+        "Browsing events and order history from our online store are collected but barely used. We want a recommendation model built on that data, checked offline first and then served through a fast, cached API.",
+        "What we want are recommendations shoppers actually click and buy from, proven in an A/B test against today's bestseller lists, and a service our team can keep running after the project ends.",
+        "Working in steps suits us: explore the event and order data together, build and evaluate a model offline, then design and run an A/B test before rolling it out fully.",
       ],
       scope: [
         "Analyse our event and order data",
@@ -1020,13 +1062,16 @@ export const DATA_SCIENCE_AND_ANALYTICS: CategoryContent = {
       summaries: [
         "Our management team gets sales numbers from five different spreadsheets every Monday, and they rarely match. We want one Power BI dashboard for sales, margin and collections, refreshed daily from our ERP exports.",
         "We want to see sales by region, product and salesperson in one place, with targets, so the weekly review takes ten minutes instead of an afternoon.",
+        "Sales and finance each keep their own version of the numbers, so every review meeting starts with an argument about which one is right. We want agreed definitions and one Power BI report everyone uses.",
+        "All the data we need already comes out of our ERP as exports; it just never ends up in one place. We want it modelled in Power BI, refreshed on a schedule and shown to each person according to their role.",
+        "A good result is a dashboard that answers the usual questions about sales, margin and collections without anyone opening a spreadsheet, plus a glossary of metrics and training for our team.",
       ],
       scope: [
         "Connect to our ERP exports and clean the data",
         "Agree metric definitions with the finance and sales heads",
         "Build the data model and the dashboard pages",
         "Set up scheduled refresh and access by role",
-        "Train two people on our team to maintain it",
+        "Train our team to maintain it",
       ],
       deliverables: ["Power BI report and dataset", "A one-page glossary of metrics", "Recorded training session"],
       requirements: ["Several Power BI dashboards in production", "Strong DAX and data modelling", "Experience working with finance teams"],
@@ -1057,6 +1102,10 @@ export const DATA_SCIENCE_AND_ANALYTICS: CategoryContent = {
       ],
       summaries: [
         "Our analysts spend most of their time exporting and joining data by hand. We want automated pipelines from our app database, payment provider and CRM into BigQuery, modelled with dbt.",
+        "Every report we run starts with someone downloading CSV files and joining them in a spreadsheet, and the numbers drift from week to week. We want scheduled pipelines into BigQuery so reports start from the same data.",
+        "Our analysts know the questions they need to answer, but the data behind them is scattered and slow to reach. We want BigQuery set up as one warehouse, with dbt models for customers, orders and revenue.",
+        "Once this is live, our analysts should start each day with clean, documented models that refreshed overnight, and if a pipeline fails, the alerts and a runbook should make the fix quick.",
+        "Step one is ingestion from a single source, with the dbt modelling approach agreed on it; the other sources, the schedules and the monitoring then follow in stages.",
       ],
       scope: [
         "Set up ingestion from three sources",
@@ -1092,6 +1141,10 @@ export const DATA_SCIENCE_AND_ANALYTICS: CategoryContent = {
       ],
       summaries: [
         "Our monthly churn has crept up and we do not know why. We want an analysis of who leaves, when and what they did before leaving, with recommendations we can test.",
+        "More subscribers are cancelling than a year ago, and our guesses about why have not held up. We want the subscription, usage and support data joined up so the real reasons show.",
+        "Subscription records, product usage logs and support tickets are all available, but they have never been looked at together. We want an analysis that finds the early signs of cancellation and groups customers by risk.",
+        "Clear answers we can act on matter most: which customers are most at risk, what tends to happen before they leave, and two or three experiments to try, with a way to measure each one.",
+        "Next quarter's retention work is about to be planned, and we would rather base it on evidence than opinion. We want a churn analysis, a risk segment list and a short slide summary for our leadership.",
       ],
       scope: [
         "Combine subscription, usage and support data",
@@ -1127,6 +1180,10 @@ export const DATA_SCIENCE_AND_ANALYTICS: CategoryContent = {
       ],
       summaries: [
         "We pull ad spend and leads from several platforms into a spreadsheet every week. We want this automated, with a Looker Studio report the team can filter by channel and campaign.",
+        "Campaign names are inconsistent across our ad platforms, so comparing channels means guesswork and manual tidying. We want naming cleaned up and a Looker Studio report that updates on its own.",
+        "Lead and spend data already sits in our ad accounts and CRM, and a Google Sheet pulls it together by hand each week. We want that sheet connected automatically and turned into a clear Looker Studio report.",
+        "The ideal report answers 'what did we spend and what did we get' for any channel or campaign in a couple of clicks, and comes with a short note on adding new campaigns.",
+        "This is a short, focused job: connect the data sources, agree the report layout with us, build it, then write a one-page guide so we can keep it up to date ourselves.",
       ],
       scope: ["Connect ad platforms and our CRM", "Clean campaign naming", "Build the report", "Document how to add new campaigns"],
       deliverables: ["Looker Studio report", "Connected Google Sheet", "Short how-to document"],
@@ -1271,6 +1328,9 @@ export const CLOUD_AND_DEVOPS: CategoryContent = {
       summaries: [
         "We deploy our web app by logging into a server and pulling the latest code. It works until it does not. We want automated builds, a staging environment that matches production and one-click releases with rollback.",
         "Our app runs on two EC2 instances configured by hand years ago. We want it containerised, defined in Terraform and deployed through GitHub Actions.",
+        "Releases have become the most stressful part of our week: someone deploys by hand, hopes nothing breaks and fixes it live when it does. We want automated, repeatable releases on AWS with a proper staging environment.",
+        "Every pull request should build, run its tests and land on staging by itself, every production release should need one approval and be easy to roll back, and alerts should reach us before customers do.",
+        "Docker for the app and its background workers comes first, then the infrastructure in Terraform, then the GitHub Actions pipelines, with a runbook written as each piece goes live.",
       ],
       scope: [
         "Containerise the app and its background workers",
@@ -1306,6 +1366,10 @@ export const CLOUD_AND_DEVOPS: CategoryContent = {
       ],
       summaries: [
         "Our cloud bill has doubled in a year while traffic grew much less. We want an experienced engineer to find the waste and fix what is safe to fix.",
+        "Our AWS bill rises every month, and nobody on our side can say which resources are still needed. We want a careful review of what we run, with savings listed item by item before anything changes.",
+        "Oversized instances, idle databases and old snapshots from earlier projects are probably still sitting in our AWS account. We want them found, resized or removed with our approval, and budgets set up.",
+        "Paying for what we actually use is the goal: a clear report of savings per item, the safe changes applied with our sign-off and budget alerts so the bill cannot creep up again.",
+        "Nothing should change without our sign-off. We would like a review and a written report first, then the agreed changes applied one at a time, with performance watched after each.",
       ],
       scope: ["Review usage and billing", "Right-size instances and databases", "Clean up unused resources", "Set budgets and alerts"],
       deliverables: ["Cost review report with savings per item", "Changes applied with our approval", "Monthly budget alerts"],
@@ -1333,6 +1397,10 @@ export const CLOUD_AND_DEVOPS: CategoryContent = {
       ],
       summaries: [
         "We run our services on a managed Kubernetes cluster and do not have a full-time platform engineer. We want someone for about 10 hours a week to keep it healthy, upgrade it and help developers ship.",
+        "Our Kubernetes cluster has fallen behind on upgrades, autoscaling is guesswork and nobody really owns the alerts. We want regular part-time help to bring it up to date and keep it that way.",
+        "Our services already run on a managed Kubernetes cluster on Google Cloud, deployed from manifests our developers wrote themselves. We want regular SRE hours each week to review them, tune resources and handle upgrades.",
+        "A cluster we never have to think about is the goal: upgrades and patches done on time, sensible resource limits, alerts that mean something and a short health report each month.",
+        "This is a long-term, part-time arrangement: a set number of hours each week, help during IST working hours when something breaks, and a monthly note on what changed and what is next.",
       ],
       scope: ["Cluster upgrades and security patches", "Improve autoscaling and resource limits", "On-call help for incidents in IST working hours", "Review deployment manifests"],
       deliverables: ["Monthly health report", "Upgrade notes", "Improved dashboards and alerts"],
@@ -1363,6 +1431,10 @@ export const CLOUD_AND_DEVOPS: CategoryContent = {
       ],
       summaries: [
         "We host a few web apps on Linux servers. We need someone to secure them, set up proper backups we have actually tested, and add basic monitoring.",
+        "Our servers were set up quickly and never revisited: password logins over SSH, open ports, backups nobody has restored and no warning when a disk fills up. We want all of that put right.",
+        "A few Linux servers run our web apps, and HTTPS, firewall rules and backups were all set up in a hurry. We want a careful pass to harden them, configure Nginx properly and prove the backups restore.",
+        "When you are done, we should be able to restore any server by following a written guide, see uptime and disk space on a dashboard, and know that only the right people can log in.",
+        "A server ran out of disk space recently and took a site down for hours, and we realised our backups had never been restored. We want hardening, tested backups and monitoring in one short project.",
       ],
       scope: ["Harden SSH and firewall rules", "Configure Nginx with HTTPS", "Automated, tested backups", "Uptime and disk alerts"],
       deliverables: ["Hardened servers", "Backup and restore guide", "Monitoring dashboards"],
@@ -1502,6 +1574,10 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
       ],
       summaries: [
         "We are launching a customer portal that handles personal and financial data. Before launch we want an independent penetration test of the web app and API, with a report our developers can act on.",
+        "Our developers have tested the features, but nobody has tried to break the portal on purpose. We want an independent tester to probe sign-in, sessions, access control, uploads and the API before real users arrive.",
+        "Findings need to be something our developers can act on straight away: ranked by risk, with clear steps to reproduce each one, and a retest once we have fixed them so we know the gaps are closed.",
+        "The portal and its API are feature-complete and the launch date is close. We want a penetration test of authentication, access control, input handling and file uploads while there is still time to fix things.",
+        "Scope and test accounts should be agreed at the start, with early warning of anything serious as you find it, then the full report and a retest of our fixes to finish.",
       ],
       scope: ["Test authentication, sessions and access control", "Test the API for common vulnerabilities", "Check file uploads and input handling", "Retest after fixes"],
       deliverables: ["Report with findings ranked by risk", "Clear reproduction steps", "Retest confirmation"],
@@ -1517,10 +1593,10 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
     {
       titles: [
         "Set up Microsoft 365, devices and backups for our office",
-        "IT setup for a 25-person office: email, devices and Wi-Fi",
+        "Office IT setup: email, devices and Wi-Fi",
         "Microsoft 365 setup and mailbox migration for a new office",
         "IT setup for our new office: email, laptops and Wi-Fi",
-        "Set up device management and backups for 25 laptops",
+        "Set up device management and backups for our laptops",
         "Office network and Wi-Fi with a guest network",
         "IT consultant to set up our office from day one",
         "Microsoft 365, Intune and shared files setup",
@@ -1530,6 +1606,10 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
       ],
       summaries: [
         "We are moving into a new office and want our IT set up properly from day one: email and file sharing, laptops enrolled and managed, reliable Wi-Fi and backups.",
+        "Our email, shared files and laptops grew up without a plan: personal accounts mixed with work ones, no backups and a Wi-Fi password everyone knows. We want it all set up properly on Microsoft 365.",
+        "By the end, every laptop should be enrolled and managed, everyone should sign in with a work account, shared files should be backed up and visitors should have a separate guest Wi-Fi.",
+        "Two stages would suit us: email and accounts first, then devices, Wi-Fi and backups, with an admin guide for us and a one-page guide for staff at the end.",
+        "Getting the office IT right now is easier than untangling it later: work accounts on Microsoft 365, managed laptops, reliable Wi-Fi with a guest network and backups for shared files.",
       ],
       scope: ["Set up Microsoft 365 and migrate mailboxes", "Enrol laptops with sensible policies", "Configure office Wi-Fi with a guest network", "Set up backups for shared files"],
       deliverables: ["Working setup", "Admin guide", "One-page guide for staff"],
@@ -1557,6 +1637,10 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
       ],
       summaries: [
         "Customers have received forged invoices that appear to come from our domain, and some of our real emails land in spam. We want SPF, DKIM and DMARC set up correctly across all the services that send email for us.",
+        "Newsletters, invoices and everyday email all go out through different services, and nobody is sure which of them are allowed to send as us. We want SPF, DKIM and DMARC set up to match.",
+        "Real email from us should land in inboxes and forged messages should be rejected. That means every sending service listed, SPF, DKIM and DMARC configured, and DMARC moved safely to enforcement.",
+        "The DNS records for our email have never been reviewed, and we only found out when customers mentioned our messages being flagged as suspicious. We want SPF, DKIM and DMARC checked, fixed and documented.",
+        "A careful rollout matters to us: list every service that sends email as us, set the records, watch the DMARC reports for a while, then move to enforcement without blocking our own mail.",
       ],
       scope: ["Inventory every service that sends email as us", "Configure SPF, DKIM and DMARC", "Monitor reports and move DMARC to enforcement"],
       deliverables: ["DNS changes documented", "DMARC report summary", "Guide for adding new senders"],
@@ -1585,6 +1669,10 @@ export const IT_SUPPORT_AND_CYBERSECURITY: CategoryContent = {
       ],
       summaries: [
         "We have 30 people and no IT staff. We want someone on call during office hours for laptop problems, accounts, printers and the occasional security scare.",
+        "Right now whoever is least busy fixes the printer, resets passwords and sets up new laptops, which pulls them away from their real work. We want a remote IT person to take that on during office hours.",
+        "Laptops, user accounts and shared printers are all in place, but nobody looks after them, so patches slip and access is never tidied when people leave. We want regular, part-time IT support.",
+        "Problems should be solved quickly and calmly, devices kept patched, accounts added and removed on time, and a short monthly summary should show what came up and what should change.",
+        "Requests come from our staff during IST office hours; you handle them remotely, keep a log of each one and go through a monthly summary with us to spot repeat problems.",
       ],
       scope: ["Answer support requests during office hours", "Manage user accounts and access", "Keep devices patched", "Monthly summary of issues"],
       deliverables: ["Support log", "Monthly summary"],
@@ -1709,7 +1797,11 @@ export const SOFTWARE_TESTING_AND_QA: CategoryContent = {
         "Automation tester to cut our release testing time",
       ],
       summaries: [
-        "We test every release by hand and it takes two people a full day. We want an automated end-to-end suite for our most important flows, running in our CI pipeline on every pull request.",
+        "We test every release by hand and it takes a full day each time. We want an automated end-to-end suite for our most important flows, running in our CI pipeline on every pull request.",
+        "Releases keep slipping because checking everything by hand takes so long, and bugs in our key flows still get through. We want automated end-to-end tests that catch them on every pull request.",
+        "What we need is a stable Playwright suite our developers trust: tests that fail only when something is really broken, readable reports in our CI pipeline and a short guide for adding new ones.",
+        "Our web app has unit tests but nothing that checks whole user journeys in a browser. We want the critical flows agreed with us and covered by Playwright tests running in our CI pipeline.",
+        "Agreeing the flows that matter most comes first; after that, seeing a few of them automated early would let us judge the approach before the rest is built and wired into our pipeline.",
       ],
       scope: ["Agree the critical user flows with us", "Build Playwright tests with stable selectors", "Run them in GitHub Actions with reports", "Document how to add new tests"],
       deliverables: ["Test suite in our repository", "CI integration with reports", "Short guide for developers"],
@@ -1736,6 +1828,10 @@ export const SOFTWARE_TESTING_AND_QA: CategoryContent = {
       ],
       summaries: [
         "We launch our mobile app in a few weeks. We need careful manual testing across devices, with clear bug reports, and a final check before we submit to the stores.",
+        "So far only our own team has tried the app, on the same few phones we all use. Before launch we want it tested properly on a wider range of Android and iOS devices by someone who reports bugs clearly.",
+        "The app is feature-complete and the requirements are written down, but there are no test cases yet. We need someone to write them, work through every screen on real devices and log what they find.",
+        "Submitting to the stores with confidence is the goal: test cases that match our requirements, clear reports for every bug, fixes checked again and a short sign-off summary before release.",
+        "Before our first store submission we want a full pass across devices, a round of fixes on our side, then a second pass to confirm each fix and sign off the release.",
       ],
       scope: ["Write test cases from our requirements", "Test on a range of Android and iOS devices", "Report bugs in Jira", "Verify fixes"],
       deliverables: ["Test cases", "Bug reports", "Release sign-off summary"],
@@ -1764,6 +1860,10 @@ export const SOFTWARE_TESTING_AND_QA: CategoryContent = {
       ],
       summaries: [
         "We are opening our API to partners and want a thorough test collection that checks every endpoint, error case and permission, runnable from CI.",
+        "Our API works for the cases our own apps use, but nobody has checked what happens with bad input, expired tokens or the wrong permissions. We want every endpoint covered before outside developers rely on it.",
+        "A REST API, written documentation and a CI pipeline are in place, but there is no shared test collection. We want Postman collections for every endpoint, run automatically, and a list of where the docs and the API disagree.",
+        "We need to know the API behaves exactly as documented: every endpoint, error and permission case covered in Postman, the collection running in CI, and a clear report of any gaps to fix.",
+        "Outside developers will soon build on our API, so mistakes in error handling or permissions will cost far more than they do today. We want a thorough Postman test collection in place before then.",
       ],
       scope: ["Write Postman collections for all endpoints", "Cover error and permission cases", "Run collections in CI", "Report gaps in the API documentation"],
       deliverables: ["Postman collections", "CI job", "Gap report"],
@@ -1790,6 +1890,10 @@ export const SOFTWARE_TESTING_AND_QA: CategoryContent = {
       ],
       summaries: [
         "We expect several times our usual traffic during a sale. We want load tests of the checkout and search to find the breaking point and the slowest parts before customers do.",
+        "The last time traffic spiked, our checkout slowed to a crawl and some orders failed, and we only found out from customers. We want load tests that show where it breaks before our next sale.",
+        "Our online store has a staging environment that matches production, and our developers are ready to fix whatever turns up. We want realistic JMeter scenarios for search and checkout run against it.",
+        "Going into the sale, we want to know how much traffic the store can take: a clear breaking point for search and checkout, the slowest parts named, and a retest after the fixes.",
+        "Realistic scenarios come first, then a first round on staging, a walk through the bottlenecks with our developers and a retest once the fixes are in, all well before the sale.",
       ],
       scope: ["Design realistic load scenarios", "Run tests against staging", "Analyse bottlenecks with our developers", "Retest after fixes"],
       deliverables: ["Load test scripts", "Results report with recommendations"],
