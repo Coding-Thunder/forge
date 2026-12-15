@@ -8,6 +8,7 @@ import { jobsCompletedLabel, lastActiveLabel, locationLabel } from "@/components
 import { PortfolioGrid } from "@/components/marketplace/portfolio-grid";
 import { RatingSummary } from "@/components/marketplace/rating-summary";
 import { ReviewList } from "@/components/marketplace/review-list";
+import { SAMPLE_ACCOUNT_PROFILE_NOTE, SAMPLE_PROFILE, SAMPLE_PROFILE_NOTE } from "@/components/marketplace/sample-copy";
 import { SkillList } from "@/components/marketplace/skill-list";
 import { MessageButton } from "@/components/messages/message-button";
 import { ReportButton } from "@/components/reports/report-button";
@@ -19,6 +20,7 @@ import { Money } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -38,10 +40,6 @@ import {
 
 const NO_INDEX = { index: false, follow: false } as const;
 const REVIEWS_PARAM = "reviews";
-
-/** Text for a real account on a sample profile (and the reverse), §17. */
-const DEMO_PROFILE_NOTE = "This is a sample profile in FORGE's simulated marketplace, so it can't be messaged or invited.";
-const DEMO_ACCOUNT_PROFILE_NOTE = "Demo accounts can only contact sample profiles in FORGE's simulated marketplace.";
 
 /** Member-only page: titles come from the profile for members' tabs, never indexed (§24). */
 export async function generateMetadata({ params }: PageProps<"/freelancers/[username]">): Promise<Metadata> {
@@ -66,12 +64,18 @@ const RESTRICTION_NOTICES: Record<NonNullable<PublicFreelancerProfileDTO["restri
   },
   DEMO_HIDDEN: {
     title: "Sample profile hidden",
-    owner: "Sample profiles are hidden from members while demo data is turned off.",
-    admin: "Sample profiles are hidden from members while demo data is turned off; you see it as an admin.",
+    owner: "Sample profiles are hidden from members at the moment.",
+    admin: "Sample profiles are hidden from members while “Show demo data” is off in the settings; you see it as an admin.",
   },
 };
 
-/** Public freelancer profile (§24 `/freelancers/[username]`): about, skills, portfolio, reviews and contact actions. */
+/**
+ * Public freelancer profile (§24 `/freelancers/[username]`): about, skills,
+ * portfolio, reviews and contact actions. A sample profile is labelled
+ * "Sample profile" in the header and leaves out what the seed invented about
+ * a person who does not exist: when they joined, when they were last active
+ * (null from the service) and their education and certifications (§17).
+ */
 export default async function FreelancerProfilePage({ params, searchParams }: PageProps<"/freelancers/[username]">) {
   const viewer = await requireViewer();
   const [{ username }, query] = await Promise.all([params, searchParams]);
@@ -106,6 +110,7 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
           description={profile.headline || undefined}
           meta={
             <>
+              {data.isDemo ? <SampleBadge label={SAMPLE_PROFILE} /> : null}
               {location ? (
                 <span className="type-caption flex items-center gap-1 text-muted-foreground">
                   <MapPinIcon aria-hidden className="size-3.5" />
@@ -115,7 +120,6 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
               <StatusBadge kind="availability" status={profile.availability} />
               <RatingSummary ratingAvg={stats.ratingAvg} ratingCount={stats.ratingCount} variant="full" className="type-caption" />
               {lastActive ? <span className="type-caption text-muted-foreground">{lastActive}</span> : null}
-              {data.isDemo ? <span className="type-caption text-muted-foreground italic">Sample profile</span> : null}
             </>
           }
           actions={
@@ -153,7 +157,7 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
         {!data.isOwner && !sameRealm ? (
           <p className="flex gap-2 rounded-md bg-muted px-3 py-2.5 text-sm text-muted-foreground">
             <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>{data.isDemo ? DEMO_PROFILE_NOTE : DEMO_ACCOUNT_PROFILE_NOTE}</span>
+            <span>{data.isDemo ? SAMPLE_PROFILE_NOTE : SAMPLE_ACCOUNT_PROFILE_NOTE}</span>
           </p>
         ) : null}
 
@@ -208,7 +212,7 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
               </div>
             </Section>
 
-            {profile.education.length > 0 || profile.certifications.length > 0 ? (
+            {!data.isDemo && (profile.education.length > 0 || profile.certifications.length > 0) ? (
               <Section title="Education and certifications">
                 <ul className="divide-y rounded-lg border bg-card">
                   {profile.education.map((entry, index) => (
@@ -246,7 +250,7 @@ export default async function FreelancerProfilePage({ params, searchParams }: Pa
                   },
                   { label: "Category", value: profile.category?.name ?? null },
                   { label: "Completed work", value: completed ?? "None yet" },
-                  { label: "Member since", value: formatMonthYear(stats.memberSince) },
+                  ...(data.isDemo ? [] : [{ label: "Member since", value: formatMonthYear(stats.memberSince) }]),
                 ]}
               />
             </Section>

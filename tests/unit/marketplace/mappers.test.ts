@@ -180,4 +180,14 @@ describe("jobCtaState", () => {
     expect(jobCtaState({ ...job, isDemo: true }, state, freelancer).kind).toBe("demo-job");
     expect(jobCtaState(job, state, { ...freelancer, isDemo: true }).kind).toBe("demo-account");
   });
+
+  it("gives every real account on a sample job the sample note, and leaves admins and sample accounts as they are", () => {
+    const sampleJob = { ...job, isDemo: true };
+    expect(jobCtaState(sampleJob, state, { ...freelancer, role: "CLIENT" }).kind).toBe("demo-job");
+    expect(jobCtaState(sampleJob, state, { ...freelancer, role: null }).kind).toBe("demo-job");
+    expect(jobCtaState(sampleJob, { ...state, isAdmin: true }, { ...freelancer, role: "ADMIN" }).kind).toBe("admin");
+    expect(jobCtaState(sampleJob, state, { ...freelancer, role: "CLIENT", isDemo: true }).kind).toBe("client");
+    expect(jobCtaState(sampleJob, state, { ...freelancer, isDemo: true }).kind).toBe("apply");
+    expect(jobCtaState(job, state, { ...freelancer, role: "CLIENT", isDemo: true }).kind).toBe("client");
+  });
 });

@@ -24,6 +24,7 @@ import { requireViewer } from "@/server/auth/viewer";
 import { getMarketplaceFilterOptions } from "@/server/services/marketplace/filter-options";
 import { searchJobs } from "@/server/services/marketplace/jobs";
 import { getSavedJobIds } from "@/server/services/marketplace/saved-jobs";
+import { getSampleDisclosure } from "@/server/services/public/sample-disclosure";
 
 export const metadata: Metadata = {
   title: "Jobs",
@@ -31,12 +32,26 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * The page's description, and its form while samples are on show (§17). That
+ * form also says real jobs rank first in every sort (`genuineFirst`), so a
+ * real job listed above a sample with a larger budget under "Highest budget"
+ * is what members expect.
+ */
+const DESCRIPTION = "Open jobs from clients on FORGE. Search by keyword, filter by skill and budget, and save jobs to come back to.";
+const SAMPLE_DESCRIPTION =
+  "Open jobs on FORGE. Sample listings are marked “Sample” and can't receive proposals. Real jobs come first, whichever way you sort. Search by keyword, filter by skill and budget, and save jobs to come back to.";
+
 /** Member job search (§24 `/jobs`): URL-driven search, filters, sorting and pagination. */
 export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const viewer = await requireViewer();
   const params = await searchParams;
   const query = parseJobSearchParams(params);
-  const [results, options] = await Promise.all([searchJobs(viewer, query), getMarketplaceFilterOptions()]);
+  const [results, options, sampleDisclosure] = await Promise.all([
+    searchJobs(viewer, query),
+    getMarketplaceFilterOptions(),
+    getSampleDisclosure(),
+  ]);
   const savedIds = await getSavedJobIds(
     viewer,
     results.items.map((job) => job.id),
@@ -85,10 +100,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
 
   return (
     <Container className="py-6 md:py-8">
-      <PageHeader
-        title="Jobs"
-        description="Open jobs from clients on FORGE. Search by keyword, filter by skill and budget, and save jobs to come back to."
-      />
+      <PageHeader title="Jobs" description={sampleDisclosure ? SAMPLE_DESCRIPTION : DESCRIPTION} />
       <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside aria-label="Job filters" className="hidden lg:block">
           <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border bg-card p-4 shadow-2xs">{filters}</div>

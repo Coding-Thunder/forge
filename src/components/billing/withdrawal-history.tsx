@@ -1,9 +1,9 @@
 import { BanknoteIcon } from "lucide-react";
 import { CancelWithdrawalButton } from "@/components/billing/cancel-withdrawal-button";
-import { SimulatedBadge } from "@/components/billing/earnings-summary";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { WITHDRAWAL_METHOD_LABELS } from "@/lib/domain/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -36,7 +36,7 @@ export function WithdrawalHistory({ withdrawals, readOnly }: { withdrawals: With
       cell: (row) => (
         <span className="inline-flex items-center gap-1.5">
           <Money amount={row.amount} />
-          {row.isDemo ? <SimulatedBadge /> : null}
+          {row.isDemo ? <SampleBadge /> : null}
         </span>
       ),
     },

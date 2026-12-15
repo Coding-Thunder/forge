@@ -67,7 +67,3 @@ export const PROCESSOR_NOTE =
 /** What every membership surface says while new checkouts cannot start (docs/ARCHITECTURE.md §21). */
 export const CHECKOUT_CLOSED_NOTE =
   "Membership checkout is not open yet. You can finish your profile now and come back here once payments open.";
-
-/** Said before checkout while demo mode is on (docs/ARCHITECTURE.md §17). */
-export const DEMO_MARKETPLACE_NOTE =
-  "FORGE currently shows simulated sample jobs and profiles alongside real ones. Members can browse them, but cannot apply to, hire or pay them, so a membership is only for working with real accounts.";

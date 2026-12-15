@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Money } from "@/components/shared/money";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { cn } from "@/lib/utils";
@@ -18,8 +19,10 @@ export interface FreelancerCardProps {
 
 /**
  * A freelancer in a listing (docs/ARCHITECTURE.md §22). Server-safe: no
- * client-only hooks. Links to the profile; no per-item demo label (§17) and
- * no paid badges (§18).
+ * client-only hooks. Links to the profile; no paid badges (§18). A sample
+ * profile carries the "Sample" label next to the name (§17), outside the
+ * heading so the card's name stays the person's name, and keeps its rating,
+ * rate and completed work.
  */
 export function FreelancerCard({ freelancer, action, className }: FreelancerCardProps) {
   const titleId = `freelancer-card-${freelancer.id}`;
@@ -35,14 +38,18 @@ export function FreelancerCard({ freelancer, action, className }: FreelancerCard
       <div className="flex items-start gap-3">
         <UserAvatar name={freelancer.fullName} src={freelancer.avatarUrl} seed={freelancer.id} size="lg" />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h3 id={titleId} className="type-title-4 truncate text-foreground">
-            <Link
-              href={`/freelancers/${freelancer.username}`}
-              className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:underline focus-visible:underline"
-            >
-              {freelancer.fullName}
-            </Link>
-          </h3>
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 id={titleId} className="type-title-4 min-w-0 truncate text-foreground">
+              <Link
+                href={`/freelancers/${freelancer.username}`}
+                className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:underline focus-visible:underline"
+              >
+                {freelancer.fullName}
+              </Link>
+            </h3>
+            {/* Above the card link, so its tooltip shows on hover. */}
+            {freelancer.isDemo ? <SampleBadge className="relative z-10" /> : null}
+          </div>
           <p className="line-clamp-2 text-sm break-words text-muted-foreground">{freelancer.headline}</p>
         </div>
         {action ? <div className="relative z-10 shrink-0">{action}</div> : null}

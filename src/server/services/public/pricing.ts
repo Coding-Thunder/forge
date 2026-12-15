@@ -20,8 +20,9 @@ export type PricingSettings = Pick<PlatformSettingsValues, "pricing" | "plans" |
 
 /**
  * The pricing page's figures for the given settings (pure). `demoData`: the
- * database holds demo data; the sample-data note shows only with demo mode on
- * as well (`showDemoDisclosures`, §17).
+ * database holds demo data; `demoMode` is true only with demo mode on as well
+ * (`showDemoDisclosures`, §17). The note before a purchase takes its "most"
+ * or "some" wording from `getSampleDisclosure()`, not from this flag.
  */
 export function buildPricingOverview(settings: PricingSettings, options: { testMode: boolean; demoData: boolean }): PricingOverviewDTO {
   const charged = chargedPricing(settings.pricing, settings.billing);
@@ -84,7 +85,7 @@ export interface PricingCtaOptions {
  * without membership access choose a plan on /membership while checkout is
  * open, and read the closed-checkout sentence while it is not (§18: no plan
  * button and no "Choose a plan" then); members manage their membership;
- * staff and demo accounts get no purchase button.
+ * staff and sample accounts get no purchase button.
  */
 export function pricingCtaFor(viewer: PricingViewer | null, options: PricingCtaOptions): PricingCta {
   if (!viewer) {
@@ -107,7 +108,7 @@ export function pricingCtaFor(viewer: PricingViewer | null, options: PricingCtaO
       audience: "demo",
       plans: null,
       manage: null,
-      note: "This is a demo account in FORGE's simulated marketplace, so it cannot buy a membership.",
+      note: "This is a sample account, so it cannot buy a membership.",
     };
   }
   if (viewer.membership.hasAccess) {

@@ -78,11 +78,11 @@ describe("membershipCardContent", () => {
     });
   });
 
-  it("describes showcase and staff accounts without payment actions", () => {
-    const showcase = membershipCardContent(membership({ status: "DEMO", plan: null, source: null, periodEnd: null }), "freelancer", open);
-    expect(showcase.title).toBe("Showcase account");
-    expect(showcase.action).toBeNull();
-    expect(showcase.detail).not.toMatch(/verified|paid/i);
+  it("describes sample and staff accounts without payment actions", () => {
+    const sample = membershipCardContent(membership({ status: "DEMO", plan: null, source: null, periodEnd: null }), "freelancer", open);
+    expect(sample.title).toBe("Sample account");
+    expect(sample.action).toBeNull();
+    expect(sample.detail).not.toMatch(/verified|paid|simulated/i);
 
     const staff = membershipCardContent(membership({ status: "STAFF", plan: null, source: null, periodEnd: null }), "client", open);
     expect(staff).toMatchObject({ title: "Staff account", action: null });

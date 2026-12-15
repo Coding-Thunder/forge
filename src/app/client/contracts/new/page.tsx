@@ -150,7 +150,7 @@ export default async function NewContractPage({ searchParams }: PageProps<"/clie
         <EmptyState
           icon={EyeOffIcon}
           title="This is a sample proposal"
-          description="Sample proposals in FORGE's simulated marketplace can't be hired from a real account."
+          description="Sample proposals can't be hired from a real account."
           action={backToProposal}
         />
       </>

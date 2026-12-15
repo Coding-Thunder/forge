@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { MessageSquareQuoteIcon } from "lucide-react";
-import { DEMO_REVIEW_CAPTION } from "@/components/contracts/copy";
+import { SAMPLE_REVIEW } from "@/components/marketplace/sample-copy";
 import { ReportButton } from "@/components/reports/report-button";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { formatDate } from "@/lib/format";
 import type { ContractWorkspaceDTO, ReviewViewDTO } from "@/server/services/contracts/types";
@@ -16,6 +17,7 @@ function ReviewCard({ review, reportable }: { review: ReviewViewDTO; reportable:
         <div className="flex flex-wrap items-center gap-2">
           <StarRating rating={review.rating} size="md" />
           <span className="type-caption text-muted-foreground">{formatDate(review.createdAt)}</span>
+          {review.isDemo ? <SampleBadge label={SAMPLE_REVIEW} /> : null}
         </div>
         {reportable ? <ReportButton targetType="REVIEW" targetId={review.id} variant="icon" /> : null}
       </div>
@@ -24,10 +26,7 @@ function ReviewCard({ review, reportable }: { review: ReviewViewDTO; reportable:
       ) : (
         <p className="text-sm text-muted-foreground">No comment.</p>
       )}
-      <p className="type-caption text-muted-foreground">
-        By {review.reviewerName}
-        {review.isDemo ? ` · ${DEMO_REVIEW_CAPTION}` : ""}
-      </p>
+      <p className="type-caption text-muted-foreground">By {review.reviewerName}</p>
     </article>
   );
 }

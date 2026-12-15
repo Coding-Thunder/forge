@@ -1,25 +1,16 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { BriefcaseBusinessIcon, CheckCheckIcon, CircleDashedIcon, HandCoinsIcon, HourglassIcon, WalletIcon } from "lucide-react";
+import { SAMPLE_AMOUNTS_NOTE } from "@/components/marketplace/sample-copy";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CONTRACT_STATUS_LABELS, type ContractStatus } from "@/lib/domain/enums";
-import { cn } from "@/lib/utils";
 import type { ClientSpendingSummary, ContractEarningsRowDTO, FreelancerEarningsSummary } from "@/server/services/billing/types";
-
-/** Marks amounts from FORGE's simulated marketplace (§17): never earned or paid. */
-export function SimulatedBadge({ className }: { className?: string }) {
-  return (
-    <Badge variant="muted" className={cn("font-normal", className)} title="Sample amount from FORGE's simulated marketplace. No money moved.">
-      Simulated
-    </Badge>
-  );
-}
 
 export const FREELANCER_EARNINGS_LABELS = {
   paidOnPlatform: "Paid through FORGE",
@@ -31,7 +22,7 @@ export const FREELANCER_EARNINGS_LABELS = {
 
 /** The five money totals of a freelancer (one definition, from `getFreelancerEarningsSummary`). */
 export function FreelancerEarningsCards({ summary }: { summary: FreelancerEarningsSummary }) {
-  const badge = summary.isDemo ? <SimulatedBadge /> : undefined;
+  const badge = summary.isDemo ? <SampleBadge /> : undefined;
   return (
     <div className="flex flex-col gap-2">
       <StatGrid className="xl:grid-cols-5">
@@ -72,7 +63,7 @@ export function FreelancerEarningsCards({ summary }: { summary: FreelancerEarnin
         />
       </StatGrid>
       {summary.isDemo ? (
-        <p className="type-caption text-muted-foreground">Sample amounts from FORGE&apos;s simulated marketplace. No money moved.</p>
+        <p className="type-caption text-muted-foreground">{SAMPLE_AMOUNTS_NOTE}</p>
       ) : (
         <p className="type-caption text-muted-foreground">
           Amounts recorded outside FORGE were not processed by FORGE; they are what you and your clients recorded.
@@ -84,7 +75,7 @@ export function FreelancerEarningsCards({ summary }: { summary: FreelancerEarnin
 
 /** A client's milestone spending (never mixed with membership payments, §21). */
 export function ClientSpendingCards({ summary }: { summary: ClientSpendingSummary }) {
-  const badge = summary.isDemo ? <SimulatedBadge /> : undefined;
+  const badge = summary.isDemo ? <SampleBadge /> : undefined;
   return (
     <StatGrid className="xl:grid-cols-3">
       <StatCard
@@ -117,7 +108,7 @@ function amountCell(amount: number, isDemo: boolean) {
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
       <Money amount={amount} />
-      {isDemo ? <SimulatedBadge /> : null}
+      {isDemo ? <SampleBadge /> : null}
     </span>
   );
 }

@@ -2,13 +2,14 @@ import { CalendarIcon, ListChecksIcon } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDate, formatDateTime, pluralize } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { ContractPartyRole, ContractWorkspaceDTO, MilestoneDTO } from "@/server/services/contracts/types";
-import { SIMULATED, paymentStatusLabel } from "./copy";
+import { paymentStatusLabel } from "./copy";
 import { ExternalLinks, FileLinks } from "./file-links";
 import { MilestoneActions } from "./milestone-actions";
 import { MilestoneFormDialog } from "./milestone-form-dialog";
@@ -139,7 +140,7 @@ function MilestoneCard({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <span className="flex items-center gap-1.5">
               <Money amount={milestone.amount} />
-              {contract.isDemo ? <span className="type-caption text-muted-foreground">({SIMULATED})</span> : null}
+              {contract.isDemo ? <SampleBadge /> : null}
             </span>
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <CalendarIcon aria-hidden className="size-3.5" />

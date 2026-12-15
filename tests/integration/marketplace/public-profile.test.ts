@@ -202,6 +202,15 @@ describe("getPublicFreelancerProfile", () => {
     expect((await getPublicFreelancerProfile(username(sample), viewerOf(await createAdminUser())))?.restriction).toBe("DEMO_HIDDEN");
   });
 
+  it("gives a sample profile no last-active time, which the seed invented (§17)", async () => {
+    const sample = await freelancerWithProfile({ isDemo: true }, { lastActiveAt: daysAgo(1) });
+    const genuine = await freelancerWithProfile({}, { lastActiveAt: daysAgo(1) });
+    const member = viewerOf(await createFreelancerUser());
+
+    expect((await getPublicFreelancerProfile(username(sample), member))?.stats.lastActive).toBeNull();
+    expect((await getPublicFreelancerProfile(username(genuine), member))?.stats.lastActive).toBe("THIS_WEEK");
+  });
+
   it("pages reviews newest first", async () => {
     const freelancer = await freelancerWithProfile();
     const reviewer = await createClientUser();

@@ -11,7 +11,7 @@ import type { SubscriptionPlan } from "@/lib/domain/enums";
 import type { Viewer } from "@/server/auth/viewer";
 import { listInvoicesForUser } from "@/server/services/billing/invoices";
 import { getMembershipOverview } from "@/server/services/billing/membership";
-import { showDemoDisclosures } from "@/server/services/settings/demo";
+import { getSampleDisclosure } from "@/server/services/public/sample-disclosure";
 
 export const PLANS_ANCHOR = "plans";
 
@@ -33,20 +33,20 @@ export async function MembershipBilling({ viewer, billingPath, plan }: Membershi
     return (
       <Alert variant="info">
         <InfoIcon aria-hidden />
-        <AlertTitle>Demo accounts never pay</AlertTitle>
+        <AlertTitle>Sample accounts never pay</AlertTitle>
         <AlertDescription>
-          This account explores FORGE&apos;s simulated marketplace, so it has no membership payments or invoices. Create your own account
-          to become a member.
+          This sample account shows how FORGE works, so it has no membership payments or invoices. Create your own account to become
+          a member.
         </AlertDescription>
       </Alert>
     );
   }
 
-  // §17: the sample-listing note follows the disclosure gate (demo mode on and demo data present), never the raw setting.
-  const [overview, invoices, demoNotice] = await Promise.all([
+  // §17: the sample note follows the disclosure (most or some, or none while it is off), never the raw setting.
+  const [overview, invoices, sampleDisclosure] = await Promise.all([
     getMembershipOverview(viewer),
     listInvoicesForUser(viewer.id),
-    showDemoDisclosures(),
+    getSampleDisclosure(),
   ]);
   const active = overview.membership.status === "ACTIVE";
   const seePlans = (
@@ -63,7 +63,7 @@ export async function MembershipBilling({ viewer, billingPath, plan }: Membershi
         <MembershipCheckoutPanel
           viewer={viewer}
           overview={overview}
-          demoMode={demoNotice}
+          sampleDisclosure={sampleDisclosure}
           next={billingPath}
           context="membership"
           plan={plan}

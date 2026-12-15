@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activityCopy, SAMPLE_REVIEW_NOTE, type DashboardRole } from "@/components/dashboard/activity-copy";
+import { activityCopy, type DashboardRole } from "@/components/dashboard/activity-copy";
+import { SAMPLE_REVIEW } from "@/components/marketplace/sample-copy";
 import { ACTIVITY_KINDS, type ActivityEventDTO, type ActivityKind } from "@/server/services/dashboards/types";
 
 const ROLES = ["FREELANCER", "CLIENT"] as const satisfies readonly DashboardRole[];
@@ -29,7 +30,7 @@ describe("activityCopy", () => {
         for (const counterpartyName of ["Asha Rao", null]) {
           const copy = activityCopy(event(kind, { isDemo, counterpartyName }), role);
           expect(copy.title, kind).toMatch(/^[A-Z][^!]*[^.!]$/);
-          expect(copy.title, kind).not.toMatch(/escrow|guarantee|protect|premium|\bpro\b|\bdemo\b|verified/i);
+          expect(copy.title, kind).not.toMatch(/escrow|guarantee|protect|premium|\bpro\b|\bdemo\b|simulated|verified/i);
           expect(TONES, kind).toContain(copy.tone);
         }
       }
@@ -69,10 +70,10 @@ describe("activityCopy", () => {
     expect(activityCopy(event("PAYMENT_CONFIRMED"), "CLIENT").title).toBe("Asha Rao confirmed receiving your payment");
   });
 
-  it.each(ROLES)("never describes simulated money as paid or earned (%s)", (role) => {
+  it.each(ROLES)("never describes a sample payment as paid or earned (%s)", (role) => {
     for (const kind of PAYMENT_KINDS) {
       const copy = activityCopy(event(kind, { isDemo: true }), role);
-      expect(copy.title, kind).toMatch(/^Simulated payment (recorded|confirmed)$/);
+      expect(copy.title, kind).toMatch(/^Sample payment (recorded|confirmed)$/);
       expect(copy.title, kind).not.toMatch(/paid|earn|received/i);
     }
   });
@@ -82,12 +83,12 @@ describe("activityCopy", () => {
     expect(activityCopy(event("REVIEW_RECEIVED", { rating: null }), "CLIENT").title).toBe("Asha Rao left you a review");
   });
 
-  it.each(ROLES)("marks only reviews from the simulated marketplace as sample reviews (%s)", (role) => {
+  it.each(ROLES)("labels only sample reviews as sample reviews (%s)", (role) => {
     for (const kind of ACTIVITY_KINDS) {
       const real = activityCopy(event(kind), role);
       const demo = activityCopy(event(kind, { isDemo: true }), role);
       expect(real.note, kind).toBeNull();
-      expect(demo.note, kind).toBe((REVIEW_KINDS as readonly ActivityKind[]).includes(kind) ? SAMPLE_REVIEW_NOTE : null);
+      expect(demo.note, kind).toBe((REVIEW_KINDS as readonly ActivityKind[]).includes(kind) ? SAMPLE_REVIEW : null);
     }
   });
 });

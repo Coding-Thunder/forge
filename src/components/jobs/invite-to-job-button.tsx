@@ -23,7 +23,7 @@ export async function InviteToJobButton({ freelancerId, freelancerName, isDemo }
     return (
       <p className="type-caption max-w-xs text-muted-foreground">
         {isDemo
-          ? "This is a sample profile in FORGE's simulated marketplace, so it can't receive invitations."
+          ? "This is a sample profile that shows how FORGE works, so it can't receive invitations."
           : "Sample accounts can only invite sample profiles."}
       </p>
     );

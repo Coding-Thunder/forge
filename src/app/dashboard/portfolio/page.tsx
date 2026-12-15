@@ -32,7 +32,7 @@ export default async function PortfolioPage() {
         <div className="space-y-4">
           <Alert variant="info">
             <InfoIcon aria-hidden />
-            <AlertDescription>This is a sample account in FORGE&apos;s simulated marketplace, so its portfolio can&apos;t be changed.</AlertDescription>
+            <AlertDescription>This is a sample account, so its portfolio can&apos;t be changed.</AlertDescription>
           </Alert>
           {portfolio.items.length > 0 ? (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

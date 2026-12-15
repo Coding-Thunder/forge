@@ -119,7 +119,7 @@ export function ReviewForm({ contractId, otherPartyName, reviewing }: ReviewForm
       <RatingInput control={form.control} disabled={readOnly} />
       {viewer?.isDemo ? (
         // Every visitor shares the sample accounts, so their reviews never add text to a public page (§17).
-        <p className="type-caption text-muted-foreground">This is a sample account in FORGE&apos;s simulated marketplace, so its reviews carry a star rating only.</p>
+        <p className="type-caption text-muted-foreground">This is a sample account, so its reviews carry a star rating only.</p>
       ) : (
         <TextareaField
           control={form.control}

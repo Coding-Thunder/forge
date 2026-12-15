@@ -11,9 +11,8 @@ export interface DemoBadgeProps {
 /**
  * Admin use only (§17): marks demo records in the admin console's tables,
  * detail pages and filters so staff can always tell demo from real records.
- * Member-facing pages never show it: the DemoEnvironmentBanner discloses the
- * simulated marketplace once, and the few honest captions ("Sample review",
- * "Simulated", "Sample profile") belong to the feature components.
+ * Member-facing pages never show it: they mark each sample with `SampleBadge`
+ * and explain samples in the site notice (DemoEnvironmentBanner).
  */
 export function DemoBadge({ label = "Demo", className }: DemoBadgeProps) {
   return (

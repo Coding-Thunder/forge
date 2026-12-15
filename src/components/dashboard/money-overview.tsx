@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BanknoteIcon, HourglassIcon, ReceiptTextIcon, WalletIcon } from "lucide-react";
+import { SAMPLE_AMOUNTS_NOTE } from "@/components/marketplace/sample-copy";
 import { Money } from "@/components/shared/money";
 import { Section } from "@/components/shared/section";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
@@ -7,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import type { ClientSpendingSummary } from "@/server/services/billing/types";
 import type { DashboardSection, FreelancerEarningsDTO } from "@/server/services/dashboards/types";
 import { SectionError } from "./section-error";
-import { SIMULATED_MONEY_CAPTION, SimulatedBadge } from "./simulated-badge";
 
 /**
  * Money on the dashboards (§21, §17). Money paid through FORGE and money
- * recorded as paid outside FORGE are separate figures and never added up;
- * amounts of FORGE's simulated marketplace carry "Simulated".
+ * recorded as paid outside FORGE are separate figures and never added up.
+ * A sample account's amounts carry the "Sample amounts" caption under the
+ * cards: each card is a link, and the "Sample" label never goes inside one.
  */
 
 export function FreelancerEarningsOverview({ section }: { section: DashboardSection<FreelancerEarningsDTO> }) {
@@ -36,7 +37,6 @@ export function FreelancerEarningsOverview({ section }: { section: DashboardSect
               value={<Money amount={section.data.paidOnPlatform} />}
               hint="Milestone payments collected through Razorpay"
               icon={WalletIcon}
-              badge={section.data.isDemo ? <SimulatedBadge /> : undefined}
               href="/dashboard/earnings"
             />
             <StatCard
@@ -44,7 +44,6 @@ export function FreelancerEarningsOverview({ section }: { section: DashboardSect
               value={<Money amount={section.data.recordedOffPlatform} />}
               hint="Clients paid you directly and you confirmed it"
               icon={BanknoteIcon}
-              badge={section.data.isDemo ? <SimulatedBadge /> : undefined}
               href="/dashboard/earnings"
             />
             <StatCard
@@ -57,11 +56,10 @@ export function FreelancerEarningsOverview({ section }: { section: DashboardSect
                 </>
               }
               icon={HourglassIcon}
-              badge={section.data.isDemo ? <SimulatedBadge /> : undefined}
               href="/dashboard/earnings"
             />
           </StatGrid>
-          {section.data.isDemo ? <p className="type-caption text-muted-foreground">{SIMULATED_MONEY_CAPTION}</p> : null}
+          {section.data.isDemo ? <p className="type-caption text-muted-foreground">{SAMPLE_AMOUNTS_NOTE}</p> : null}
         </div>
       )}
     </Section>
@@ -90,7 +88,6 @@ export function ClientSpendingOverview({ section }: { section: DashboardSection<
               hint="Milestone payments made with Razorpay"
               href="/client/payments"
               icon={WalletIcon}
-              badge={section.data.isDemo ? <SimulatedBadge /> : undefined}
             />
             <StatCard
               label="Recorded as paid outside FORGE"
@@ -98,7 +95,6 @@ export function ClientSpendingOverview({ section }: { section: DashboardSection<
               hint="Payments you made directly and recorded on a contract"
               href="/client/payments"
               icon={ReceiptTextIcon}
-              badge={section.data.isDemo ? <SimulatedBadge /> : undefined}
             />
             <StatCard
               label="Approved, not yet paid"
@@ -106,10 +102,9 @@ export function ClientSpendingOverview({ section }: { section: DashboardSection<
               hint="Approved milestones waiting for your payment"
               href="/client/payments"
               icon={HourglassIcon}
-              badge={section.data.isDemo ? <SimulatedBadge /> : undefined}
             />
           </StatGrid>
-          {section.data.isDemo ? <p className="type-caption text-muted-foreground">{SIMULATED_MONEY_CAPTION}</p> : null}
+          {section.data.isDemo ? <p className="type-caption text-muted-foreground">{SAMPLE_AMOUNTS_NOTE}</p> : null}
         </div>
       )}
     </Section>

@@ -214,7 +214,7 @@ export const FREELANCER_SORT_LABELS: Record<FreelancerSort, string> = {
   rating: "Highest rated",
   rate_low: "Lowest rate",
   rate_high: "Highest rate",
-  newest: "Newest members",
+  newest: "Newest profiles",
 };
 
 export const FREELANCER_SEARCH_PARAMS = {

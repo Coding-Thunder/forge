@@ -59,19 +59,19 @@ function blockCopy(reason: ApplyBlockReason, context: ApplyContextDTO): BlockCop
     case "NOT_OPEN":
       return {
         title: "This job is not taking proposals",
-        description: `The job is ${JOB_STATUS_LABELS[context.job.status].toLowerCase()}. Plenty of other jobs are open.`,
+        description: `The job is ${JOB_STATUS_LABELS[context.job.status].toLowerCase()}.`,
         action: { label: "Find other jobs", href: toRoute("/jobs") },
       };
     case "DEMO_LISTING":
       return {
         title: "This is a sample listing",
-        description: "This is a sample listing in FORGE's simulated marketplace, so it can't receive proposals.",
-        action: { label: "Find real jobs", href: toRoute("/jobs") },
+        description: "Sample listings show how FORGE works and can't receive proposals.",
+        action: { label: "Back to jobs", href: toRoute("/jobs") },
       };
     case "REAL_LISTING":
       return {
         title: "Sample accounts apply to sample listings only",
-        description: "You are signed in to a sample account of FORGE's simulated marketplace, which can't send proposals to real clients.",
+        description: "You are signed in to a sample account, which can't send proposals to real clients.",
         action: { label: "Back to jobs", href: toRoute("/jobs") },
       };
     case "INVITE_ONLY":

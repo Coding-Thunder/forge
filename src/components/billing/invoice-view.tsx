@@ -1,4 +1,5 @@
 import { Money } from "@/components/shared/money";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { TRANSACTION_KIND_LABELS } from "@/lib/domain/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -49,7 +50,7 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <StatusBadge kind="invoice" status={invoice.status} />
               {showEnvironment ? <StatusBadge kind="paymentEnvironment" status={invoice.environment} /> : null}
-              {invoice.isDemo ? <span className="type-caption text-muted-foreground">Simulated</span> : null}
+              {invoice.isDemo ? <SampleBadge /> : null}
             </div>
             {testMode ? (
               <p className="type-caption text-muted-foreground">Issued for a payment made with Razorpay test keys: no money moved.</p>

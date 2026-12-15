@@ -1,10 +1,10 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { CircleCheckBigIcon } from "lucide-react";
-import { SimulatedBadge } from "@/components/billing/earnings-summary";
 import { MilestonePayButton } from "@/components/billing/milestone-pay-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import type { UnpaidMilestoneDTO } from "@/server/services/billing/types";
@@ -22,7 +22,7 @@ function PayAction({ milestone, checkoutOpen, checkoutClosedMessage }: { milesto
   if (milestone.isDemo) {
     return (
       <p className="type-caption text-muted-foreground">
-        This is a sample milestone in FORGE&apos;s simulated marketplace, so it can&apos;t be paid.
+        This is a sample milestone that shows how FORGE works, so it can&apos;t be paid.
       </p>
     );
   }
@@ -87,7 +87,7 @@ export function UnpaidMilestones({ milestones, checkoutOpen, checkoutClosedMessa
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Money amount={milestone.amount} className="text-base font-medium" />
-              {milestone.isDemo ? <SimulatedBadge /> : null}
+              {milestone.isDemo ? <SampleBadge /> : null}
             </span>
           </div>
           <PayAction milestone={milestone} checkoutOpen={checkoutOpen} checkoutClosedMessage={checkoutClosedMessage} />

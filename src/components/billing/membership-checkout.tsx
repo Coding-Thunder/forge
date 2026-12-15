@@ -1,9 +1,10 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { BadgeCheckIcon, ClockIcon, InfoIcon, LockIcon, MailWarningIcon, ReceiptTextIcon, ShieldCheckIcon } from "lucide-react";
-import { CHECKOUT_CLOSED_NOTE, checkoutStatusHref, DEMO_MARKETPLACE_NOTE, limitsText, PROCESSOR_NOTE, RENEWAL_TERMS } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE, checkoutStatusHref, limitsText, PROCESSOR_NOTE, RENEWAL_TERMS } from "@/components/billing/copy";
 import { PlanOptions } from "@/components/billing/plan-options";
 import { ResendVerificationButton } from "@/components/layout/resend-verification-button";
+import { sampleMarketplaceNotice } from "@/components/marketplace/sample-copy";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { SubscriptionPlan } from "@/lib/domain/enums";
@@ -11,8 +12,8 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
 import { getMembershipOverview } from "@/server/services/billing/membership";
-import { showDemoDisclosures } from "@/server/services/settings/demo";
 import type { MembershipOverviewDTO } from "@/server/services/billing/types";
+import { getSampleDisclosure, type SampleShare } from "@/server/services/public/sample-disclosure";
 
 export interface MembershipCheckoutProps {
   /** Where to go once the membership is active. */
@@ -76,20 +77,20 @@ export async function MembershipCheckout({ next, context, plan, hideEmailNotice 
     return (
       <Alert variant="info" className={className}>
         <ShieldCheckIcon aria-hidden />
-        <AlertTitle>This is a demo account</AlertTitle>
+        <AlertTitle>This is a sample account</AlertTitle>
         <AlertDescription>
-          Demo accounts explore FORGE&apos;s simulated marketplace and never pay. Create your own account to become a member.
+          Sample accounts show how FORGE works and never pay. Create your own account to become a member.
         </AlertDescription>
       </Alert>
     );
   }
 
-  const [overview, demoNotice] = await Promise.all([getMembershipOverview(viewer), showDemoDisclosures()]);
+  const [overview, sampleDisclosure] = await Promise.all([getMembershipOverview(viewer), getSampleDisclosure()]);
   return (
     <MembershipCheckoutPanel
       viewer={viewer}
       overview={overview}
-      demoMode={demoNotice}
+      sampleDisclosure={sampleDisclosure}
       next={next}
       context={context}
       plan={plan}
@@ -104,8 +105,11 @@ export interface MembershipCheckoutPanelProps extends MembershipCheckoutProps {
   overview: MembershipOverviewDTO;
   /** Section heading (defaults by context). */
   title?: string;
-  /** Demo mode is on and demo data exists: say plainly that sample listings cannot be applied to, hired or paid (§17). */
-  demoMode?: boolean;
+  /**
+   * `getSampleDisclosure()`: while it is not null, say plainly before any
+   * purchase that most or some listings are samples members can't act on (§17).
+   */
+  sampleDisclosure?: SampleShare | null;
 }
 
 /** The checkout for a client or freelancer whose overview the page already loaded (billing pages). */
@@ -116,11 +120,12 @@ export function MembershipCheckoutPanel({
   context,
   plan,
   title,
-  demoMode = false,
+  sampleDisclosure = null,
   hideEmailNotice = false,
   className,
 }: MembershipCheckoutPanelProps) {
   const { membership, checkout, renewal, pricing, limits } = overview;
+  const sampleNotice = sampleDisclosure ? sampleMarketplaceNotice(sampleDisclosure) : null;
   const limitCopy = limitsText(limits);
   const benefits = viewer.role === "CLIENT" ? [limitCopy.openJobs, ...CLIENT_BENEFITS] : [limitCopy.proposals, ...FREELANCER_BENEFITS];
   const purchaseDisabled = !checkout.open || !viewer.emailVerified || !renewal.allowed;
@@ -142,11 +147,11 @@ export function MembershipCheckoutPanel({
         </p>
       </div>
 
-      {demoMode ? (
+      {sampleNotice ? (
         <Alert variant="info">
           <InfoIcon aria-hidden />
-          <AlertTitle>The marketplace includes sample listings</AlertTitle>
-          <AlertDescription>{DEMO_MARKETPLACE_NOTE}</AlertDescription>
+          <AlertTitle>{sampleNotice.title}</AlertTitle>
+          <AlertDescription>{sampleNotice.body}</AlertDescription>
         </Alert>
       ) : null}
 

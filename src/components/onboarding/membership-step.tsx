@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import { CircleCheckIcon, InfoIcon, MailWarningIcon } from "lucide-react";
+import { CircleCheckIcon, MailWarningIcon } from "lucide-react";
 import { RefreshStatusButton } from "@/components/auth/refresh-status-button";
 import { MembershipCheckout } from "@/components/billing/membership-checkout";
 import { toRoute } from "@/components/layout/nav";
@@ -37,7 +37,7 @@ function VerifyEmailPanel({ email, readOnly }: { email: string; readOnly: boolea
   );
 }
 
-/** What membership unlocks for the role, a look at the real marketplace and, in demo mode, what sample listings are. */
+/** What membership unlocks for the role and a look at the real marketplace. */
 function MembershipValue({ role, data }: { role: OnboardingRole; data: MembershipStepData }) {
   return (
     <section aria-labelledby="membership-value" className="space-y-4 rounded-lg border bg-muted/40 p-4">
@@ -59,22 +59,15 @@ function MembershipValue({ role, data }: { role: OnboardingRole; data: Membershi
           </ul>
         </div>
       ) : null}
-      {data.demoMode ? (
-        <p className="flex gap-2 type-caption text-muted-foreground">
-          <InfoIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            FORGE also shows sample jobs and profiles so you can see how the marketplace works. You can browse them, but they can&apos;t be
-            applied to, hired or paid.
-          </span>
-        </p>
-      ) : null}
     </section>
   );
 }
 
 /**
- * Step 9: the membership (F7's `MembershipCheckout`). Checkout needs a
- * verified email; the step completes only once the server sees access.
+ * Step 9: the membership (F7's `MembershipCheckout`, which also carries the
+ * sample note before checkout while the sample disclosures are on, §17).
+ * Checkout needs a verified email; the step completes only once the server
+ * sees access.
  */
 export function MembershipStep({
   role,

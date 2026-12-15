@@ -1,6 +1,7 @@
 import type { Route } from "next";
 import type { ClientMembership } from "@/components/layout/client-viewer";
 import { PATHS, toRoute } from "@/components/layout/nav";
+import { SAMPLE_ACCOUNT_MEMBERSHIP } from "@/components/marketplace/sample-copy";
 import { SUBSCRIPTION_PLAN_LABELS } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
 
@@ -78,11 +79,7 @@ export function membershipCardContent(
       };
     }
     case "DEMO":
-      return {
-        title: "Showcase account",
-        detail: "A sample account in FORGE's simulated marketplace. It works with sample data only and never takes payments.",
-        action: null,
-      };
+      return { ...SAMPLE_ACCOUNT_MEMBERSHIP, action: null };
     case "STAFF":
       return { title: "Staff account", detail: "Staff accounts do not need a membership.", action: null };
     case "PENDING":

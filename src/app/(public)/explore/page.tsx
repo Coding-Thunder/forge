@@ -15,7 +15,7 @@ import { buildMetadata } from "@/lib/seo";
 import { requireViewer, type Viewer } from "@/server/auth/viewer";
 import { listFeaturedFreelancers } from "@/server/services/marketplace/freelancers";
 import { listLatestJobs } from "@/server/services/marketplace/jobs";
-import { listExploreCategories, listExploreTrendingSkills, loadSafely } from "@/server/services/public";
+import { getSampleDisclosure, listExploreCategories, listExploreTrendingSkills, loadSafely } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
   title: "Explore",
@@ -27,6 +27,26 @@ export const metadata: Metadata = buildMetadata({
 const TRENDING_SKILLS = 16;
 const FEATURED_FREELANCERS = 6;
 const LATEST_JOBS = 6;
+
+type DescribedSection = "categories" | "skills" | "freelancers" | "jobs";
+
+/**
+ * Section descriptions, and their forms while samples are on show (§17): the
+ * counts include samples then, and genuine jobs and the skills they ask for
+ * rank before samples, so the order is no longer by count or date alone.
+ */
+const DESCRIPTIONS: Record<DescribedSection, string> = {
+  categories: "Open jobs in each category right now.",
+  skills: "Skills asked for most in open jobs published in the last 30 days.",
+  freelancers: "A selection of freelancers from the directory.",
+  jobs: "The most recently published open jobs.",
+};
+const SAMPLE_DESCRIPTIONS: Record<DescribedSection, string> = {
+  categories: "Open listings in each category right now, samples included.",
+  skills: "Skills asked for in listings published in the last 30 days, samples included. Skills real jobs ask for come first.",
+  freelancers: "A selection of freelancers from the directory. Samples are marked “Sample”.",
+  jobs: "The newest open jobs, real jobs first. Samples are marked “Sample”.",
+};
 
 function headerAction(viewer: Viewer) {
   if (viewer.role === "CLIENT") {
@@ -108,12 +128,14 @@ function NoJobsYet({ viewer }: { viewer: Viewer }) {
  */
 export default async function ExplorePage() {
   const viewer = await requireViewer();
-  const [categories, skills, freelancers, jobs] = await Promise.all([
+  const [categories, skills, freelancers, jobs, sampleDisclosure] = await Promise.all([
     loadSafely("explore.categories", listExploreCategories),
     loadSafely("explore.trending_skills", () => listExploreTrendingSkills(TRENDING_SKILLS)),
     loadSafely("explore.featured_freelancers", () => listFeaturedFreelancers(FEATURED_FREELANCERS)),
     loadSafely("explore.latest_jobs", () => listLatestJobs(viewer, LATEST_JOBS)),
+    loadSafely("explore.sample_disclosure", getSampleDisclosure),
   ]);
+  const descriptions = sampleDisclosure.ok && sampleDisclosure.data !== null ? SAMPLE_DESCRIPTIONS : DESCRIPTIONS;
 
   return (
     <Container className="py-6 md:py-8">
@@ -125,7 +147,7 @@ export default async function ExplorePage() {
       <div className="space-y-10">
         <Section
           title="Categories"
-          description="Open jobs in each category right now."
+          description={descriptions.categories}
           actions={<SeeAll href="/categories" label="Skills by category" />}
         >
           {!categories.ok ? (
@@ -148,7 +170,7 @@ export default async function ExplorePage() {
 
         <Section
           title="Trending skills"
-          description="Skills asked for most in open jobs published in the last 30 days."
+          description={descriptions.skills}
           actions={<SeeAll href="/jobs" label="Browse jobs" />}
         >
           {!skills.ok ? (
@@ -187,7 +209,7 @@ export default async function ExplorePage() {
 
         <Section
           title="Featured freelancers"
-          description="A selection of freelancers from the directory."
+          description={descriptions.freelancers}
           actions={<SeeAll href="/freelancers" label="Browse freelancers" />}
         >
           {!freelancers.ok ? (
@@ -214,7 +236,7 @@ export default async function ExplorePage() {
           )}
         </Section>
 
-        <Section title="Latest jobs" description="The most recently published open jobs." actions={<SeeAll href="/jobs" label="Browse all jobs" />}>
+        <Section title="Latest jobs" description={descriptions.jobs} actions={<SeeAll href="/jobs" label="Browse all jobs" />}>
           {!jobs.ok ? (
             <SectionUnavailable retryHref="/explore" />
           ) : jobs.data.length === 0 ? (

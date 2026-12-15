@@ -165,7 +165,8 @@ export async function getPublicFreelancerSummary(
 /**
  * The public profile of the freelancer with `username`, or null when there
  * is none or the viewer may not see it. `reviewsPage` selects the page of
- * reviews (10 per page).
+ * reviews (10 per page). A sample profile has no `lastActive`: the seed
+ * invented that activity (§17).
  */
 export async function getPublicFreelancerProfile(
   username: string,
@@ -231,7 +232,7 @@ export async function getPublicFreelancerProfile(
       ratingCount: profile.ratingCount ?? 0,
       jobsCompleted: profile.jobsCompleted ?? 0,
       memberSince,
-      lastActive: lastActiveBucket(user.lastActiveAt),
+      lastActive: isDemo ? null : lastActiveBucket(user.lastActiveAt),
     },
     isDemo,
     isOwner,

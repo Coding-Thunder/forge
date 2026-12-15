@@ -25,6 +25,7 @@ import {
 import { requireViewer } from "@/server/auth/viewer";
 import { getMarketplaceFilterOptions } from "@/server/services/marketplace/filter-options";
 import { listFreelancerCountries, searchFreelancers } from "@/server/services/marketplace/freelancers";
+import { getSampleDisclosure } from "@/server/services/public/sample-disclosure";
 
 export const metadata: Metadata = {
   title: "Freelancers",
@@ -32,15 +33,27 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * The page's description, and its form while samples are on show (§17). That
+ * form also says real profiles rank first in every sort (`genuineFirst`), so
+ * an unrated real profile listed above rated samples under "Highest rated" is
+ * what members expect.
+ */
+const DESCRIPTION =
+  "Members offering their skills on FORGE. Search by keyword, filter by skill, rate and availability, and open a profile to see their work and reviews.";
+const SAMPLE_DESCRIPTION =
+  "Freelancers on FORGE. Sample profiles are marked “Sample” and can't be messaged or hired. Real profiles come first, whichever way you sort. Search by keyword, filter by skill, rate and availability, and open a profile to see their work and reviews.";
+
 /** Member freelancer directory (§24 `/freelancers`). */
 export default async function FreelancersPage({ searchParams }: PageProps<"/freelancers">) {
   const viewer = await requireViewer();
   const params = await searchParams;
   const query = parseFreelancerSearchParams(params);
-  const [results, options, countries] = await Promise.all([
+  const [results, options, countries, sampleDisclosure] = await Promise.all([
     searchFreelancers(viewer, query),
     getMarketplaceFilterOptions(),
     listFreelancerCountries(),
+    getSampleDisclosure(),
   ]);
   const activeFilters = countFreelancerFilters(query);
   const searching = Boolean(query.q) || activeFilters > 0;
@@ -120,10 +133,7 @@ export default async function FreelancersPage({ searchParams }: PageProps<"/free
 
   return (
     <Container className="py-6 md:py-8">
-      <PageHeader
-        title="Freelancers"
-        description="Members offering their skills on FORGE. Search by keyword, filter by skill, rate and availability, and open a profile to see their work and reviews."
-      />
+      <PageHeader title="Freelancers" description={sampleDisclosure ? SAMPLE_DESCRIPTION : DESCRIPTION} />
       <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside aria-label="Freelancer filters" className="hidden lg:block">
           <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border bg-card p-4 shadow-2xs">{filters}</div>

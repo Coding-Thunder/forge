@@ -24,12 +24,20 @@ export function milestoneRecordText(mode: PaymentMode | null): string {
   return `${record} FORGE does not offer escrow or payment protection.`;
 }
 
-function trustPoints(mode: PaymentMode | null): TrustPoint[] {
+/**
+ * The email point, and its form while samples are on show: sample accounts
+ * were generated and never confirmed an address, so it speaks of real ones (§17).
+ */
+const EMAIL_POINT = "Accounts confirm their email address before they pay for a membership, post jobs, send proposals or message other members.";
+const EMAIL_POINT_WITH_SAMPLES =
+  "Real accounts confirm their email address before they pay for a membership, post jobs, send proposals or message other members.";
+
+function trustPoints(mode: PaymentMode | null, samples: boolean): TrustPoint[] {
   return [
     {
       id: "email",
       title: "Verified email addresses",
-      body: "Accounts confirm their email address before they pay for a membership, post jobs, send proposals or message other members.",
+      body: samples ? EMAIL_POINT_WITH_SAMPLES : EMAIL_POINT,
       icon: MailCheckIcon,
     },
     {
@@ -53,11 +61,18 @@ function trustPoints(mode: PaymentMode | null): TrustPoint[] {
   ];
 }
 
+export interface TrustPointsProps {
+  milestonePaymentsMode: PaymentMode | null;
+  /** Samples are on show (`getSampleDisclosure()` is not null). */
+  samples?: boolean;
+  className?: string;
+}
+
 /** What FORGE actually does to keep work on the platform clear (no guarantees it does not make). */
-export function TrustPoints({ milestonePaymentsMode, className }: { milestonePaymentsMode: PaymentMode | null; className?: string }) {
+export function TrustPoints({ milestonePaymentsMode, samples = false, className }: TrustPointsProps) {
   return (
     <ul className={cn("grid gap-4 sm:grid-cols-2", className)}>
-      {trustPoints(milestonePaymentsMode).map((point) => {
+      {trustPoints(milestonePaymentsMode, samples).map((point) => {
         const Icon = point.icon;
         return (
           <li key={point.id} className="flex gap-4 rounded-xl border bg-card p-5 shadow-2xs">

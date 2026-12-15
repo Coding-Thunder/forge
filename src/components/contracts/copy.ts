@@ -6,8 +6,8 @@ import type { ContractTab } from "@/lib/validation/contracts";
  *
  * Money rules: FORGE never holds money in an off-platform contract, so those
  * payments read "Recorded as paid outside FORGE", never "paid through
- * FORGE". Demo contracts are simulated: their amounts carry "Simulated" and
- * are never described as paid or earned (docs/ARCHITECTURE.md §17).
+ * FORGE". Sample contracts move no money: their amounts carry the "Sample"
+ * label and are never described as paid or earned (docs/ARCHITECTURE.md §17).
  */
 
 export const CONTRACT_TAB_LABELS: Record<ContractTab, string> = {
@@ -16,8 +16,6 @@ export const CONTRACT_TAB_LABELS: Record<ContractTab, string> = {
   completed: "Completed",
   closed: "Cancelled and declined",
 };
-
-export const SIMULATED = "Simulated";
 
 /** Timeline titles for contract status changes. */
 export const CONTRACT_EVENT_LABELS: Record<ContractStatus, string> = {
@@ -35,13 +33,13 @@ export function paymentStatusLabel(status: MilestonePaymentStatus, options: { is
     switch (status) {
       case "UNPAID":
       case "PENDING":
-        return "Simulated: no payment";
+        return "Sample: no payment";
       case "PAID_ON_PLATFORM":
-        return "Simulated payment through FORGE";
+        return "Sample payment through FORGE";
       case "RECORDED_OFF_PLATFORM":
-        return "Simulated payment record";
+        return "Sample payment record";
       case "CONFIRMED_OFF_PLATFORM":
-        return "Simulated record, receipt confirmed";
+        return "Sample record, receipt confirmed";
     }
   }
   switch (status) {
@@ -61,7 +59,7 @@ export function paymentStatusLabel(status: MilestonePaymentStatus, options: { is
 /** How payments work on this contract. */
 export function paymentModeNote(mode: PaymentMode, options: { isDemo: boolean }): string {
   if (options.isDemo) {
-    return "This is a sample contract in FORGE's simulated marketplace. Its amounts are simulated and no money changes hands.";
+    return "This is a sample contract that shows how FORGE works. Its amounts are samples and no money changes hands.";
   }
   return mode === "RAZORPAY"
     ? "The client pays each approved milestone through FORGE with Razorpay. The freelancer then requests a withdrawal from Earnings."
@@ -90,5 +88,3 @@ export function termsTemplate(options: { jobTitle: string; freelancerName: strin
     "Both sides keep project communication in FORGE messages. Either side can cancel with a reason; approved milestones stay payable.",
   ].join("\n\n");
 }
-
-export const DEMO_REVIEW_CAPTION = "Sample review";

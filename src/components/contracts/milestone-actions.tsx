@@ -70,7 +70,7 @@ function ApproveMilestoneButton({
   const fieldId = useId();
   const [feedback, setFeedback] = useState("");
   const next = isDemo
-    ? "This is a sample contract, so any payment for it is simulated."
+    ? "This is a sample contract, so no money moves for it."
     : paymentMode === "RAZORPAY"
       ? "You then pay the milestone through FORGE."
       : `You then pay ${freelancerName} directly and record the payment here.`;
@@ -218,7 +218,7 @@ function RecordPaymentButton({ milestone, freelancerName, isDemo }: { milestone:
       title="Record a payment made outside FORGE"
       description={
         isDemo
-          ? `This is a sample contract: the record is simulated and no money changes hands.`
+          ? "This is a sample contract, so the record is a sample too and no money changes hands."
           : `Record that you paid ${freelancerName} ${formatMoney(milestone.amount)} for "${milestone.title}" directly, outside FORGE. FORGE does not process or verify this payment. ${freelancerName} is asked to confirm receipt.`
       }
       confirmLabel="Record payment"
@@ -264,7 +264,7 @@ function ConfirmPaymentButton({ milestone, clientName, isDemo }: { milestone: Mi
       title="Confirm you received this payment?"
       description={
         isDemo
-          ? "This is a sample contract: the record is simulated and no money changes hands."
+          ? "This is a sample contract, so the record is a sample too and no money changes hands."
           : `${clientName} recorded ${formatMoney(milestone.amount)} for "${milestone.title}" as paid outside FORGE.${reference} Confirm only once the money has reached you.`
       }
       confirmLabel="Confirm receipt"
@@ -349,7 +349,7 @@ export function MilestoneActions({ milestone, party, contract, clientName, freel
     }
     if (unpaid && contract.paymentMode === "RAZORPAY") {
       if (contract.isDemo) {
-        note = "This is a sample contract in FORGE's simulated marketplace, so it can't receive payments.";
+        note = "This is a sample contract that shows how FORGE works, so it can't receive payments.";
       } else if (milestone.payment.checkoutPending) {
         note = "Razorpay is confirming a payment for this milestone. You do not need to pay again.";
       } else if (RAZORPAY_PAYABLE.includes(contract.status)) {

@@ -141,7 +141,7 @@ export function SettingsForm({
             control={control}
             name="features.demoMode"
             label="Show demo data"
-            description="Sample listings from the demo data appear in public lists and every page says the marketplace is simulated. Nothing is shown while the database holds no demo data."
+            description="Sample listings and profiles appear across the marketplace with their “Sample” labels, and every page shows the sample notice. Turning it off hides every sample at once. Nothing shows while the database holds no sample data."
           />
           <SwitchField
             control={control}

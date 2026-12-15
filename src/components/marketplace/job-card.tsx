@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { MoneyRange } from "@/components/shared/money";
 import { RelativeTime } from "@/components/shared/relative-time";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { BUDGET_TYPE_LABELS, EXPERIENCE_LEVEL_LABELS, JOB_DURATION_LABELS } from "@/lib/domain/enums";
 import { cn } from "@/lib/utils";
@@ -19,10 +20,12 @@ export interface JobCardProps {
 
 /**
  * A job in a listing (docs/ARCHITECTURE.md §22). Server-safe: no client-only
- * hooks. The whole card links to the job page; there is no per-item demo
- * label in ordinary listings (§17). In a grid, give the column a zero minimum
- * (`grid-cols-1`, not an implicit column): the client name is truncated rather
- * than wrapped, so an implicit column grows to fit it and widens narrow screens.
+ * hooks. The whole card links to the job page. A sample job leads its caption
+ * row with the "Sample" label (§17), outside the heading so the card's name
+ * stays the job's title, and keeps every other detail. In a grid, give the
+ * column a zero minimum (`grid-cols-1`, not an implicit column): the client
+ * name is truncated rather than wrapped, so an implicit column grows to fit
+ * it and widens narrow screens.
  */
 export function JobCard({ job, action, className }: JobCardProps) {
   const titleId = `job-card-${job.id}`;
@@ -37,6 +40,8 @@ export function JobCard({ job, action, className }: JobCardProps) {
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <p className="type-caption flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+            {/* Above the card link, so its tooltip shows on hover. */}
+            {job.isDemo ? <SampleBadge className="relative z-10" /> : null}
             <span>{BUDGET_TYPE_LABELS[job.budgetType]}</span>
             <span aria-hidden>·</span>
             <span>{EXPERIENCE_LEVEL_LABELS[job.experienceLevel]}</span>

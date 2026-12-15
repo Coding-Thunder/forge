@@ -1,14 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRightIcon, FileTextIcon, InfoIcon, MailOpenIcon, SettingsIcon } from "lucide-react";
+import { adminHref } from "@/components/admin/href";
 import { toRoute } from "@/components/layout/nav";
 import { MoneyRange } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { JobDetailDTO, JobViewerStateDTO } from "@/server/services/marketplace/types";
-import { DEMO_ACCOUNT_JOB_NOTE, DEMO_JOB_NOTE, jobCtaState, type JobCtaViewer } from "./job-cta-state";
+import { jobCtaState, type JobCtaViewer } from "./job-cta-state";
 import { proposalCountLabel } from "./labels";
+import { SAMPLE_ACCOUNT_JOB_NOTE, SAMPLE_JOB_NOTE } from "./sample-copy";
 import { SaveJobButton } from "./save-job-button";
 
 export interface JobCtaPanelProps {
@@ -87,7 +89,7 @@ export function JobCtaPanel({ job, viewerState, viewer, className }: JobCtaPanel
           <>
             <Note>{"Admins can review and moderate jobs but can't apply to them."}</Note>
             <Button asChild variant="outline" className="w-full">
-              <Link href={toRoute("/admin/jobs")}>Open job moderation</Link>
+              <Link href={adminHref("/admin/jobs", { q: job.title.slice(0, 120), data: job.isDemo ? "demo" : null })}>Open job moderation</Link>
             </Button>
           </>
         ) : null}
@@ -100,8 +102,8 @@ export function JobCtaPanel({ job, viewerState, viewer, className }: JobCtaPanel
           </>
         ) : null}
         {state.kind === "other-role" ? <Note>Only freelancer accounts can apply to jobs.</Note> : null}
-        {state.kind === "demo-job" ? <Note>{DEMO_JOB_NOTE}</Note> : null}
-        {state.kind === "demo-account" ? <Note>{DEMO_ACCOUNT_JOB_NOTE}</Note> : null}
+        {state.kind === "demo-job" ? <Note>{SAMPLE_JOB_NOTE}</Note> : null}
+        {state.kind === "demo-account" ? <Note>{SAMPLE_ACCOUNT_JOB_NOTE}</Note> : null}
         {state.kind === "closed" ? <Note>This job is no longer accepting proposals.</Note> : null}
         {state.kind === "read-only" ? <Note>Support view is read-only, so applying is turned off.</Note> : null}
         {canSave ? <SaveJobButton jobId={job.id} jobTitle={job.title} saved={viewerState.saved} variant="button" className="w-full" /> : null}

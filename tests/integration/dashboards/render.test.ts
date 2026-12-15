@@ -6,6 +6,7 @@ import ClientDashboardPage from "@/app/client/dashboard/page";
 import FreelancerDashboardPage from "@/app/dashboard/page";
 import { toClientViewer } from "@/components/layout/client-viewer";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
+import { SAMPLE_ACCOUNT_MEMBERSHIP, SAMPLE_AMOUNTS_NOTE } from "@/components/marketplace/sample-copy";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { requireRole } from "@/server/auth/viewer";
@@ -27,8 +28,8 @@ import { createPasswordUser, requestFrom, signIn } from "../auth/helpers";
 /**
  * Both dashboards rendered to HTML the way the app shell hosts them (router,
  * tooltip and viewer providers): new accounts get empty states that name the
- * next step, figures link to their detail pages, showcase money is labelled
- * simulated, and a support view offers nothing that changes data.
+ * next step, figures link to their detail pages, a sample account's money is
+ * labelled "Sample", and a support view offers nothing that changes data.
  */
 
 // The shared next/navigation mock plus the client hooks that client components call.
@@ -122,7 +123,7 @@ describe("freelancer dashboard page", () => {
     expect(text).toContain("Paid through FORGE");
     expect(text).toContain("Recorded outside FORGE");
     expect(text).toContain("Proposals sent this month");
-    expect(text).not.toContain("Simulated");
+    expect(text).not.toContain(SAMPLE_AMOUNTS_NOTE);
     for (const href of ["/dashboard/jobs", "/dashboard/applications", "/dashboard/saved-jobs", "/dashboard/earnings", "/dashboard/notifications"]) {
       expect(html).toContain(`href="${href}"`);
     }
@@ -145,7 +146,7 @@ describe("freelancer dashboard page", () => {
     expect(text).not.toContain("No proposals in the last 8 weeks");
   });
 
-  it("labels a showcase account's money as simulated", async () => {
+  it("labels a sample account's money as samples", async () => {
     await createPlatformSettings({ features: { showcaseLogins: true } });
     const user = await signedInAs({ role: "FREELANCER", fullName: "Asha Rao", isDemo: true, isShowcase: true });
     const freelancer = toObjectId(user.userId);
@@ -169,9 +170,9 @@ describe("freelancer dashboard page", () => {
 
     const { text } = await renderDashboard("FREELANCER");
 
-    expect(text).toContain("Simulated");
-    expect(text).toContain("Showcase account");
-    expect(text).not.toMatch(/verified/i);
+    expect(text).toContain(SAMPLE_AMOUNTS_NOTE);
+    expect(text).toContain(SAMPLE_ACCOUNT_MEMBERSHIP.detail);
+    expect(text).not.toMatch(/verified|simulated/i);
     // A sample account's profile can't be changed (§17): no checklist card and no "Complete your profile" action.
     expect(text).not.toContain("Complete your profile");
     expect(text).not.toContain("Add a profile photo");
@@ -192,7 +193,7 @@ describe("client dashboard page", () => {
     expect(text).toContain("You have no notifications yet");
     expect(text).toContain("Paid through FORGE");
     expect(text).toContain("Recorded as paid outside FORGE");
-    expect(text).not.toContain("Simulated");
+    expect(text).not.toContain(SAMPLE_AMOUNTS_NOTE);
     for (const href of ["/client/jobs/create", "/client/jobs", "/client/applications", "/client/payments", "/client/notifications"]) {
       expect(html).toContain(`href="${href}"`);
     }

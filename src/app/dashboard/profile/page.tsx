@@ -78,7 +78,7 @@ export default async function FreelancerProfilePage() {
       {viewer.isDemo ? (
         <Alert variant="info" className="mb-6">
           <InfoIcon aria-hidden />
-          <AlertDescription>This is a sample account in FORGE&apos;s simulated marketplace, so its profile can&apos;t be changed.</AlertDescription>
+          <AlertDescription>This is a sample account, so its profile can&apos;t be changed.</AlertDescription>
         </Alert>
       ) : !viewer.membership.hasAccess ? (
         <Alert variant="info" className="mb-6">

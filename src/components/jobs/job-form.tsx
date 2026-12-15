@@ -132,8 +132,7 @@ export function JobForm({
         <Alert>
           <AlertTitle>This is a sample account</AlertTitle>
           <AlertDescription>
-            Every visitor shares the sample accounts in FORGE&apos;s simulated marketplace, so they can save job drafts but can&apos;t publish them. Create your own
-            account to post a job.
+            Every visitor shares the sample accounts, so they can save job drafts but can&apos;t publish them. Create your own account to post a job.
           </AlertDescription>
         </Alert>
       ) : isDraft && !allowance.canOpen ? (

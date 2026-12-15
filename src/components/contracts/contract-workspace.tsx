@@ -18,6 +18,7 @@ import { ReviewPanel } from "@/components/reviews/review-panel";
 import { KeyValueList } from "@/components/shared/key-value-list";
 import { Money } from "@/components/shared/money";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
 import { Timeline, type TimelineItem } from "@/components/shared/timeline";
@@ -35,7 +36,7 @@ import {
   DeclineOfferButton,
   WithdrawOfferButton,
 } from "./contract-actions";
-import { CONTRACT_EVENT_LABELS, SIMULATED, amountLabel, contractTypeNote, paymentModeNote } from "./copy";
+import { CONTRACT_EVENT_LABELS, amountLabel, contractTypeNote, paymentModeNote } from "./copy";
 import { MilestoneList } from "./milestone-list";
 
 type Workspace = ContractWorkspaceDTO;
@@ -269,9 +270,8 @@ function StatusBanner({ workspace, readOnly }: { workspace: Workspace; readOnly:
 
 function SummaryCard({ workspace }: { workspace: Workspace }) {
   const { contract, totals } = workspace;
-  const simulated = contract.isDemo ? <span className="type-caption text-muted-foreground"> ({SIMULATED})</span> : null;
   const settledLabel = contract.isDemo
-    ? "Simulated payments"
+    ? "Sample payments"
     : contract.paymentMode === "RAZORPAY"
       ? "Paid through FORGE"
       : "Recorded as paid outside FORGE";
@@ -285,7 +285,7 @@ function SummaryCard({ workspace }: { workspace: Workspace }) {
             value: (
               <>
                 <Money amount={contract.amount} per={contract.type === "HOURLY" ? "hour" : undefined} />
-                {simulated}
+                {contract.isDemo ? <SampleBadge className="ml-1.5" /> : null}
               </>
             ),
           },

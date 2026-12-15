@@ -33,7 +33,7 @@ export default async function EditJobPage({ params }: PageProps<"/client/jobs/[i
           title="This job can't be edited"
           description={
             viewer.isDemo && job.status !== "DRAFT"
-              ? "This is a sample account in FORGE's simulated marketplace, so it can edit job drafts but not a listed job."
+              ? "This is a sample account, so it can edit job drafts but not a listed job."
               : "Only draft, open and paused jobs can be edited. Reopen a closed job first, or post a new job."
           }
           action={

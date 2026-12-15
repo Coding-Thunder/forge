@@ -7,6 +7,7 @@ import { JobCard } from "@/components/marketplace/job-card";
 import { JobCtaPanel } from "@/components/marketplace/job-cta-panel";
 import { JobNotices } from "@/components/marketplace/job-notice";
 import { proposalCountLabel } from "@/components/marketplace/labels";
+import { SAMPLE_LISTING } from "@/components/marketplace/sample-copy";
 import { SkillList } from "@/components/marketplace/skill-list";
 import { ReportButton } from "@/components/reports/report-button";
 import { Container } from "@/components/shared/container";
@@ -16,6 +17,7 @@ import { MoneyRange } from "@/components/shared/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { RelativeTime } from "@/components/shared/relative-time";
 import { RichTextDisplay } from "@/components/shared/rich-text-display";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { StatusBadge } from "@/components/shared/status-badge";
 import {
@@ -41,7 +43,11 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[slug]">): P
   return { title: job.title, description: job.excerpt, robots: NO_INDEX };
 }
 
-/** Job detail (§24 `/jobs/[slug]`): the job, its client, the apply or manage action, and related jobs. */
+/**
+ * Job detail (§24 `/jobs/[slug]`): the job, its client, the apply or manage
+ * action, and related jobs. A sample job is labelled "Sample listing" in the
+ * header and its client "Sample client" (§17).
+ */
 export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
   const viewer = await requireViewer();
   const { slug } = await params;
@@ -60,6 +66,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
         title={<span className="break-words">{job.title}</span>}
         meta={
           <>
+            {job.isDemo ? <SampleBadge label={SAMPLE_LISTING} /> : null}
             <StatusBadge kind="job" status={job.status} />
             {job.publishedAt ? (
               <span className="type-caption text-muted-foreground">
@@ -149,7 +156,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
             ) : null}
           </div>
 
-          <ClientInfoCard client={job.client} className="self-start lg:col-start-2 lg:row-start-2" />
+          <ClientInfoCard client={job.client} sample={job.isDemo} className="self-start lg:col-start-2 lg:row-start-2" />
         </div>
 
         {related.length > 0 ? (

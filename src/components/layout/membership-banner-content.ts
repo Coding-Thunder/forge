@@ -2,6 +2,7 @@ import type { Route } from "next";
 import type { ClientMembership } from "@/components/layout/client-viewer";
 import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
 import { PATHS, toRoute } from "@/components/layout/nav";
+import { SAMPLE_ACCOUNT_MEMBERSHIP } from "@/components/marketplace/sample-copy";
 import { SUBSCRIPTION_PLAN_LABELS, type Role } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
 
@@ -13,8 +14,8 @@ import { formatDate } from "@/lib/format";
  * The banner is shown to CLIENT and FREELANCER accounts only, for: no
  * membership, a pending payment (links to its status page), a failed
  * payment, an ended membership, a membership that ends within 3 days, and a
- * cancelled one. Nothing for active members otherwise, staff or showcase
- * demo accounts.
+ * cancelled one. Nothing for active members otherwise, staff or sample
+ * accounts.
  *
  * Copy is factual: nothing renews or is charged automatically, pending and
  * failed payments never unlock anything, a complimentary membership is never
@@ -179,8 +180,7 @@ export function membershipSidebarSummary(
     }
     case "DEMO":
       return {
-        title: "Showcase account",
-        detail: "A sample account in FORGE's simulated marketplace. It works with sample data only and never takes payments.",
+        ...SAMPLE_ACCOUNT_MEMBERSHIP,
         action: "About membership",
         active: true,
         target: "join",

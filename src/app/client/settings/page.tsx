@@ -65,7 +65,7 @@ export default async function ClientSettingsPage() {
         <Alert variant="info" className="mb-6">
           <InfoIcon aria-hidden />
           <AlertDescription>
-            This is a sample account in FORGE&apos;s simulated marketplace, so its company profile and settings can&apos;t be changed.
+            This is a sample account, so its company profile and settings can&apos;t be changed.
           </AlertDescription>
         </Alert>
       ) : null}

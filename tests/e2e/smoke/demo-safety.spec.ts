@@ -200,10 +200,10 @@ test.describe("demo data safety", { tag: ["@smoke", "@demo-safety"] }, () => {
               await showcasePage.waitForURL(/\/dashboard(\?|$)/);
 
               await showcasePage.goto("/membership");
-              await expect(showcasePage.getByRole("alert").filter({ hasText: "This is a demo account" })).toContainText("never pay");
+              await expect(showcasePage.getByRole("alert").filter({ hasText: "This is a sample account" })).toContainText("never pay");
               await expect(showcasePage.getByRole("button", { name: /^Pay / })).toHaveCount(0);
               await showcasePage.goto("/dashboard/subscription");
-              await expect(showcasePage.getByRole("alert").filter({ hasText: "Demo accounts never pay" })).toBeVisible();
+              await expect(showcasePage.getByRole("alert").filter({ hasText: "Sample accounts never pay" })).toBeVisible();
 
               const showcaseId = await db.userIdByEmail(E2E_SHOWCASE_EMAILS.FREELANCER);
               const transactionsBefore = await db.countDocuments("transactions", { user: toObjectId(showcaseId) });
@@ -224,7 +224,7 @@ test.describe("demo data safety", { tag: ["@smoke", "@demo-safety"] }, () => {
               expect(orders, "no Razorpay order was created for the demo account").toHaveLength(0);
 
               await page.goto(`/admin/users/${showcaseId}`);
-              await expect(definitionFor(adminUi.section(page, "Membership"), "Status")).toHaveText("Showcase account");
+              await expect(definitionFor(adminUi.section(page, "Membership"), "Status")).toHaveText("Sample account");
 
               await signOut(showcasePage);
               await closeParties([showcaseParty]);

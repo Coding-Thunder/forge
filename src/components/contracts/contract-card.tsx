@@ -2,6 +2,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { ArrowRightIcon, CalendarIcon } from "lucide-react";
 import { Money } from "@/components/shared/money";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Progress } from "@/components/ui/progress";
@@ -9,7 +10,6 @@ import { CONTRACT_TYPE_LABELS } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ContractListItemDTO } from "@/server/services/contracts/types";
-import { SIMULATED } from "./copy";
 
 /** One contract in a list: title, other party, amount, milestone progress and what to do next. */
 export function ContractCard({ contract, href, className }: { contract: ContractListItemDTO; href: Route; className?: string }) {
@@ -39,7 +39,8 @@ export function ContractCard({ contract, href, className }: { contract: Contract
         <span className="flex items-center gap-1.5">
           <Money amount={contract.amount} per={contract.type === "HOURLY" ? "hour" : undefined} />
           <span className="text-muted-foreground">{CONTRACT_TYPE_LABELS[contract.type]}</span>
-          {contract.isDemo ? <span className="type-caption text-muted-foreground">({SIMULATED})</span> : null}
+          {/* Above the card link, so its tooltip shows on hover. */}
+          {contract.isDemo ? <SampleBadge className="relative z-10" /> : null}
         </span>
         <span className="flex items-center gap-1.5 text-muted-foreground">
           <CalendarIcon className="size-3.5" aria-hidden />

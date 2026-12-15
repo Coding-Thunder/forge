@@ -95,7 +95,7 @@ export default async function FreelancerEarningsPage() {
             {withdrawalsEnabled ? (
               viewer.isDemo ? (
                 <p className="type-caption text-muted-foreground">
-                  This is a sample account in FORGE&apos;s simulated marketplace, so it can&apos;t request withdrawals.
+                  This is a sample account, so it can&apos;t request withdrawals.
                 </p>
               ) : !viewer.emailVerified ? (
                 <Alert variant="warning">

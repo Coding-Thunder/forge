@@ -47,7 +47,7 @@ export default async function FreelancerSettingsPage() {
       {viewer.isDemo ? (
         <Alert variant="info" className="mb-6">
           <InfoIcon aria-hidden />
-          <AlertDescription>This is a sample account in FORGE&apos;s simulated marketplace, so its settings can&apos;t be changed.</AlertDescription>
+          <AlertDescription>This is a sample account, so its settings can&apos;t be changed.</AlertDescription>
         </Alert>
       ) : null}
       <div className="grid gap-6 xl:grid-cols-[12rem_minmax(0,1fr)]">

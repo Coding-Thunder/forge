@@ -1,25 +1,24 @@
+import { SAMPLE_REVIEW } from "@/components/marketplace/sample-copy";
 import type { StatusTone } from "@/components/shared/status-badge";
 import type { ActivityEventDTO, ActivityKind } from "@/server/services/dashboards/types";
 
 /**
  * Wording of the recent activity feed (pure, so every case is testable).
  * Each kind has one possible actor, so the sentence follows from the
- * viewer's role. Demo money is never described as paid (§17): payment events
- * of FORGE's simulated marketplace are worded as simulated, and reviews
- * written there carry the "Sample review" note.
+ * viewer's role. Sample money is never described as paid (§17): payment
+ * events of sample contracts are worded as sample payments, and reviews
+ * written in them carry the "Sample review" label.
  */
 
 export type DashboardRole = "FREELANCER" | "CLIENT";
-
-export const SAMPLE_REVIEW_NOTE = "Sample review";
 
 export interface ActivityCopy {
   title: string;
   /** The job or contract, with the milestone first for milestone and payment events. */
   description: string;
   tone: StatusTone;
-  /** "Sample review" on reviews from FORGE's simulated marketplace. */
-  note: typeof SAMPLE_REVIEW_NOTE | null;
+  /** The "Sample review" label on reviews written in sample contracts. */
+  note: typeof SAMPLE_REVIEW | null;
 }
 
 const REVIEW_KINDS: ReadonlySet<ActivityKind> = new Set(["REVIEW_RECEIVED", "REVIEW_GIVEN"]);
@@ -92,11 +91,11 @@ function freelancerTitle(event: ActivityEventDTO): string {
     case "MILESTONE_CHANGES_REQUESTED":
       return `${client} asked for changes to a milestone`;
     case "PAYMENT_PAID_ON_PLATFORM":
-      return event.isDemo ? "Simulated payment recorded" : `${client} paid a milestone through FORGE`;
+      return event.isDemo ? "Sample payment recorded" : `${client} paid a milestone through FORGE`;
     case "PAYMENT_RECORDED_OFF_PLATFORM":
-      return event.isDemo ? "Simulated payment recorded" : `${client} recorded a payment made outside FORGE`;
+      return event.isDemo ? "Sample payment recorded" : `${client} recorded a payment made outside FORGE`;
     case "PAYMENT_CONFIRMED":
-      return event.isDemo ? "Simulated payment confirmed" : "You confirmed a payment received outside FORGE";
+      return event.isDemo ? "Sample payment confirmed" : "You confirmed a payment received outside FORGE";
     case "REVIEW_RECEIVED":
       return `${client} left you ${stars(event.rating)} review`;
     case "REVIEW_GIVEN":
@@ -135,11 +134,11 @@ function clientTitle(event: ActivityEventDTO): string {
     case "MILESTONE_CHANGES_REQUESTED":
       return "You asked for changes to a milestone";
     case "PAYMENT_PAID_ON_PLATFORM":
-      return event.isDemo ? "Simulated payment recorded" : "You paid a milestone through FORGE";
+      return event.isDemo ? "Sample payment recorded" : "You paid a milestone through FORGE";
     case "PAYMENT_RECORDED_OFF_PLATFORM":
-      return event.isDemo ? "Simulated payment recorded" : "You recorded a payment made outside FORGE";
+      return event.isDemo ? "Sample payment recorded" : "You recorded a payment made outside FORGE";
     case "PAYMENT_CONFIRMED":
-      return event.isDemo ? "Simulated payment confirmed" : `${freelancer} confirmed receiving your payment`;
+      return event.isDemo ? "Sample payment confirmed" : `${freelancer} confirmed receiving your payment`;
     case "REVIEW_RECEIVED":
       return `${freelancer} left you ${stars(event.rating)} review`;
     case "REVIEW_GIVEN":
@@ -172,6 +171,6 @@ function sharedTitle(event: ActivityEventDTO): string {
 export function activityCopy(event: ActivityEventDTO, role: DashboardRole): ActivityCopy {
   const title = role === "FREELANCER" ? freelancerTitle(event) : clientTitle(event);
   const description = event.detail ? `${event.detail} · ${event.subject}` : event.subject;
-  const note = event.isDemo && REVIEW_KINDS.has(event.kind) ? SAMPLE_REVIEW_NOTE : null;
+  const note = event.isDemo && REVIEW_KINDS.has(event.kind) ? SAMPLE_REVIEW : null;
   return { title, description, tone: TONES[event.kind], note };
 }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { InfoIcon, XIcon } from "lucide-react";
 import { DEMO_NOTICE_COOKIE } from "@/components/layout/demo-notice-cookie";
 import { PATHS, toRoute } from "@/components/layout/nav";
+import { SAMPLE_CONTENT_ANCHOR, SAMPLE_SITE_NOTICE } from "@/components/marketplace/sample-copy";
+import type { SampleShare } from "@/server/services/public/sample-disclosure";
 
 function hideForThisVisit(): void {
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
@@ -13,11 +15,12 @@ function hideForThisVisit(): void {
 }
 
 /**
- * The simulated-marketplace notice (§17): one compact line on every page
- * while demo mode is on, dismissible for the rest of the browser session.
+ * The sample notice (§17): one compact line on every page while the sample
+ * disclosures are on, saying whether most or some profiles and jobs are
+ * samples (`share`), dismissible for the rest of the browser session.
  * `preview` (style guide) keeps the dismiss button inert.
  */
-export function DemoEnvironmentNotice({ preview = false }: { preview?: boolean }) {
+export function DemoEnvironmentNotice({ share, preview = false }: { share: SampleShare; preview?: boolean }) {
   const [hidden, setHidden] = useState(false);
   if (hidden) return null;
   return (
@@ -25,8 +28,8 @@ export function DemoEnvironmentNotice({ preview = false }: { preview?: boolean }
       <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-1.5 type-caption sm:px-6 lg:px-8">
         <InfoIcon className="hidden size-3.5 shrink-0 sm:block" aria-hidden />
         <p className="min-w-0 flex-1 text-center">
-          FORGE is showing a simulated marketplace: sample profiles, jobs and activity show how the platform works.{" "}
-          <Link href={toRoute(`${PATHS.about}#demo-data`)} className="font-medium underline underline-offset-2 hover:text-foreground">
+          {SAMPLE_SITE_NOTICE[share]}{" "}
+          <Link href={toRoute(`${PATHS.about}#${SAMPLE_CONTENT_ANCHOR}`)} className="font-medium underline underline-offset-2 hover:text-foreground">
             Learn more
           </Link>
         </p>

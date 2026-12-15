@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BadgeCheckIcon, InfoIcon } from "lucide-react";
-import { DEMO_MARKETPLACE_NOTE, PROCESSOR_NOTE, RENEWAL_TERMS } from "@/components/billing/copy";
+import { PROCESSOR_NOTE, RENEWAL_TERMS } from "@/components/billing/copy";
 import { FaqList, type FaqItem } from "@/components/marketing/faq-list";
 import { PROSE_CLASS } from "@/components/marketing/legal-document";
 import { MembershipUnlocks, PricingPlans } from "@/components/marketing/pricing-plans";
 import { taxText } from "@/components/marketing/pricing-copy";
 import { SectionUnavailable } from "@/components/marketing/section-unavailable";
+import { sampleMarketplaceNotice, type SampleNotice } from "@/components/marketplace/sample-copy";
 import { Container } from "@/components/shared/container";
 import { PageHeader } from "@/components/shared/page-header";
 import { Section } from "@/components/shared/section";
@@ -19,6 +20,7 @@ import { RENEWAL_WINDOW_DAYS } from "@/server/services/billing/period";
 import {
   getPricingOverview,
   getPublicViewer,
+  getSampleDisclosure,
   loadSafely,
   pricingCtaFor,
   type PricingCta,
@@ -146,13 +148,24 @@ function ViewerCta({ cta }: { cta: PricingCta }) {
 }
 
 /**
+ * The prices and the sample note above them (`getSampleDisclosure`, §17).
+ * They load together, so the prices never show without the note while it applies.
+ */
+async function loadPricing(): Promise<{ pricing: PricingOverviewDTO; sampleNotice: SampleNotice | null }> {
+  const [pricing, sampleDisclosure] = await Promise.all([getPricingOverview(), getSampleDisclosure()]);
+  return { pricing, sampleNotice: sampleDisclosure ? sampleMarketplaceNotice(sampleDisclosure) : null };
+}
+
+/**
  * Pricing (public, F1, docs/ARCHITECTURE.md §18): the membership prices from
  * the platform settings with real savings arithmetic, what membership
- * unlocks, how billing works and an FAQ. The call to action depends on the
- * viewer; staff, demo accounts and members never see a purchase button.
+ * unlocks, how billing works and an FAQ. While samples are on show, a note
+ * first says that most or some listings are samples (§17). The call to action
+ * depends on the viewer; staff, sample accounts and members never see a
+ * purchase button.
  */
 export default async function PricingPage() {
-  const [viewer, overview] = await Promise.all([getPublicViewer(), loadSafely("pricing.overview", getPricingOverview)]);
+  const [viewer, overview] = await Promise.all([getPublicViewer(), loadSafely("pricing.overview", loadPricing)]);
   const cta = pricingCtaFor(viewer, { checkoutOpen: isPaymentsConfigured() });
 
   return (
@@ -166,22 +179,22 @@ export default async function PricingPage() {
       ) : (
         <div className="space-y-12">
           <div className="space-y-4">
-            {overview.data.demoMode ? (
+            {overview.data.sampleNotice ? (
               <Alert variant="info" role="note">
                 <InfoIcon aria-hidden />
-                <AlertTitle>The marketplace includes sample data</AlertTitle>
-                <AlertDescription>{DEMO_MARKETPLACE_NOTE}</AlertDescription>
+                <AlertTitle>{overview.data.sampleNotice.title}</AlertTitle>
+                <AlertDescription>{overview.data.sampleNotice.body}</AlertDescription>
               </Alert>
             ) : null}
             <ViewerCta cta={cta} />
-            <PricingPlans pricing={overview.data} cta={cta} />
+            <PricingPlans pricing={overview.data.pricing} cta={cta} />
             <p className="type-caption text-muted-foreground">
-              {taxText(overview.data)} Monthly and annual are the same membership with the same limits.
+              {taxText(overview.data.pricing)} Monthly and annual are the same membership with the same limits.
             </p>
           </div>
 
           <Section title="What membership unlocks" description="Limits come from the current membership terms and apply to every member.">
-            <MembershipUnlocks pricing={overview.data} />
+            <MembershipUnlocks pricing={overview.data.pricing} />
             <p className="mt-4 text-muted-foreground">
               Without a membership you can still create an account, set up your profile and portfolio, and manage your settings.
             </p>
@@ -203,7 +216,7 @@ export default async function PricingPage() {
           </Section>
 
           <Section id="faq" title="Questions about membership" className="scroll-mt-24">
-            <FaqList items={faqItems(overview.data)} />
+            <FaqList items={faqItems(overview.data.pricing)} />
           </Section>
         </div>
       )}

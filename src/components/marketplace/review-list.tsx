@@ -1,10 +1,12 @@
 import { MessageSquareQuoteIcon } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { formatMonthYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PublicReviewDTO } from "@/server/services/marketplace/types";
 import { StarRating } from "./rating-summary";
+import { SAMPLE_REVIEW } from "./sample-copy";
 
 export interface ReviewListProps {
   reviews: PublicReviewDTO[];
@@ -15,8 +17,8 @@ export interface ReviewListProps {
 }
 
 /**
- * Reviews from clients. Reviews written in demo contracts carry the muted
- * caption "Sample review" and are never presented as testimonials (§17).
+ * Reviews from clients. A review written in a sample contract carries the
+ * "Sample review" label and is never presented as a testimonial (§17).
  * Server-safe.
  */
 export function ReviewList({
@@ -35,7 +37,7 @@ export function ReviewList({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <StarRating rating={review.rating} />
             <span className="type-caption text-muted-foreground">{formatMonthYear(review.createdAt)}</span>
-            {review.isDemo ? <span className="type-caption text-muted-foreground italic">Sample review</span> : null}
+            {review.isDemo ? <SampleBadge label={SAMPLE_REVIEW} /> : null}
           </div>
           {review.contract ? <p className="text-sm font-medium break-words text-foreground">{review.contract.title}</p> : null}
           {review.comment ? (

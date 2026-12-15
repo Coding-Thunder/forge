@@ -19,7 +19,7 @@ import { formatMoney } from "@/lib/money";
 import { buildMetadata, jsonLdScript, organizationJsonLd, SITE_NAME, SITE_TAGLINE, websiteJsonLd } from "@/lib/seo";
 import { listFeaturedFreelancers } from "@/server/services/marketplace/freelancers";
 import { listLatestJobs } from "@/server/services/marketplace/jobs";
-import { getPublicViewer, getSiteFacts, listHomeCategories, loadSafely } from "@/server/services/public";
+import { getPublicViewer, getSampleDisclosure, getSiteFacts, listHomeCategories, loadSafely } from "@/server/services/public";
 
 export const metadata: Metadata = buildMetadata({
   title: `${SITE_NAME} · ${SITE_TAGLINE}`,
@@ -30,6 +30,11 @@ export const metadata: Metadata = buildMetadata({
 
 const PREVIEW_JOBS = 6;
 const PREVIEW_FREELANCERS = 3;
+
+/** The preview's description, and its form while samples are on show (§17). */
+const PREVIEW_DESCRIPTION = "A preview of what members see. Members can open every job and profile, search the marketplace and apply.";
+const SAMPLE_PREVIEW_DESCRIPTION =
+  "A preview of the marketplace. Sample jobs and profiles are marked “Sample”. Members can open every listing and apply to real jobs.";
 
 function LinkButton({ link, variant = "outline" }: { link: MarketingLink; variant?: "default" | "outline" }) {
   return (
@@ -42,17 +47,20 @@ function LinkButton({ link, variant = "outline" }: { link: MarketingLink; varian
 /**
  * Home (F1): what FORGE is, a search into the marketplace, categories, a
  * preview of recent jobs and freelancers (illustrations of the product,
- * never statistics, §17), how it works, membership prices from the settings,
- * what FORGE does to keep things clear, and where to start.
+ * never statistics; each sample carries its "Sample" label, §17), how it
+ * works, membership prices from the settings, what FORGE does to keep things
+ * clear, and where to start.
  */
 export default async function HomePage() {
   const viewer = await getPublicViewer();
-  const [categories, jobs, freelancers, facts] = await Promise.all([
+  const [categories, jobs, freelancers, facts, sampleDisclosure] = await Promise.all([
     loadSafely("home.categories", () => listHomeCategories()),
     loadSafely("home.latest_jobs", () => listLatestJobs(viewer, PREVIEW_JOBS)),
     loadSafely("home.featured_freelancers", () => listFeaturedFreelancers(PREVIEW_FREELANCERS)),
     loadSafely("home.site_facts", getSiteFacts),
+    loadSafely("home.sample_disclosure", getSampleDisclosure),
   ]);
+  const samples = sampleDisclosure.ok && sampleDisclosure.data !== null;
   const siteUrl = env().APP_URL;
   const links = startLinksFor(viewer, { checkoutOpen: isPaymentsConfigured() });
   const company = facts.ok ? facts.data.company : null;
@@ -111,7 +119,7 @@ export default async function HomePage() {
         tone="muted"
         eyebrow="Inside the marketplace"
         title="Recent jobs and freelancers"
-        description="A preview of what members see. Members can open every job and profile, search the marketplace and apply."
+        description={samples ? SAMPLE_PREVIEW_DESCRIPTION : PREVIEW_DESCRIPTION}
       >
         <div className="space-y-10">
           <div className="space-y-4">
@@ -200,7 +208,7 @@ export default async function HomePage() {
         title="What you can rely on"
         description="How FORGE handles accounts, support access and payments today."
       >
-        <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} />
+        <TrustPoints milestonePaymentsMode={facts.ok ? facts.data.milestonePaymentsMode : null} samples={samples} />
       </MarketingSection>
 
       <ClosingCta

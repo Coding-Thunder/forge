@@ -118,7 +118,7 @@ describe("freelancer profile page", () => {
     const user = await signedIn({ role: "FREELANCER", isDemo: true, isShowcase: true });
     await setVisibility(user.userId, "PUBLIC");
     const { html, text } = await renderProfilePage();
-    expect(text).toContain("This is a sample account in FORGE's simulated marketplace, so its profile can't be changed.");
+    expect(text).toContain("This is a sample account, so its profile can't be changed.");
     expect(html).not.toContain('aria-label="Profile completion"');
     expect(text).not.toContain("Add a profile photo");
   });

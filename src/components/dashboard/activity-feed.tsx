@@ -25,9 +25,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { SampleBadge } from "@/components/shared/sample-badge";
 import { Section } from "@/components/shared/section";
 import { Timeline, type TimelineItem } from "@/components/shared/timeline";
-import { Badge } from "@/components/ui/badge";
 import type { ActivityEventDTO, ActivityKind, DashboardSection } from "@/server/services/dashboards/types";
 import { activityCopy, type DashboardRole } from "./activity-copy";
 import { SectionError } from "./section-error";
@@ -81,11 +81,7 @@ function toTimelineItem(event: ActivityEventDTO, role: DashboardRole): TimelineI
     description: (
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 break-words">{copy.description}</span>
-        {copy.note ? (
-          <Badge variant="muted" className="font-normal">
-            {copy.note}
-          </Badge>
-        ) : null}
+        {copy.note ? <SampleBadge label={copy.note} /> : null}
       </span>
     ),
   };

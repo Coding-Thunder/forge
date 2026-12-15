@@ -10,15 +10,16 @@ import PrivacyPage from "@/app/(public)/privacy/page";
 import RefundPolicyPage from "@/app/(public)/refund-policy/page";
 import ShippingPolicyPage from "@/app/(public)/shipping-policy/page";
 import TermsPage from "@/app/(public)/terms/page";
-import { CHECKOUT_CLOSED_NOTE, DEMO_MARKETPLACE_NOTE } from "@/components/billing/copy";
+import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
 import { ContactForm } from "@/components/marketing/contact-form";
 import { PricingPlans } from "@/components/marketing/pricing-plans";
+import { sampleMarketplaceNotice } from "@/components/marketplace/sample-copy";
 import { AlertDescription } from "@/components/ui/alert";
 import { resetEnvCache } from "@/lib/env";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { logger } from "@/server/logger";
 import { clearCache } from "@/server/cache";
-import { createDemoMetadata, createPlatformSettings, type MembershipFixture } from "../../factories";
+import { createDemoMetadata, createJob, createPlatformSettings, type MembershipFixture } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { expectRedirect, setRequestHeaders } from "../../helpers/next";
 import { createPasswordUser, requestFrom, signIn } from "../auth/helpers";
@@ -162,14 +163,30 @@ describe("/pricing", () => {
     expect(changed?.pricing).toMatchObject({ monthly: { price: 19900 }, annual: { price: 199900 }, intro: null });
   });
 
-  it("says the marketplace includes sample data only while demo mode is on and demo data exists", async () => {
+  it("says how many listings are samples, before any price, only while the sample disclosures are on", async () => {
+    const most = sampleMarketplaceNotice("most").body;
+    const some = sampleMarketplaceNotice("some").body;
     await createPlatformSettings({ features: { demoMode: true } });
-    expect((await renderPricing()).notes).not.toContain(DEMO_MARKETPLACE_NOTE);
+    // Demo mode on, but no completed sample batch: nothing to disclose.
+    expect((await renderPricing()).notes).not.toContain(some);
+
     await createDemoMetadata({ status: "COMPLETE" });
+    await createJob({ isDemo: true });
     clearCache();
-    expect((await renderPricing()).notes).toContain(DEMO_MARKETPLACE_NOTE);
+    expect((await renderPricing()).notes).toContain(most);
+
+    // Genuine jobs now lead: the note says "some".
+    await createJob();
+    await createJob();
+    clearCache();
+    const shared = (await renderPricing()).notes;
+    expect(shared).toContain(some);
+    expect(shared).not.toContain(most);
+
     await createPlatformSettings({ features: { demoMode: false } });
-    expect((await renderPricing()).notes).not.toContain(DEMO_MARKETPLACE_NOTE);
+    const off = (await renderPricing()).notes;
+    expect(off).not.toContain(most);
+    expect(off).not.toContain(some);
   });
 
   afterEach(() => {
