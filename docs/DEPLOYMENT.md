@@ -21,9 +21,11 @@ How to run FORGE in production on DigitalOcean App Platform (the host chosen for
 ## 2. Build
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --prod=false
 pnpm build
 ```
+
+`--prod=false` keeps the devDependencies the build needs (`tailwindcss`, `typescript`) even when `NODE_ENV=production` is set in the shell, which otherwise makes pnpm skip them.
 
 - The build needs no database and no secrets: every route renders at request time, and `src/instrumentation.ts` skips its checks while building.
 - One exception: `S3_PUBLIC_URL` must be set when you build, because `next.config.ts` turns it into the `next/image` remote pattern. Rebuild after changing it.
@@ -102,7 +104,7 @@ Production values live only in the hosting platform's environment settings and s
 
 | Variable | Production value |
 | --- | --- |
-| `NODE_ENV` | `production` (set by the host) |
+| `NODE_ENV` | do not add it: `next build` and the standalone server behind `pnpm start` set `production` themselves. Present while dependencies install, it makes pnpm skip devDependencies |
 | `APP_URL` | Your https origin, for example `https://telosforge.in` |
 | `MONGODB_URI` | **Secret.** The replica-set connection string (`mongodb+srv://…`) |
 | `MONGODB_DB_NAME` | The database name, for example `forge` |
@@ -135,7 +137,7 @@ The production database must be a replica set. Turn on the provider's backups be
 Run the commands in a fresh clone that has no `.env.local`, with the production variables exported in the shell. The scripts read `.env.local` when it exists, and a variable missing from the shell would then come from development values.
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --prod=false
 NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email <owner email> --name "<full name>" --allow-remote
 ```

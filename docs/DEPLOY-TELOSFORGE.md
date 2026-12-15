@@ -69,9 +69,9 @@ Facts about App Platform's screens, plans and defaults are not part of this repo
 **Option B: your own server**
 
 1. Ubuntu 24.04 (or similar) with Node.js 22 and pnpm 10; a non-root user.
-2. `pnpm install --frozen-lockfile && pnpm build`, then run `pnpm start -p 3000 -H 127.0.0.1` under systemd or PM2, with the production variables from §4 in the service's environment (the build already copied `public/` and `.next/static/` into the standalone folder).
+2. `pnpm install --frozen-lockfile --prod=false && pnpm build` (the build needs the devDependencies), then run `pnpm start -p 3000 -H 127.0.0.1` under systemd or PM2, with the production variables from §4 in the service's environment (the build already copied `public/` and `.next/static/` into the standalone folder).
 3. Caddy or Nginx in front: HTTPS for `telosforge.in` (Let's Encrypt), a permanent redirect from `www.telosforge.in` and from http to `https://telosforge.in`, `X-Forwarded-For` and `X-Forwarded-Proto` forwarded, request body limit at least 12 MB (uploads are up to 10 MB). Leave `CLIENT_IP_HEADER` unset (FORGE then uses the right-most `X-Forwarded-For` entry, the one your proxy appends), or set it to a header your proxy overwrites on every request.
-4. Cron: `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance` hourly (or `pnpm maintenance:run` from the server with the production environment).
+4. Cron: `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance` hourly (or `NODE_ENV=production pnpm maintenance:run --allow-remote` from the server with the production environment; it needs the devDependencies, `tsx`, installed).
 5. Allow the server's IP address in MongoDB Atlas network access.
 
 **Option C: Vercel (documented, not recommended)**
@@ -99,7 +99,7 @@ The domain is configured in exactly one place, `APP_URL`; authentication, cookie
 
 | Variable | Production value |
 |---|---|
-| `NODE_ENV` | `production` (set by the host) |
+| `NODE_ENV` | do not add it: `next build` and the standalone server behind `pnpm start` set `production` themselves. Present while dependencies install, it makes pnpm skip the devDependencies that the build (`tailwindcss`, `typescript`) and the `pnpm` scripts (`tsx`) need |
 | `APP_URL` | `https://telosforge.in` |
 | `MONGODB_URI` | the Atlas connection string (`mongodb+srv://…`), from the secret store |
 | `MONGODB_DB_NAME` | `forge` (or the database name you choose) |
@@ -138,10 +138,10 @@ HTTPS: FORGE sends `Strict-Transport-Security` with `includeSubDomains`, so ever
 
 ## 6. Production database (operator only, after your authorization) **[you]**
 
-Run these once, from a trusted machine, in a fresh clone that has **no** local env file, with the production variables from §4 exported in the shell (shell variables take precedence, and a clean clone avoids picking up development values):
+Run these once, from a trusted machine, in a fresh clone that has **no** local env file, with the production variables from §4 exported in the shell (shell variables take precedence, and a clean clone avoids picking up development values). Do not export `NODE_ENV`: it is given per command below, and `--prod=false` keeps the devDependencies (`tsx` runs the scripts) even if it is set:
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --prod=false
 NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your Name" --allow-remote
 ```
@@ -168,8 +168,8 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 2. After approval and account activation, generate **live** API keys (Dashboard → Account & Settings → API Keys).
 3. Add a webhook (Dashboard → Account & Settings → Webhooks): URL `https://telosforge.in/api/webhooks/razorpay`, a strong secret, events `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`. **Admin → Payments** shows the exact URL and events.
 4. Enable automatic capture of payments.
-5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` as encrypted app-level variables (the live values, never test keys) and redeploy. Admin → Payments now says "checkout closed".
-6. Set `RAZORPAY_LIVE_CHECKOUT_ENABLED=true` and redeploy. Admin → Payments says "ready".
+5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` as encrypted app-level variables (the live values, never test keys) and redeploy. Admin → Payments now says "Checkout is not open yet".
+6. Set `RAZORPAY_LIVE_CHECKOUT_ENABLED=true` and redeploy. Admin → Payments says "Checkout is open" (badge "Checkout open").
 7. Before the first real purchase, open the real checkout once: sign in as the test freelancer account from §7.5 (it has no membership), open the membership page, open the browser's developer tools on the Console tab, and choose a pay button. Razorpay's window must open, and the console must show no "Content Security Policy" errors. Close the window without paying ("Checkout closed. You have not been charged."). If the console shows a CSP error, note the blocked address, set `RAZORPAY_LIVE_CHECKOUT_ENABLED` back to false and redeploy, and have the policy in `src/server/security/csp.ts` updated before trying again.
 8. Make one small real membership purchase yourself, confirm the membership activates, the receipt and invoice are issued and the webhook shows as received in Admin → Payments; refund it from Admin → Payments and confirm access ends. If the webhook does not show as received, fix it before going further: the hourly maintenance cron (§3) still settles unfinished checkouts by asking Razorpay (`docs/RAZORPAY.md` §17), but refunds started in the Razorpay Dashboard reach FORGE only through the webhook.
 
