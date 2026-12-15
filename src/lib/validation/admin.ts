@@ -98,6 +98,17 @@ export const moderateJobSchema = z.object({
 export type ModerateJobInput = z.input<typeof moderateJobSchema>;
 export type ModerateJobValues = z.output<typeof moderateJobSchema>;
 
+export const REVIEW_MODERATION_ACTIONS = ["REMOVE", "RESTORE"] as const;
+export type ReviewModerationAction = (typeof REVIEW_MODERATION_ACTIONS)[number];
+
+export const moderateReviewSchema = z.object({
+  reviewId: objectIdSchema,
+  action: z.enum(REVIEW_MODERATION_ACTIONS, "Choose a moderation action."),
+  reason: trimmedString(ADMIN_REASON_MIN, LIMITS.job.moderationReasonMax),
+});
+export type ModerateReviewInput = z.input<typeof moderateReviewSchema>;
+export type ModerateReviewValues = z.output<typeof moderateReviewSchema>;
+
 // Reports and contact messages ------------------------------------------------------
 
 export const REPORT_OUTCOMES = ["ACTIONED", "DISMISSED"] as const satisfies readonly ReportStatus[];

@@ -4,6 +4,7 @@ import { FlagIcon, InboxIcon, StarIcon } from "lucide-react";
 import { DATA_REALM_FILTER, enumOptions, hasFilters } from "@/components/admin/filters";
 import { adminHref } from "@/components/admin/href";
 import { JobModerationActions } from "@/components/admin/job-moderation-actions";
+import { ReviewModerationActions } from "@/components/admin/review-moderation-actions";
 import { MarkContactHandledButton, ReportActions } from "@/components/admin/report-actions";
 import { SegmentedLinks } from "@/components/admin/segmented-links";
 import { DemoBadge } from "@/components/shared/demo-badge";
@@ -152,8 +153,10 @@ function TargetPreview({ report, canModerate }: { report: AdminReportListItemDTO
             Review by <UserLink user={review.reviewer} /> for <UserLink user={review.reviewee} /> ·
             <StarIcon className="size-3.5" aria-hidden />
             <span>{formatNumber(review.rating)} of 5</span>
+            {review.removed ? <span>· removed by the FORGE team</span> : null}
           </p>
           {review.excerpt ? <Quote text={review.excerpt} /> : null}
+          {canModerate && !review.isDemo ? <ReviewModerationActions review={{ id: review.id, removed: review.removed }} /> : null}
         </div>
       );
     }

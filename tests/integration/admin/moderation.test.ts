@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { parseJobSearchParams } from "@/lib/validation/marketplace";
 import { moderateJobAction } from "@/server/actions/admin/jobs";
+import { moderateReviewAction } from "@/server/actions/admin/reviews";
 import { handleReportAction } from "@/server/actions/admin/reports";
 import { ConflictError, DemoRestrictedError } from "@/server/errors";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { ContactMessageModel } from "@/server/models/contact-message";
+import { FreelancerProfileModel } from "@/server/models/freelancer-profile";
 import { JobModel } from "@/server/models/job";
 import { NotificationModel } from "@/server/models/notification";
 import { ReportModel } from "@/server/models/report";
+import { ReviewModel } from "@/server/models/review";
 import { listAdminJobs, moderateJob, parseAdminJobFilters } from "@/server/services/admin/jobs";
+import { moderateReview } from "@/server/services/admin/reviews";
+import { listFreelancerReviews } from "@/server/services/profile/public";
 import {
   countOpenReports,
   handleReport,
@@ -22,11 +27,13 @@ import {
   actorFromUser,
   createAdminUser,
   createContactMessage,
+  createFreelancerProfile,
   createConversation,
   createJob,
   createMessage,
   createPlatformSettings,
   createReport,
+  createReview,
   createUser,
 } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
@@ -109,6 +116,54 @@ describe("job moderation", () => {
     const result = await moderateJobAction({ jobId: job._id.toHexString(), action: "REMOVE", reason: "Duplicate listing" });
     expect(result.ok).toBe(true);
     expect(getRevalidatedPaths()).toEqual(expect.arrayContaining(["/admin/jobs", "/jobs", `/jobs/${job.slug}`]));
+  });
+});
+
+describe("review moderation", () => {
+  it("removes a reported review from the profile, recomputes the rating, tells the reviewer and restores it", async () => {
+    const admin = actorFromUser(await createAdminUser());
+    const review = await createReview({ rating: 1, comment: "Abusive text that breaks the rules." });
+    await createFreelancerProfile({ user: review.reviewee, ratingAvg: 1, ratingCount: 1 });
+    const reviewId = review._id.toHexString();
+    const page = { page: 1, pageSize: 10 };
+    expect((await listFreelancerReviews(review.reviewee, page)).items.map((item) => item.id)).toContain(reviewId);
+
+    const removed = await moderateReview(admin, { reviewId, action: "REMOVE", reason: "Abusive language" });
+    expect(removed).toMatchObject({ reviewId, removed: true });
+    expect((await listFreelancerReviews(review.reviewee, page)).items.map((item) => item.id)).not.toContain(reviewId);
+    const stored = await ReviewModel.findById(reviewId).lean();
+    expect(stored?.deletedAt).toBeInstanceOf(Date);
+    expect(stored?.moderation).toMatchObject({ reason: "Abusive language" });
+    expect(stored?.moderation?.by.toHexString()).toBe(admin.id);
+    expect(await FreelancerProfileModel.findOne({ user: review.reviewee }).lean()).toMatchObject({ ratingAvg: 0, ratingCount: 0 });
+    const notice = await NotificationModel.findOne({ user: review.reviewer, title: "Your review was removed" }).lean();
+    expect(notice?.body).toContain("Abusive language");
+
+    expect(await catchError(moderateReview(admin, { reviewId, action: "REMOVE", reason: "Again" }))).toBeInstanceOf(ConflictError);
+
+    await moderateReview(admin, { reviewId, action: "RESTORE", reason: "Reviewer edited it with support" });
+    expect((await listFreelancerReviews(review.reviewee, page)).items.map((item) => item.id)).toContain(reviewId);
+    expect(await FreelancerProfileModel.findOne({ user: review.reviewee }).lean()).toMatchObject({ ratingAvg: 1, ratingCount: 1 });
+    const actions = (await AuditLogModel.find({ targetType: "review", targetId: reviewId }).sort({ createdAt: 1, _id: 1 }).lean()).map(
+      (entry) => entry.action,
+    );
+    expect(actions).toEqual(["review.removed", "review.restored"]);
+  });
+
+  it("refuses demo reviews and revalidates the profile pages through the action", async () => {
+    const admin = actorFromUser(await createAdminUser());
+    const demo = await createReview({ isDemo: true });
+    expect(
+      await catchError(moderateReview(admin, { reviewId: demo._id.toHexString(), action: "REMOVE", reason: "Testing demo data" })),
+    ).toBeInstanceOf(DemoRestrictedError);
+    expect((await ReviewModel.findById(demo._id).lean())?.deletedAt ?? null).toBeNull();
+
+    const moderator = await createPasswordUser({ role: "ADMIN" });
+    await signIn(moderator.email);
+    const review = await createReview();
+    const result = await moderateReviewAction({ reviewId: review._id.toHexString(), action: "REMOVE", reason: "Spam link" });
+    expect(result.ok).toBe(true);
+    expect(getRevalidatedPaths()).toEqual(expect.arrayContaining(["/admin/reports", `/client/contracts/${review.contract.toHexString()}`]));
   });
 });
 

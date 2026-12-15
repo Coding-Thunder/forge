@@ -20,8 +20,15 @@ import { requiredRef, wholeNumber } from "./_fields";
  * the caption "Sample review" (docs/ARCHITECTURE.md §17).
  *
  * Referential policy: soft-deleted (`deletedAt`) by moderation; profile rating
- * aggregates are recomputed when a review is added or removed.
+ * aggregates are recomputed when a review is added or removed. `moderation`
+ * records the last admin decision (remove or restore) with its reason.
  */
+
+export interface ReviewModerationAttrs {
+  reason: string;
+  by: Types.ObjectId;
+  at: Date;
+}
 
 export interface ReviewAttrs extends DemoAttrs, SoftDeleteAttrs, TimestampAttrs {
   contract: Types.ObjectId;
@@ -30,6 +37,7 @@ export interface ReviewAttrs extends DemoAttrs, SoftDeleteAttrs, TimestampAttrs 
   direction: ReviewDirection;
   rating: number;
   comment: string;
+  moderation?: ReviewModerationAttrs | null;
 }
 
 export type ReviewDocument = HydratedDocument<ReviewAttrs>;
@@ -44,6 +52,17 @@ const reviewSchema = new Schema<ReviewAttrs>(
     direction: { type: String, enum: REVIEW_DIRECTIONS, required: true },
     rating: { type: Number, required: true, min: L.ratingMin, max: L.ratingMax, validate: wholeNumber },
     comment: { type: String, default: "", trim: true, maxlength: L.commentMax },
+    moderation: {
+      type: new Schema<ReviewModerationAttrs>(
+        {
+          reason: { type: String, required: true, trim: true, maxlength: LIMITS.job.moderationReasonMax },
+          by: requiredRef("User"),
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     ...demoFields,
     ...softDeleteFields,
   },

@@ -107,7 +107,15 @@ export type ReportTargetPreviewDTO =
     }
   | {
       type: "REVIEW";
-      review: { id: string; rating: number; excerpt: string | null; reviewer: AdminUserRefDTO | null; reviewee: AdminUserRefDTO | null } | null;
+      review: {
+        id: string;
+        rating: number;
+        excerpt: string | null;
+        reviewer: AdminUserRefDTO | null;
+        reviewee: AdminUserRefDTO | null;
+        removed: boolean;
+        isDemo: boolean;
+      } | null;
     };
 
 export interface AdminReportListItemDTO {
@@ -147,7 +155,7 @@ async function loadPreviews(reports: LeanReport[], canViewMessages: boolean) {
       .select({ sender: 1, body: 1, createdAt: 1, deletedAt: 1 })
       .lean(),
     ReviewModel.find({ _id: { $in: idsFor(reports, "REVIEW") } })
-      .select({ rating: 1, comment: 1, reviewer: 1, reviewee: 1 })
+      .select({ rating: 1, comment: 1, reviewer: 1, reviewee: 1, deletedAt: 1, isDemo: 1 })
       .lean(),
   ]);
   const proposalJobs = await JobModel.find({ _id: { $in: proposals.map((proposal) => proposal.job) } })
@@ -247,6 +255,8 @@ async function loadPreviews(reports: LeanReport[], canViewMessages: boolean) {
                 excerpt: excerpt(review.comment),
                 reviewer: userRefOrMissing(refs, review.reviewer),
                 reviewee: userRefOrMissing(refs, review.reviewee),
+                removed: Boolean(review.deletedAt),
+                isDemo: Boolean(review.isDemo),
               }
             : null,
         };
