@@ -78,7 +78,7 @@ describe("guards for each membership state", () => {
 
     expect(await memberOnlyAction({ note: "Hello" })).toEqual({
       ok: false,
-      error: { code: "MEMBERSHIP_REQUIRED", message: "An active FORGE membership is required for this. Choose a plan to continue." },
+      error: { code: "MEMBERSHIP_REQUIRED", message: "An active FORGE membership is required for this. See the membership page for details." },
     });
   });
 

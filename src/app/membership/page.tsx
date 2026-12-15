@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/format";
 import { requireViewer } from "@/server/auth/viewer";
 import { billingPathFor } from "@/server/services/billing/shared";
 import { firstParam, membershipNextPath, planFromQuery } from "@/server/services/billing/navigation";
+import { isPaymentsConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Membership",
@@ -47,7 +48,11 @@ export default async function MembershipPage({ searchParams }: PageProps<"/membe
               {membership.cancelAtPeriodEnd ? " (cancelled, no renewal reminders)" : ""}
             </AlertTitle>
             <AlertDescription className="flex flex-col gap-2">
-              <span>You can carry on where you left off, or renew below once the renewal window opens.</span>
+              <span>
+                {isPaymentsConfigured()
+                  ? "You can carry on where you left off, or renew below once the renewal window opens."
+                  : "You can carry on where you left off. Membership checkout is not open yet, so renewal opens once payments do."}
+              </span>
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm">
                   <Link href={next}>Continue</Link>

@@ -133,7 +133,7 @@ describe("createAction", () => {
     const user = await signedIn({ role: "CLIENT", member: false });
     expect(await echo({ title: "Logo design" })).toEqual({
       ok: false,
-      error: { code: "MEMBERSHIP_REQUIRED", message: "An active FORGE membership is required for this. Choose a plan to continue." },
+      error: { code: "MEMBERSHIP_REQUIRED", message: "An active FORGE membership is required for this. See the membership page for details." },
     });
     const exempt = createAction({
       name: "tests.exempt",

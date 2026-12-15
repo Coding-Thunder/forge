@@ -25,6 +25,7 @@ import { requireRole } from "@/server/auth/viewer";
 import { listOwnPortfolio } from "@/server/services/portfolio/service";
 import { getProfileChecklist } from "@/server/services/profile/completion";
 import { getFreelancerProfile, getProfileUser, getTaxonomyOptions } from "@/server/services/profile/read";
+import { isPaymentsConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Your profile",
@@ -87,7 +88,7 @@ export default async function FreelancerProfilePage() {
               Your profile isn&apos;t listed in the freelancer directory, search or featured freelancers while you don&apos;t have an
               active membership. Anyone with a direct link to it can still open it.{" "}
               <Link href={membershipHref("/dashboard/profile")} className="font-medium underline underline-offset-2">
-                Become a member
+                {isPaymentsConfigured() ? "Become a member" : "About membership"}
               </Link>
             </p>
           </AlertDescription>

@@ -1,5 +1,5 @@
 import "server-only";
-import { absoluteUrl } from "@/lib/env";
+import { absoluteUrl, isPaymentsConfigured } from "@/lib/env";
 import { SUBSCRIPTION_PLAN_LABELS } from "@/lib/domain/enums";
 import { formatDate } from "@/lib/format";
 import { countedMembershipEnvironments, PENDING_CHECKOUT_WINDOW_MS, RENEWAL_REMINDER_WINDOW_MS } from "@/server/billing/entitlements";
@@ -47,7 +47,7 @@ export async function expireDueSubscriptions(now: Date = new Date()): Promise<nu
           userId: updated.user.toHexString(),
           type: "SUBSCRIPTION_EXPIRED",
           title: "Your FORGE membership has ended",
-          body: `Your paid period ended on ${formatDate(updated.currentPeriodEnd ?? now)}. Your profile and history stay in your account; renew any time to use the marketplace again.`,
+          body: `Your ${updated.source === "COMPLIMENTARY" ? "complimentary membership" : "membership"} ended on ${formatDate(updated.currentPeriodEnd ?? now)}. Your profile and history stay in your account. ${isPaymentsConfigured() ? "Renew any time to use the marketplace again." : "Membership checkout is not open yet, so renewal opens once payments do."}`,
           link: "/membership",
           email: { subject: "Your FORGE membership has ended", category: "BILLING" },
           session,
@@ -103,12 +103,13 @@ export async function sendRenewalReminders(now: Date = new Date()): Promise<numb
         .lean();
       if (!user || user.deletedAt) return true;
       const planLabel = SUBSCRIPTION_PLAN_LABELS[claimed.plan];
+      const checkoutOpen = isPaymentsConfigured();
       const renewPath = `${billingPathFor(user.role)}?plan=${claimed.plan}`;
       await notify({
         userId: claimed.user.toHexString(),
         type: "SUBSCRIPTION_EXPIRING",
         title: "Your membership ends soon",
-        body: `Your ${planLabel.toLowerCase()} ends on ${formatDate(periodEnd)}. FORGE never charges you automatically: renew before then to keep using the marketplace.`,
+        body: `Your ${planLabel.toLowerCase()} ends on ${formatDate(periodEnd)}. ${checkoutOpen ? "FORGE never charges you automatically: renew before then to keep using the marketplace." : "FORGE never charges you automatically. Membership checkout is not open yet, so renewal opens once payments do."}`,
         link: renewPath,
         email: false,
         session,
@@ -118,6 +119,7 @@ export async function sendRenewalReminders(now: Date = new Date()): Promise<numb
         planLabel,
         periodEnd,
         renewUrl: absoluteUrl(renewPath),
+        checkoutOpen,
       });
       await queueEmail({ to: user.email, ...reminder, category: "BILLING" }, session);
       return true;

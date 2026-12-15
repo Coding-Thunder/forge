@@ -128,9 +128,16 @@ function greeting(name: string | null | undefined): string {
 
 const ACCOUNT_FOOTER = "You are receiving this email because of activity on your FORGE account.";
 
+/** What happens when a membership period ends (§18): stated as it is, for both roles. */
+export const AFTER_PERIOD_ENDS =
+  "When the period ends you can no longer post or apply to jobs, review proposals, hire, message or work on contracts until you renew. Open jobs stay listed and can still receive proposals, so pause or close any you no longer need. Your profile and your history stay in your account.";
+
+/** Replies go to SUPPORT_EMAIL (sendEmail sets Reply-To to it), so "reply" is offered only when it is set. */
 function supportLine(): string {
   const support = env().SUPPORT_EMAIL;
-  return support ? `Questions? Reply to this email or write to ${support}.` : "Questions? Reply to this email.";
+  return support
+    ? `Questions? Reply to this email or write to ${support}.`
+    : `Questions? Write to us through the contact page: ${absoluteUrl("/contact")}`;
 }
 
 // Templates -----------------------------------------------------------------
@@ -255,18 +262,35 @@ function contactCopy(input: { name: string; email: string; topic: string; messag
   return { subject, html, text };
 }
 
-function renewalReminder(input: { name: string; planLabel: string; periodEnd: Date | string; renewUrl: string }): RenderedEmail {
+/**
+ * Sent a few days before a membership period ends. While checkout is closed
+ * (§18) it invites no renewal and offers no renew button; a complimentary
+ * period is never called paid.
+ */
+function renewalReminder(input: {
+  name: string;
+  planLabel: string;
+  periodEnd: Date | string;
+  renewUrl: string;
+  checkoutOpen: boolean;
+}): RenderedEmail {
   const url = safeUrl(input.renewUrl) ?? absoluteUrl("/");
   const endDate = formatDate(input.periodEnd);
   const subject = `Your FORGE membership ends on ${endDate}`;
-  const intro = `${greeting(input.name)}\n\nYour FORGE membership (${input.planLabel}) ends on ${endDate}. FORGE never charges you automatically: to keep working on the marketplace, renew before that date. If you do nothing, jobs, proposals, contracts and messages pause when the period ends; your profile and your history stay in your account, and you can renew at any time.`;
+  const next = input.checkoutOpen
+    ? "FORGE never charges you automatically: to keep working on the marketplace, renew before that date."
+    : "FORGE never charges you automatically. Membership checkout is not open yet, so renewal opens once payments do.";
+  const intro = `${greeting(input.name)}\n\nYour FORGE membership (${input.planLabel}) ends on ${endDate}. ${next} ${AFTER_PERIOD_ENDS}`;
+  const action = input.checkoutOpen ? "Renew your membership" : "Open your membership page";
   const html = layout({
-    preheader: `Your membership ends on ${endDate}. Renew to keep using the marketplace.`,
+    preheader: input.checkoutOpen
+      ? `Your membership ends on ${endDate}. Renew to keep using the marketplace.`
+      : `Your membership ends on ${endDate}.`,
     heading: "Your membership is ending soon",
-    bodyHtml: `${paragraphs(intro)}${button("Renew your membership", url)}${paragraphs(supportLine())}`,
+    bodyHtml: `${paragraphs(intro)}${button(action, url)}${paragraphs(supportLine())}`,
     footerNote: ACCOUNT_FOOTER,
   });
-  const text = `${intro}\n\nRenew your membership:\n${url}\n\n${supportLine()}${textFooter(ACCOUNT_FOOTER)}`;
+  const text = `${intro}\n\n${action}:\n${url}\n\n${supportLine()}${textFooter(ACCOUNT_FOOTER)}`;
   return { subject, html, text };
 }
 

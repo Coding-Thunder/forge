@@ -19,14 +19,15 @@ export interface ActionErrorLink {
 
 /**
  * The follow-up link for a failed action: MEMBERSHIP_REQUIRED (Payment
- * Shield, §18) → "Choose a plan" on /membership, carrying `next` (the page
+ * Shield, §18) → "About membership" on /membership (right whether checkout
+ * is open or not), carrying `next` (the page
  * the person was on, when it is a plain same-site path) so they come back
  * after joining. Null for every other error.
  */
 export function actionErrorLink(error: { code: string }, next?: string | null): ActionErrorLink | null {
   if (error.code !== "MEMBERSHIP_REQUIRED") return null;
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !next.startsWith(MEMBERSHIP_PAGE) ? next : null;
-  return { label: "Choose a plan", href: safeNext ? `${MEMBERSHIP_PAGE}?next=${encodeURIComponent(safeNext)}` : MEMBERSHIP_PAGE };
+  return { label: "About membership", href: safeNext ? `${MEMBERSHIP_PAGE}?next=${encodeURIComponent(safeNext)}` : MEMBERSHIP_PAGE };
 }
 
 /** Minimal form surface needed by `applyActionError` (a `useForm()` return value satisfies it). */

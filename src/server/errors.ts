@@ -153,7 +153,7 @@ export class PaymentVerificationError extends AppError {
  * without an active membership tried to use marketplace functionality.
  */
 export class MembershipRequiredError extends AppError {
-  constructor(message = "An active FORGE membership is required for this. Choose a plan to continue.") {
+  constructor(message = "An active FORGE membership is required for this. See the membership page for details.") {
     super("MEMBERSHIP_REQUIRED", message, { status: 402 });
     this.name = "MembershipRequiredError";
   }

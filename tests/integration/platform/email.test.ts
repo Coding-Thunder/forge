@@ -145,10 +145,24 @@ describe("templates", () => {
       planLabel: "monthly",
       periodEnd: new Date("2026-12-14T10:00:00Z"),
       renewUrl: "http://localhost:3000/membership",
+      checkoutOpen: true,
     });
     expect(reminder.subject).toMatch(/^Your FORGE membership ends on /);
     expect(reminder.text).toContain("never charges you automatically");
+    expect(reminder.text).toContain("Renew your membership");
+    expect(reminder.text).toContain("Open jobs stay listed and can still receive proposals");
+    expect(reminder.text).not.toMatch(/\bpause when\b/);
     expect(reminder.html).toContain('href="http://localhost:3000/membership"');
+
+    const closed = emailTemplates.renewalReminder({
+      name: "Meera Iyer",
+      planLabel: "monthly",
+      periodEnd: new Date("2026-12-14T10:00:00Z"),
+      renewUrl: "http://localhost:3000/membership",
+      checkoutOpen: false,
+    });
+    expect(closed.text).toContain("Membership checkout is not open yet");
+    expect(closed.text).not.toMatch(/renew before|Renew your membership/);
   });
 });
 

@@ -18,7 +18,7 @@ function currentPath(): string | null {
 /**
  * Standard client handling of a server action result: success toast, or
  * field errors on the form plus an error toast. A MEMBERSHIP_REQUIRED error
- * (§18) gets a "Choose a plan" action that opens /membership. Returns true
+ * (§18) gets a "About membership" action that opens /membership. Returns true
  * on success.
  *
  *   const result = await submitProposalAction(values);

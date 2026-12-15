@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import AboutPage from "@/app/(public)/about/page";
 import CategoriesPage from "@/app/(public)/categories/page";
 import ContactPage from "@/app/(public)/contact/page";
@@ -13,11 +13,13 @@ import RefundPolicyPage from "@/app/(public)/refund-policy/page";
 import ShippingPolicyPage from "@/app/(public)/shipping-policy/page";
 import TermsPage from "@/app/(public)/terms/page";
 import { toClientViewer } from "@/components/layout/client-viewer";
+import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { DRAFT_NOTICE_TITLE } from "@/components/marketing/draft-notice";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { startSupportViewAction } from "@/server/actions/support-view";
 import { getViewer } from "@/server/auth/viewer";
+import { resetEnvCache } from "@/lib/env";
 import { clearCache } from "@/server/cache";
 import { createCategory, createClientUser, createDemoMetadata, createJob, createPlatformSettings, createSkill } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
@@ -209,7 +211,17 @@ describe("pricing page", () => {
     expect(text).not.toContain("₹99");
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetEnvCache();
+  });
+
   it("sends an account without membership to /membership with the plan, and offers staff no purchase", async () => {
+    // Checkout open: test keys in a test process (fixture values, never real keys).
+    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_pricingpage");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "pricing-page-secret-for-tests");
+    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "pricing-page-webhook-secret-for-tests");
+    resetEnvCache();
     await signedIn({ role: "FREELANCER", membership: "expired" });
     onPage("/pricing");
     const expired = await renderHtml(await PricingPage());
@@ -221,6 +233,15 @@ describe("pricing page", () => {
     expect(staff.html).not.toContain('href="/membership?plan=');
     expect(staff.html).not.toContain('href="/register"');
     expect(staff.text).toContain("Staff accounts do not need a membership.");
+  });
+
+  it("offers no plan button and says checkout is not open yet while payments are not configured (§18)", async () => {
+    await signedIn({ role: "FREELANCER", membership: "expired" });
+    onPage("/pricing");
+    const closed = await renderHtml(await PricingPage());
+    expect(closed.html).not.toContain('href="/membership?plan=');
+    expect(closed.text).toContain(CHECKOUT_CLOSED_NOTE);
+    expect(closed.text).not.toMatch(/choose a plan|try again/i);
   });
 });
 

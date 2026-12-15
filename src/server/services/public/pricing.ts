@@ -1,5 +1,6 @@
 import "server-only";
 import type { Route } from "next";
+import { CHECKOUT_CLOSED_NOTE } from "@/components/billing/copy";
 import type { MembershipStatus, Role, SubscriptionPlan } from "@/lib/domain/enums";
 import type { PlatformSettingsValues } from "@/lib/domain/platform-settings";
 import { razorpayConfig } from "@/lib/env";
@@ -73,12 +74,19 @@ const STATUS_NOTES: Partial<Record<MembershipStatus, string>> = {
   FAILED: "Your last membership payment did not go through. Choose a plan to try again.",
 };
 
+export interface PricingCtaOptions {
+  /** `isPaymentsConfigured()`: whether new checkouts can start (§18, §21). */
+  checkoutOpen: boolean;
+}
+
 /**
  * The calls to action for one viewer: visitors create an account; accounts
- * without membership access choose a plan on /membership; members manage
- * their membership; staff and demo accounts get no purchase button.
+ * without membership access choose a plan on /membership while checkout is
+ * open, and read the closed-checkout sentence while it is not (§18: no plan
+ * button and no "Choose a plan" then); members manage their membership;
+ * staff and demo accounts get no purchase button.
  */
-export function pricingCtaFor(viewer: PricingViewer | null): PricingCta {
+export function pricingCtaFor(viewer: PricingViewer | null, options: PricingCtaOptions): PricingCta {
   if (!viewer) {
     const register: Route = "/register";
     return {
@@ -108,6 +116,14 @@ export function pricingCtaFor(viewer: PricingViewer | null): PricingCta {
       plans: null,
       manage: { href: billingPathFor(viewer.role), label: "Manage membership" },
       note: "Your membership is active.",
+    };
+  }
+  if (!options.checkoutOpen) {
+    return {
+      audience: "needs-membership",
+      plans: null,
+      manage: null,
+      note: viewer.membership.status === "PENDING" ? (STATUS_NOTES.PENDING ?? CHECKOUT_CLOSED_NOTE) : CHECKOUT_CLOSED_NOTE,
     };
   }
   return {

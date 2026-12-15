@@ -84,6 +84,11 @@ function errorText(error: unknown): string {
   return (error instanceof Error ? error.message : "Unknown error").slice(0, ERROR_MAX);
 }
 
+/** Replies reach support: an explicit Reply-To wins (the contact-form copy), else SUPPORT_EMAIL when set. */
+function replyToFor(input: { replyTo?: string | null }): string | null {
+  return input.replyTo ?? env().SUPPORT_EMAIL ?? null;
+}
+
 /** Send now and record the attempt. Never throws. */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const to = normaliseAddress(input.to);
@@ -100,7 +105,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
         category: input.category,
         transport,
         status: "SKIPPED",
-        replyTo: input.replyTo ?? null,
+        replyTo: replyToFor(input),
         skipReason,
         attempts: 0,
       });
@@ -116,7 +121,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
       category: input.category,
       transport,
       status: "QUEUED",
-      replyTo: input.replyTo ?? null,
+      replyTo: replyToFor(input),
       attempts: 0,
     });
     const status = await attemptDelivery(record._id, transport, { ...input, to });
@@ -151,7 +156,7 @@ async function attemptDelivery(
       subject: message.subject,
       html: message.html,
       text: message.text,
-      replyTo: message.replyTo ?? null,
+      replyTo: replyToFor(message),
     });
     await EmailOutboxModel.updateOne(
       { _id: id },
@@ -221,7 +226,7 @@ export async function queueEmail(input: SendEmailInput, session: ClientSession |
             category: input.category,
             transport,
             status: "SKIPPED",
-            replyTo: input.replyTo ?? null,
+            replyTo: replyToFor(input),
             skipReason,
             attempts: 0,
           }
@@ -233,7 +238,7 @@ export async function queueEmail(input: SendEmailInput, session: ClientSession |
             category: input.category,
             transport,
             status: "QUEUED",
-            replyTo: input.replyTo ?? null,
+            replyTo: replyToFor(input),
             attempts: 0,
           },
     ],

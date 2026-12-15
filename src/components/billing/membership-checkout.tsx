@@ -190,7 +190,10 @@ export function MembershipCheckoutPanel({
       {membership.status === "FAILED" && overview.lastFailureReason ? (
         <Alert variant="destructive">
           <AlertTitle>Your last checkout did not complete</AlertTitle>
-          <AlertDescription>{overview.lastFailureReason} You can try again below.</AlertDescription>
+          <AlertDescription>
+            {overview.lastFailureReason}
+            {checkout.open ? " You can try again below." : ""}
+          </AlertDescription>
         </Alert>
       ) : null}
 

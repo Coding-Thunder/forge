@@ -263,7 +263,7 @@ export async function confirmMembershipStep(actor: Actor): Promise<StepResult> {
   const user = await loadUser(actor);
   const role = assertStepOpen(user, MEMBERSHIP_STEP);
   if (!actor.membership.hasAccess) {
-    throw new MembershipRequiredError("Your membership is not active yet. Choose a plan and complete the payment to continue.");
+    throw new MembershipRequiredError("Your membership is not active yet. You can finish this step once it is active.");
   }
   return completeStep(actor, user, MEMBERSHIP_STEP, role, async () => undefined);
 }
@@ -292,7 +292,7 @@ export async function completeOnboarding(actor: Actor, input: { destination: Onb
   if (user.onboarding?.completedAt) return { redirectTo };
   if (savedStepOf(user) < WELCOME_STEP) throw new ConflictError("Finish the earlier steps first.");
   if (!actor.membership.hasAccess) {
-    throw new MembershipRequiredError("Your membership is not active. Choose a plan to finish setting up your account.");
+    throw new MembershipRequiredError("Your membership is not active yet. You can finish setting up your account once it is active.");
   }
 
   const dashboard = destinationPath("DASHBOARD", role);

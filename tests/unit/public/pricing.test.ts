@@ -112,13 +112,15 @@ describe("pricing copy", () => {
 });
 
 describe("pricingCtaFor", () => {
+  const OPEN = { checkoutOpen: true };
+  const CLOSED = { checkoutOpen: false };
   function viewer(role: Role | null, status: MembershipStatus, extra: Partial<PricingViewer> = {}): PricingViewer {
     const hasAccess = status === "ACTIVE" || status === "STAFF" || status === "DEMO";
     return { role, isDemo: false, membership: { status, hasAccess }, ...extra };
   }
 
   it("sends visitors to registration", () => {
-    const cta = pricingCtaFor(null);
+    const cta = pricingCtaFor(null, OPEN);
     expect(cta.audience).toBe("visitor");
     expect(cta.plans?.MONTHLY.href).toBe("/register");
     expect(cta.plans?.ANNUAL.href).toBe("/register");
@@ -129,7 +131,7 @@ describe("pricingCtaFor", () => {
     "sends a %s account to /membership with the plan preselected",
     (status) => {
       for (const role of ["FREELANCER", "CLIENT", null] as const) {
-        const cta = pricingCtaFor(viewer(role, status));
+        const cta = pricingCtaFor(viewer(role, status), OPEN);
         expect(cta.audience).toBe("needs-membership");
         expect(cta.plans?.MONTHLY.href).toBe("/membership?plan=MONTHLY");
         expect(cta.plans?.ANNUAL.href).toBe("/membership?plan=ANNUAL");
@@ -139,26 +141,43 @@ describe("pricingCtaFor", () => {
   );
 
   it("explains expired, pending and failed memberships", () => {
-    expect(pricingCtaFor(viewer("FREELANCER", "NONE")).note).toBeNull();
-    expect(pricingCtaFor(viewer("FREELANCER", "EXPIRED")).note).toMatch(/ended/);
-    expect(pricingCtaFor(viewer("FREELANCER", "PENDING")).note).toMatch(/being processed/);
-    expect(pricingCtaFor(viewer("CLIENT", "FAILED")).note).toMatch(/did not go through/);
+    expect(pricingCtaFor(viewer("FREELANCER", "NONE"), OPEN).note).toBeNull();
+    expect(pricingCtaFor(viewer("FREELANCER", "EXPIRED"), OPEN).note).toMatch(/ended/);
+    expect(pricingCtaFor(viewer("FREELANCER", "PENDING"), OPEN).note).toMatch(/being processed/);
+    expect(pricingCtaFor(viewer("CLIENT", "FAILED"), OPEN).note).toMatch(/did not go through/);
+  });
+
+  it.each(["NONE", "FAILED", "EXPIRED"] as const)(
+    "offers a %s account no plan button and the closed-checkout sentence while checkout is closed",
+    (status) => {
+      const cta = pricingCtaFor(viewer("FREELANCER", status), CLOSED);
+      expect(cta).toMatchObject({ audience: "needs-membership", plans: null, manage: null });
+      expect(cta.note).toBe("Membership checkout is not open yet. You can finish your profile now and come back here once payments open.");
+      expect(cta.note).not.toMatch(/choose a plan|try again/i);
+    },
+  );
+
+  it("keeps the pending note while checkout is closed, and never closes anything for visitors, members, staff or demo accounts", () => {
+    expect(pricingCtaFor(viewer("CLIENT", "PENDING"), CLOSED).note).toMatch(/being processed/);
+    expect(pricingCtaFor(null, CLOSED).plans?.MONTHLY.href).toBe("/register");
+    expect(pricingCtaFor(viewer("CLIENT", "ACTIVE"), CLOSED)).toMatchObject({ audience: "member", manage: { href: "/client/payments" } });
+    expect(pricingCtaFor(viewer("ADMIN", "STAFF"), CLOSED)).toMatchObject({ audience: "staff", plans: null });
   });
 
   it("lets members manage their membership instead of buying again", () => {
-    const freelancer = pricingCtaFor(viewer("FREELANCER", "ACTIVE"));
+    const freelancer = pricingCtaFor(viewer("FREELANCER", "ACTIVE"), OPEN);
     expect(freelancer).toMatchObject({ audience: "member", plans: null, manage: { href: "/dashboard/subscription" } });
-    const client = pricingCtaFor(viewer("CLIENT", "ACTIVE"));
+    const client = pricingCtaFor(viewer("CLIENT", "ACTIVE"), OPEN);
     expect(client).toMatchObject({ audience: "member", plans: null, manage: { href: "/client/payments" } });
   });
 
   it("never offers a purchase to staff or demo accounts", () => {
     for (const role of ["ADMIN", "SUPER_ADMIN"] as const) {
-      const cta = pricingCtaFor(viewer(role, "STAFF"));
+      const cta = pricingCtaFor(viewer(role, "STAFF"), OPEN);
       expect(cta).toMatchObject({ audience: "staff", plans: null, manage: null });
       expect(cta.note).toMatch(/do not need a membership/);
     }
-    const demo = pricingCtaFor(viewer("FREELANCER", "DEMO", { isDemo: true }));
+    const demo = pricingCtaFor(viewer("FREELANCER", "DEMO", { isDemo: true }), OPEN);
     expect(demo).toMatchObject({ audience: "demo", plans: null, manage: null });
   });
 });

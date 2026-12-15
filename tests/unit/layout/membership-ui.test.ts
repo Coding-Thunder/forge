@@ -234,9 +234,9 @@ describe("MEMBERSHIP_REQUIRED feedback", () => {
   });
 
   it("links to /membership, keeping a safe page to come back to", () => {
-    expect(actionErrorLink({ code: "MEMBERSHIP_REQUIRED" })).toEqual({ label: "Choose a plan", href: "/membership" });
+    expect(actionErrorLink({ code: "MEMBERSHIP_REQUIRED" })).toEqual({ label: "About membership", href: "/membership" });
     expect(actionErrorLink({ code: "MEMBERSHIP_REQUIRED" }, "/jobs/react-developer?tab=apply")).toEqual({
-      label: "Choose a plan",
+      label: "About membership",
       href: "/membership?next=%2Fjobs%2Freact-developer%3Ftab%3Dapply",
     });
     for (const unsafe of ["//evil.example", "https://evil.example", "/\\evil.example", "/membership?next=%2Fjobs"]) {
@@ -246,10 +246,10 @@ describe("MEMBERSHIP_REQUIRED feedback", () => {
     expect(actionErrorLink({ code: "FORBIDDEN" })).toBeNull();
   });
 
-  it("shows the error with a Choose a plan action in the toast", () => {
-    const error = { code: "MEMBERSHIP_REQUIRED" as const, message: "An active FORGE membership is required for this. Choose a plan to continue." };
+  it("shows the error with an About membership action in the toast", () => {
+    const error = { code: "MEMBERSHIP_REQUIRED" as const, message: "An active FORGE membership is required for this. See the membership page for details." };
     expect(handleActionResult({ ok: false, error })).toBe(false);
-    expect(toastMock.error).toHaveBeenCalledWith(error.message, { action: { label: "Choose a plan", onClick: expect.any(Function) } });
+    expect(toastMock.error).toHaveBeenCalledWith(error.message, { action: { label: "About membership", onClick: expect.any(Function) } });
 
     handleActionResult({ ok: false, error: { code: "CONFLICT", message: "This changed. Refresh and try again." } });
     expect(toastMock.error).toHaveBeenLastCalledWith("This changed. Refresh and try again.");

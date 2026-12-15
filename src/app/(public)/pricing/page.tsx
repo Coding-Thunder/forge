@@ -24,6 +24,7 @@ import {
   type PricingCta,
   type PricingOverviewDTO,
 } from "@/server/services/public";
+import { isPaymentsConfigured } from "@/lib/env";
 
 export const metadata: Metadata = buildMetadata({
   title: "Pricing",
@@ -84,8 +85,9 @@ function faqItems(pricing: PricingOverviewDTO): FaqItem[] {
       question: "What happens when my membership ends?",
       answer: (
         <p>
-          Jobs, proposals, contracts and messages pause. Your profile and your history stay in your account, and you can renew at
-          any time to pick up where you left off.
+          You can no longer post or apply to jobs, review proposals, hire, message or work on contracts until you renew. Open jobs
+          stay listed and can still receive proposals, so pause or close any you no longer need before the end. Your profile and your
+          history stay in your account, and renewing picks up where you left off.
         </p>
       ),
     },
@@ -151,7 +153,7 @@ function ViewerCta({ cta }: { cta: PricingCta }) {
  */
 export default async function PricingPage() {
   const [viewer, overview] = await Promise.all([getPublicViewer(), loadSafely("pricing.overview", getPricingOverview)]);
-  const cta = pricingCtaFor(viewer);
+  const cta = pricingCtaFor(viewer, { checkoutOpen: isPaymentsConfigured() });
 
   return (
     <Container size="lg" className="py-8 md:py-12">

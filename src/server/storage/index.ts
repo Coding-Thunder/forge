@@ -178,7 +178,7 @@ export async function storeUpload(actor: Actor, purpose: UploadPurpose, file: Fi
   const rule = UPLOAD_RULES[purpose];
   if (!rule) throw new ValidationError(undefined, { purpose: ["Choose what the file is for."] });
   if (!MEMBERSHIP_EXEMPT_UPLOAD_PURPOSES.has(purpose) && !actor.membership.hasAccess) {
-    throw new MembershipRequiredError("An active FORGE membership is required to attach files. Choose a plan to continue.");
+    throw new MembershipRequiredError("An active FORGE membership is required to attach files. See the membership page for details.");
   }
 
   const name = sanitizeFileName(file.name);

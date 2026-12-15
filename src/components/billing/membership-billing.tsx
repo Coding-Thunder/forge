@@ -11,7 +11,7 @@ import type { SubscriptionPlan } from "@/lib/domain/enums";
 import type { Viewer } from "@/server/auth/viewer";
 import { listInvoicesForUser } from "@/server/services/billing/invoices";
 import { getMembershipOverview } from "@/server/services/billing/membership";
-import { getDemoVisibility } from "@/server/services/settings/demo";
+import { showDemoDisclosures } from "@/server/services/settings/demo";
 
 export const PLANS_ANCHOR = "plans";
 
@@ -42,10 +42,11 @@ export async function MembershipBilling({ viewer, billingPath, plan }: Membershi
     );
   }
 
-  const [overview, invoices, demo] = await Promise.all([
+  // §17: the sample-listing note follows the disclosure gate (demo mode on and demo data present), never the raw setting.
+  const [overview, invoices, demoNotice] = await Promise.all([
     getMembershipOverview(viewer),
     listInvoicesForUser(viewer.id),
-    getDemoVisibility(),
+    showDemoDisclosures(),
   ]);
   const active = overview.membership.status === "ACTIVE";
   const seePlans = (
@@ -62,7 +63,7 @@ export async function MembershipBilling({ viewer, billingPath, plan }: Membershi
         <MembershipCheckoutPanel
           viewer={viewer}
           overview={overview}
-          demoMode={demo.demoMode}
+          demoMode={demoNotice}
           next={billingPath}
           context="membership"
           plan={plan}

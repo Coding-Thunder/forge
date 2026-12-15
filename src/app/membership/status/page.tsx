@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SUBSCRIPTION_PLAN_LABELS } from "@/lib/domain/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { isPaymentsConfigured } from "@/lib/env";
 import { requireViewer, type Viewer } from "@/server/auth/viewer";
 import { NotFoundError } from "@/server/errors";
 import { getCheckoutStatus } from "@/server/services/billing/membership";
@@ -161,7 +162,7 @@ export default async function MembershipStatusPage({ searchParams }: PageProps<"
             {details}
             <div className="flex flex-wrap gap-2">
               <Button asChild>
-                <Link href={retryHref}>{status.superseded ? "Go to membership" : "Try again"}</Link>
+                <Link href={retryHref}>{status.superseded || !isPaymentsConfigured() ? "Go to membership" : "Try again"}</Link>
               </Button>
               <Button asChild variant="outline">
                 <Link href={SUPPORT_HREF}>Contact support</Link>
