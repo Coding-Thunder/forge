@@ -38,12 +38,18 @@ async function expectLocked(page: Page, role: MemberRole): Promise<void> {
   expect(((await response.json()) as { error?: { code?: string } }).error?.code).toBe("MEMBERSHIP_REQUIRED");
 }
 
-/** Moves the period end into the past while the browser is idle (so no request applies expiry lazily), then runs the cron. */
+/**
+ * Moves the period end into the past while the browser is idle (so no request applies expiry lazily), then runs the cron.
+ * The cron expires every membership whose period ended, so both steps hold the "maintenance-cron" lock: another
+ * worker's cron run cannot expire this membership between the two steps.
+ */
 async function endPeriodAndRunCron(page: Page, request: APIRequestContext, db: E2EDatabase, userId: string): Promise<Record<string, unknown>> {
   await page.goto("about:blank");
-  await db.setSubscriptionPeriodEnd(userId, new Date(Date.now() - 60_000));
-  expect((await db.currentSubscription(userId))?.status, "still ACTIVE in the database until the cron runs").toBe("ACTIVE");
-  return runMaintenanceCron(request);
+  return db.withLock("maintenance-cron", "exclusive", async () => {
+    await db.setSubscriptionPeriodEnd(userId, new Date(Date.now() - 60_000));
+    expect((await db.currentSubscription(userId))?.status, "still ACTIVE in the database until the cron runs").toBe("ACTIVE");
+    return runMaintenanceCron(request);
+  });
 }
 
 test.describe("Payment Shield: membership lifecycle", { tag: "@payment-shield" }, () => {
