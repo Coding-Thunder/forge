@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resetEnvCache } from "@/lib/env";
+import { absoluteUrl, env, isPaymentsConfigured, razorpayConfig, razorpayState, resetEnvCache } from "@/lib/env";
 import {
   NO_MEMBERSHIP,
   assertCanOpenJob,
@@ -14,6 +14,8 @@ import {
 import { ForbiddenError, MembershipRequiredError, PlanLimitError } from "@/server/errors";
 import { SubscriptionModel } from "@/server/models/subscription";
 import type { UserDocument } from "@/server/models/user";
+import { RAZORPAY_WEBHOOK_PATH, formatRazorpayConfiguration, razorpayConfigurationFor } from "@/server/payments/configuration";
+import { getPaymentConfiguration } from "@/server/services/admin/payments";
 import { setupTestDatabase } from "../../helpers/db";
 import { catchError } from "../../helpers/errors";
 import {
@@ -36,6 +38,30 @@ function subjectOf(user: UserDocument) {
 }
 
 const HOUR = 60 * 60 * 1000;
+
+/**
+ * A real production deployment (NODE_ENV=production without
+ * FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) holding Razorpay keys of one mode.
+ * Fixture values only; the database stays the Vitest one (MONGODB_DB_NAME is
+ * set by the test setup).
+ */
+function stubRealProduction(mode: "live" | "test"): void {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION", "false");
+  vi.stubEnv("APP_URL", "https://forge.example.test");
+  vi.stubEnv("EMAIL_TRANSPORT", "resend");
+  vi.stubEnv("RESEND_API_KEY", "re_fixture_not_a_key");
+  vi.stubEnv("STORAGE_DRIVER", "s3");
+  vi.stubEnv("S3_PUBLIC_URL", "https://files.forge.example.test");
+  vi.stubEnv("S3_BUCKET", "forge-fixture");
+  vi.stubEnv("S3_ACCESS_KEY", "fixture-access-key");
+  vi.stubEnv("S3_SECRET_KEY", "fixture-secret-key");
+  vi.stubEnv("CRON_SECRET", "forge-fixture-cron-secret-000001");
+  vi.stubEnv("RAZORPAY_KEY_ID", `rzp_${mode}_entitlements`);
+  vi.stubEnv("RAZORPAY_KEY_SECRET", `${mode}-secret-for-tests`);
+  vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", `${mode}-webhook-secret-for-tests`);
+  resetEnvCache();
+}
 
 describe("kolkataMonthRange", () => {
   it("uses the calendar month in India", () => {
@@ -90,21 +116,7 @@ describe("getMembership", () => {
   it("never mixes payment environments with the wrong keys", async () => {
     // Live keys are honoured only by a real production deployment (§21), so
     // this case runs with a production environment.
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION", "false");
-    vi.stubEnv("APP_URL", "https://forge.example.test");
-    vi.stubEnv("EMAIL_TRANSPORT", "resend");
-    vi.stubEnv("RESEND_API_KEY", "re_fixture_not_a_key");
-    vi.stubEnv("STORAGE_DRIVER", "s3");
-    vi.stubEnv("S3_PUBLIC_URL", "https://files.forge.example.test");
-    vi.stubEnv("S3_BUCKET", "forge-fixture");
-    vi.stubEnv("S3_ACCESS_KEY", "fixture-access-key");
-    vi.stubEnv("S3_SECRET_KEY", "fixture-secret-key");
-    vi.stubEnv("CRON_SECRET", "forge-fixture-cron-secret-000001");
-    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_live_entitlements");
-    vi.stubEnv("RAZORPAY_KEY_SECRET", "live-secret-for-tests");
-    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "live-webhook-secret-for-tests");
-    resetEnvCache();
+    stubRealProduction("live");
     try {
       expect(currentPaymentEnvironment()).toBe("LIVE");
       expect(countedMembershipEnvironments()).toEqual(["LIVE", "NONE"]);
@@ -114,6 +126,58 @@ describe("getMembership", () => {
       const gifted = await createClientUser();
       await grantMembership(gifted._id, { source: "COMPLIMENTARY", environment: "NONE" });
       expect(await getMembership(subjectOf(gifted))).toMatchObject({ status: "ACTIVE", source: "COMPLIMENTARY" });
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+    }
+    expect(currentPaymentEnvironment()).toBeNull();
+    expect(countedMembershipEnvironments()).toEqual(["TEST", "LIVE", "NONE"]);
+  });
+
+  it("never counts test payments in a real production deployment that holds test keys", async () => {
+    // A real production deployment ignores test keys (§21, "test-keys-ignored"),
+    // so a membership bought with a Razorpay test card never gives access there.
+    stubRealProduction("test");
+    try {
+      expect(razorpayState()).toBe("test-keys-ignored");
+      expect(razorpayConfig()).toBeNull();
+      expect(isPaymentsConfigured()).toBe(false);
+      expect(currentPaymentEnvironment()).toBeNull();
+      expect(countedMembershipEnvironments()).toEqual(["LIVE", "NONE"]);
+
+      const tested = await createFreelancerUser({ membership: "none" });
+      await grantMembership(tested._id);
+      expect((await SubscriptionModel.findOne({ user: tested._id }).lean())?.environment).toBe("TEST");
+      expect(await getMembership(subjectOf(tested))).toMatchObject({ status: "NONE", hasAccess: false });
+
+      // An open test checkout is not a pending payment either.
+      const checkingOut = await createClientUser({ membership: "none" });
+      await createTransaction({ user: checkingOut._id, status: "CREATED", razorpayPaymentId: undefined, capturedAt: null });
+      expect(await getMembership(subjectOf(checkingOut))).toMatchObject({ status: "NONE", hasAccess: false, pendingTransactionId: null });
+
+      const live = await createFreelancerUser({ membership: "none" });
+      await grantMembership(live._id, { environment: "LIVE" });
+      expect(await getMembership(subjectOf(live))).toMatchObject({ status: "ACTIVE", hasAccess: true });
+      const gifted = await createClientUser({ membership: "none" });
+      await grantMembership(gifted._id, { source: "COMPLIMENTARY", environment: "NONE" });
+      expect(await getMembership(subjectOf(gifted))).toMatchObject({ status: "ACTIVE", source: "COMPLIMENTARY" });
+
+      // The admin "Payment configuration" panel and `pnpm razorpay:check` report the state.
+      const panel = await getPaymentConfiguration(actorFromUser(await createAdminUser()));
+      expect(panel).toMatchObject({
+        state: "test-keys-ignored",
+        title: "Test keys are ignored here",
+        keyMode: "test",
+        webhookSecretSet: true,
+        webhookUrl: "https://forge.example.test/api/webhooks/razorpay",
+      });
+      expect(panel.explanation).toContain("test payments never give anyone access");
+      expect(panel.nextStep).toContain("Remove the test keys");
+      expect(JSON.stringify(panel)).not.toMatch(/rzp_test_entitlements|secret-for-tests/);
+      const report = formatRazorpayConfiguration(razorpayConfigurationFor(env(), absoluteUrl(RAZORPAY_WEBHOOK_PATH)));
+      expect(report).toContain("State: test-keys-ignored (Test keys are ignored here)");
+      expect(report).toContain("Key mode: test");
+      expect(report.join("\n")).not.toMatch(/rzp_test_entitlements|secret-for-tests/);
     } finally {
       vi.unstubAllEnvs();
       resetEnvCache();

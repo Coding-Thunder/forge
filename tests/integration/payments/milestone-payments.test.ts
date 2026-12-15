@@ -99,7 +99,12 @@ describe("createMilestonePaymentOrder and verifyMilestonePayment", () => {
     const received = await NotificationModel.find({ user: freelancer.user._id, type: "PAYMENT_RECEIVED" }).lean();
     expect(received).toHaveLength(1);
     expect(received[0]?.link).toBe(`/dashboard/projects/${contract._id.toHexString()}`);
-    expect(await EmailOutboxModel.countDocuments({ to: client.user.email, category: "BILLING" })).toBe(1);
+    // The client's receipt quotes Razorpay's payment id, which the refund policy asks for.
+    const receipts = await EmailOutboxModel.find({ to: client.user.email, category: "BILLING" }).lean();
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]?.subject).toBe(`Receipt ${invoice?.number}`);
+    expect(paid.paymentId).toMatch(/^pay_/);
+    expect(receipts[0]?.text).toContain(`Razorpay payment: ${paid.paymentId}`);
     expect((await getFreelancerEarningsSummary(freelancer.actor.id)).paidOnPlatform).toBe(1_500_000);
   });
 

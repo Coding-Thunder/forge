@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetEnvCache } from "@/lib/env";
 import { getMembership } from "@/server/billing/entitlements";
+import { EmailOutboxModel } from "@/server/models/email-outbox";
 import { InvoiceModel } from "@/server/models/invoice";
 import { NotificationModel } from "@/server/models/notification";
 import { SubscriptionModel } from "@/server/models/subscription";
@@ -151,6 +152,12 @@ describe("verifyMembershipPayment", () => {
     expect(invoices[0]).toMatchObject({ total: 7_900, environment: "TEST", status: "PAID" });
     expect(invoices[0]?.number).toMatch(/^FORGE-\d{4}-000001$/);
     expect(await NotificationModel.countDocuments({ user: user._id, type: "SUBSCRIPTION_ACTIVATED" })).toBe(1);
+    // The receipt quotes Razorpay's payment id, which the refund policy asks for.
+    const receipts = await EmailOutboxModel.find({ to: user.email, category: "BILLING" }).lean();
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]?.subject).toBe(`Receipt ${invoices[0]?.number}`);
+    expect(paid.paymentId).toMatch(/^pay_/);
+    expect(receipts[0]?.text).toContain(`Razorpay payment: ${paid.paymentId}`);
 
     const status = await getCheckoutStatus(actor, order.transactionId);
     expect(status).toMatchObject({ status: "CAPTURED", invoiceId: invoices[0]?._id.toHexString(), testMode: true });

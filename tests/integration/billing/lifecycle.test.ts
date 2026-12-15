@@ -1,11 +1,13 @@
 import mongoose, { type Types } from "mongoose";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isPaymentsConfigured, resetEnvCache } from "@/lib/env";
 import { getMembership } from "@/server/billing/entitlements";
 import { AuditLogModel } from "@/server/models/audit-log";
 import { EmailOutboxModel } from "@/server/models/email-outbox";
 import { NotificationModel } from "@/server/models/notification";
 import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
+import type { UserDocument } from "@/server/models/user";
 import { SUPERSEDED_CHECKOUT_REASON, cancelMembership, resumeMembership } from "@/server/services/billing/membership";
 import {
   expireDueSubscriptions,
@@ -21,16 +23,57 @@ import { catchError } from "../../helpers/errors";
  * Membership lifecycle (docs/ARCHITECTURE.md §18, §22): expiry, renewal
  * reminders, stale checkout cleanup, cancel and resume. Memberships are
  * prepaid periods: nothing renews or charges automatically, and every job
- * changes and notifies each record once however often it runs.
+ * changes and notifies each record once however often it runs. The test
+ * environment holds no Razorpay keys, so checkout is closed (§21) and no
+ * notice or email may invite a renewal; the tests that open checkout use
+ * fixture test keys.
  */
 
 setupTestDatabase();
 
 const HOUR_MS = 60 * 60 * 1000;
+const CLOSED_RENEWAL = "Membership checkout is not open yet, so renewal opens once payments do.";
+
+/** Opens checkout with fixture Razorpay test keys (all three, as env validation requires). */
+function openCheckout(): void {
+  vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_lifecycle");
+  vi.stubEnv("RAZORPAY_KEY_SECRET", "lifecycle-secret-for-tests");
+  vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "lifecycle-webhook-secret-for-tests");
+  resetEnvCache();
+  expect(isPaymentsConfigured()).toBe(true);
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetEnvCache();
+});
 
 /** Moves a checkout's creation time back (the schema keeps `createdAt` immutable). */
 async function backdate(transactionId: Types.ObjectId, hours: number) {
   await TransactionModel.collection.updateOne({ _id: transactionId }, { $set: { createdAt: new Date(Date.now() - hours * HOUR_MS) } });
+}
+
+/** A complimentary membership granted by a Super Admin (no payment), ending at `currentPeriodEnd`. */
+async function complimentaryMembership(user: Types.ObjectId, currentPeriodEnd: Date) {
+  return createSubscription({
+    user,
+    source: "COMPLIMENTARY",
+    environment: "NONE",
+    priceApplied: 0,
+    introApplied: false,
+    periodsPaid: 0,
+    introPeriodsUsed: 0,
+    currentPeriodEnd,
+  });
+}
+
+/** The expiry notification's body and the text of the email sent with it. */
+async function expiryNotice(user: UserDocument): Promise<{ body: string; emailText: string }> {
+  const notice = await NotificationModel.findOne({ user: user._id, type: "SUBSCRIPTION_EXPIRED" }).orFail().lean();
+  const email = await EmailOutboxModel.findOne({ to: user.email, category: "BILLING", subject: "Your FORGE membership has ended" })
+    .orFail()
+    .lean();
+  return { body: notice.body, emailText: email.text };
 }
 
 describe("expireDueSubscriptions", () => {
@@ -52,6 +95,39 @@ describe("expireDueSubscriptions", () => {
     });
     expect((await SubscriptionModel.findOne({ user: running._id }).lean())?.status).toBe("ACTIVE");
     expect((await SubscriptionModel.findOne({ user: demo._id }).lean())?.status).toBe("ACTIVE");
+  });
+
+  it("says a paid or complimentary membership ended, and invites no renewal while checkout is closed", async () => {
+    expect(isPaymentsConfigured()).toBe(false);
+    const { user: paid } = await createActor({ role: "FREELANCER" });
+    await createSubscription({ user: paid._id, currentPeriodEnd: daysFromNow(-1) });
+    const { user: gifted } = await createActor({ role: "CLIENT" });
+    await complimentaryMembership(gifted._id, daysFromNow(-1));
+
+    expect(await expireDueSubscriptions()).toBe(2);
+
+    const paidNotice = await expiryNotice(paid);
+    expect(paidNotice.body).toMatch(/^Your membership ended on /);
+    const giftedNotice = await expiryNotice(gifted);
+    expect(giftedNotice.body).toMatch(/^Your complimentary membership ended on /);
+    for (const notice of [paidNotice, giftedNotice]) {
+      expect(notice.body).toContain(CLOSED_RENEWAL);
+      expect(notice.emailText).toContain(CLOSED_RENEWAL);
+      expect(`${notice.body}\n${notice.emailText}`).not.toMatch(/renew any time/i);
+    }
+  });
+
+  it("invites a renewal once checkout is open", async () => {
+    openCheckout();
+    const { user: gifted } = await createActor({ role: "CLIENT" });
+    await complimentaryMembership(gifted._id, daysFromNow(-1));
+
+    expect(await expireDueSubscriptions()).toBe(1);
+
+    const notice = await expiryNotice(gifted);
+    expect(notice.body).toMatch(/^Your complimentary membership ended on /);
+    expect(notice.body).toContain("Renew any time to use the marketplace again.");
+    expect(notice.body).not.toContain("checkout is not open");
   });
 });
 
@@ -79,6 +155,39 @@ describe("sendRenewalReminders", () => {
 
     await SubscriptionModel.updateOne({ user: due._id }, { $set: { currentPeriodEnd: daysFromNow(1) } });
     expect(await sendRenewalReminders()).toBe(1);
+  });
+
+  it("invites no renewal while checkout is closed, in the notification or the email", async () => {
+    expect(isPaymentsConfigured()).toBe(false);
+    const { user: due } = await createActor({ role: "FREELANCER" });
+    await createSubscription({ user: due._id, currentPeriodEnd: daysFromNow(2) });
+
+    expect(await sendRenewalReminders()).toBe(1);
+
+    const reminder = await NotificationModel.findOne({ user: due._id, type: "SUBSCRIPTION_EXPIRING" }).orFail().lean();
+    expect(reminder.body).toContain("FORGE never charges you automatically.");
+    expect(reminder.body).toContain(CLOSED_RENEWAL);
+    expect(reminder.body).not.toMatch(/renew before/i);
+    const email = await EmailOutboxModel.findOne({ to: due.email, category: "BILLING" }).orFail().lean();
+    expect(email.text).toContain(CLOSED_RENEWAL);
+    expect(email.text).toContain("Open your membership page:");
+    expect(email.text).not.toMatch(/renew before|Renew your membership/i);
+    expect(email.html).not.toContain("Renew your membership");
+  });
+
+  it("invites a renewal before the end once checkout is open", async () => {
+    openCheckout();
+    const { user: due } = await createActor({ role: "CLIENT" });
+    await createSubscription({ user: due._id, currentPeriodEnd: daysFromNow(2) });
+
+    expect(await sendRenewalReminders()).toBe(1);
+
+    const reminder = await NotificationModel.findOne({ user: due._id, type: "SUBSCRIPTION_EXPIRING" }).orFail().lean();
+    expect(reminder.body).toContain("renew before then to keep using the marketplace");
+    expect(reminder.link).toBe("/client/payments?plan=MONTHLY");
+    const email = await EmailOutboxModel.findOne({ to: due.email, category: "BILLING" }).orFail().lean();
+    expect(email.text).toContain("Renew your membership:");
+    expect(email.text).not.toContain("checkout is not open");
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetEnvCache } from "@/lib/env";
 import { withTransaction } from "@/server/db/transaction";
 import {
@@ -17,6 +17,11 @@ import { createUser } from "../../factories";
 
 setupTestDatabase();
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetEnvCache();
+});
+
 const message = (to: string) => ({
   to,
   subject: "Your proposal was shortlisted",
@@ -24,6 +29,55 @@ const message = (to: string) => ({
   text: "Good news",
   category: "PROPOSALS" as const,
 });
+
+const SUPPORT_EMAIL = "help@forge.test";
+
+function setSupportEmail(address: string): void {
+  vi.stubEnv("SUPPORT_EMAIL", address);
+  resetEnvCache();
+}
+
+/**
+ * Delivers through the Resend transport, with Resend's API replaced by a stub
+ * that answers 200 and keeps each request body (no network call).
+ */
+function stubResend(): Record<string, unknown>[] {
+  vi.stubEnv("EMAIL_TRANSPORT", "resend");
+  vi.stubEnv("RESEND_API_KEY", "re_fixture_not_a_key");
+  resetEnvCache();
+  const bodies: Record<string, unknown>[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(JSON.stringify({ id: `re_fixture_${bodies.length}` }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  return bodies;
+}
+
+/** Every template that ends with the support line. */
+function templatesWithSupportLine() {
+  return {
+    welcome: emailTemplates.welcome({ name: "Meera Iyer" }),
+    accountReady: emailTemplates.accountReady({ name: "Meera Iyer" }),
+    receipt: emailTemplates.receipt({
+      name: "Meera Iyer",
+      invoiceNumber: "FRG-2026-000001",
+      description: "FORGE membership, monthly",
+      amountMinor: 7900,
+      paidAt: new Date("2026-12-01T10:00:00Z"),
+      invoiceUrl: "http://localhost:3000/invoices/abc",
+    }),
+    renewalReminder: emailTemplates.renewalReminder({
+      name: "Meera Iyer",
+      planLabel: "monthly",
+      periodEnd: new Date("2026-12-14T10:00:00Z"),
+      renewUrl: "http://localhost:3000/membership",
+      checkoutOpen: false,
+    }),
+  };
+}
 
 describe("sendEmail", () => {
   it("keeps the full message in the development outbox", async () => {
@@ -109,7 +163,59 @@ describe("queueEmail", () => {
   });
 });
 
+describe("Reply-To", () => {
+  it("is SUPPORT_EMAIL when the email names none, in the outbox and at the transport, for sent and queued emails", async () => {
+    setSupportEmail(SUPPORT_EMAIL);
+    const requests = stubResend();
+    const welcome = emailTemplates.welcome({ name: "Meera Iyer" });
+
+    expect((await sendEmail({ to: "meera@example.test", ...welcome, category: "ACCOUNT" })).status).toBe("SENT");
+    await withTransaction(async (session) => {
+      expect(await queueEmail({ to: "kabir@example.test", ...welcome, category: "ACCOUNT" }, session)).toBe("QUEUED");
+    });
+    await waitForPendingEmails();
+
+    const rows = await EmailOutboxModel.find().sort({ createdAt: 1, _id: 1 }).lean();
+    expect(rows.map((row) => [row.to, row.transport, row.status, row.replyTo])).toEqual([
+      ["meera@example.test", "resend", "SENT", SUPPORT_EMAIL],
+      ["kabir@example.test", "resend", "SENT", SUPPORT_EMAIL],
+    ]);
+    expect(requests.map((body) => [body.to, body.reply_to])).toEqual([
+      [["meera@example.test"], SUPPORT_EMAIL],
+      [["kabir@example.test"], SUPPORT_EMAIL],
+    ]);
+
+    // An explicit Reply-To (the contact-form copy goes to the sender) still wins.
+    await sendEmail({ ...message("team@example.test"), replyTo: "sender@example.test" });
+    expect(requests.at(-1)?.reply_to).toBe("sender@example.test");
+  });
+
+  it("is not set without SUPPORT_EMAIL or an explicit Reply-To", async () => {
+    const requests = stubResend();
+    const sent = await sendEmail(message("meera@example.test"));
+    expect(sent.status).toBe("SENT");
+    expect((await EmailOutboxModel.findById(sent.outboxId).lean())?.replyTo ?? null).toBeNull();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).not.toHaveProperty("reply_to");
+  });
+});
+
 describe("templates", () => {
+  it("offer a reply only when SUPPORT_EMAIL is set, and the contact page otherwise", () => {
+    for (const [name, email] of Object.entries(templatesWithSupportLine())) {
+      expect(email.text, name).toContain("Questions? Write to us through the contact page: http://localhost:3000/contact");
+      expect(email.html, name).toContain("Questions? Write to us through the contact page: http://localhost:3000/contact");
+      expect(`${email.text}\n${email.html}`, name).not.toMatch(/reply to this email/i);
+    }
+
+    setSupportEmail(SUPPORT_EMAIL);
+    for (const [name, email] of Object.entries(templatesWithSupportLine())) {
+      expect(email.text, name).toContain(`Questions? Reply to this email or write to ${SUPPORT_EMAIL}.`);
+      expect(email.html, name).toContain(`Questions? Reply to this email or write to ${SUPPORT_EMAIL}.`);
+      expect(email.text, name).not.toContain("through the contact page");
+    }
+  });
+
   it("escapes user text and drops unsafe links", () => {
     const email = emailTemplates.notification({
       name: "<b>Meera</b>",

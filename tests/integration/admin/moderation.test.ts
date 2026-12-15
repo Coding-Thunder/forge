@@ -5,6 +5,7 @@ import { moderateReviewAction } from "@/server/actions/admin/reviews";
 import { handleReportAction } from "@/server/actions/admin/reports";
 import { ConflictError, DemoRestrictedError } from "@/server/errors";
 import { AuditLogModel } from "@/server/models/audit-log";
+import { ClientProfileModel } from "@/server/models/client-profile";
 import { ContactMessageModel } from "@/server/models/contact-message";
 import { FreelancerProfileModel } from "@/server/models/freelancer-profile";
 import { JobModel } from "@/server/models/job";
@@ -26,7 +27,9 @@ import { listLatestJobs, searchJobs } from "@/server/services/marketplace/jobs";
 import {
   actorFromUser,
   createAdminUser,
+  createClientProfile,
   createContactMessage,
+  createContract,
   createFreelancerProfile,
   createConversation,
   createJob,
@@ -38,7 +41,7 @@ import {
 } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { catchError } from "../../helpers/errors";
-import { getRevalidatedPaths } from "../../helpers/next";
+import { getRevalidatePathCalls, getRevalidatedPaths } from "../../helpers/next";
 import { createPasswordUser, signIn } from "../auth/helpers";
 
 setupTestDatabase();
@@ -163,7 +166,41 @@ describe("review moderation", () => {
     const review = await createReview();
     const result = await moderateReviewAction({ reviewId: review._id.toHexString(), action: "REMOVE", reason: "Spam link" });
     expect(result.ok).toBe(true);
-    expect(getRevalidatedPaths()).toEqual(expect.arrayContaining(["/admin/reports", `/client/contracts/${review.contract.toHexString()}`]));
+    const contractId = review.contract.toHexString();
+    // Every public profile page (the /freelancers layout) and both parties' contract pages.
+    expect(getRevalidatePathCalls()).toEqual(
+      expect.arrayContaining([
+        { path: "/admin/reports" },
+        { path: "/freelancers", type: "layout" },
+        { path: `/client/contracts/${contractId}` },
+        { path: `/dashboard/projects/${contractId}` },
+      ]),
+    );
+  });
+
+  it("recomputes the client's rating when a freelancer's review of the client is removed and restored", async () => {
+    const admin = actorFromUser(await createAdminUser());
+    const contract = await createContract({ status: "COMPLETED", completedAt: new Date() });
+    const client = contract.client;
+    await createClientProfile({ user: client, ratingAvg: 2.5, ratingCount: 2 });
+    const reviewerProfile = await createFreelancerProfile({ user: contract.freelancer, ratingAvg: 5, ratingCount: 3 });
+    const review = await createReview({ contract: contract._id, reviewer: contract.freelancer, rating: 1, comment: "Abusive text about the client." });
+    expect(review.direction).toBe("FREELANCER_TO_CLIENT");
+    expect(review.reviewee.toHexString()).toBe(client.toHexString());
+    // A second review of the same client, from another contract, stays shown.
+    const other = await createContract({ client, status: "COMPLETED", completedAt: new Date() });
+    await createReview({ contract: other._id, reviewer: other.freelancer, rating: 4 });
+    const reviewId = review._id.toHexString();
+
+    await moderateReview(admin, { reviewId, action: "REMOVE", reason: "Abusive language" });
+    expect(await ClientProfileModel.findOne({ user: client }).lean()).toMatchObject({ ratingAvg: 4, ratingCount: 1 });
+    const notice = await NotificationModel.findOne({ user: contract.freelancer, title: "Your review was removed" }).lean();
+    expect(notice?.link).toBe(`/dashboard/projects/${contract._id.toHexString()}`);
+
+    await moderateReview(admin, { reviewId, action: "RESTORE", reason: "Reviewer edited it with support" });
+    expect(await ClientProfileModel.findOne({ user: client }).lean()).toMatchObject({ ratingAvg: 2.5, ratingCount: 2 });
+    // The freelancer who wrote the review keeps their own rating.
+    expect(await FreelancerProfileModel.findById(reviewerProfile._id).lean()).toMatchObject({ ratingAvg: 5, ratingCount: 3 });
   });
 });
 

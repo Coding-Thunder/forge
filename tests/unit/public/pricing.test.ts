@@ -158,10 +158,17 @@ describe("pricingCtaFor", () => {
   );
 
   it("keeps the pending note while checkout is closed, and never closes anything for visitors, members, staff or demo accounts", () => {
-    expect(pricingCtaFor(viewer("CLIENT", "PENDING"), CLOSED).note).toMatch(/being processed/);
+    for (const role of ["FREELANCER", "CLIENT", null] as const) {
+      const pending = pricingCtaFor(viewer(role, "PENDING"), CLOSED);
+      expect(pending).toMatchObject({ audience: "needs-membership", plans: null, manage: null });
+      expect(pending.note).toMatch(/being processed/);
+    }
     expect(pricingCtaFor(null, CLOSED).plans?.MONTHLY.href).toBe("/register");
     expect(pricingCtaFor(viewer("CLIENT", "ACTIVE"), CLOSED)).toMatchObject({ audience: "member", manage: { href: "/client/payments" } });
     expect(pricingCtaFor(viewer("ADMIN", "STAFF"), CLOSED)).toMatchObject({ audience: "staff", plans: null });
+    const demo = pricingCtaFor(viewer("FREELANCER", "DEMO", { isDemo: true }), CLOSED);
+    expect(demo).toMatchObject({ audience: "demo", plans: null, manage: null });
+    expect(demo.note).toMatch(/cannot buy a membership/);
   });
 
   it("lets members manage their membership instead of buying again", () => {
