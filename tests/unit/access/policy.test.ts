@@ -77,8 +77,6 @@ function expectedFor(access: string): Pick<RouteAccess, "audience" | "membership
 
 const pageEntries = ROUTE_ACCESS.filter((entry) => entry.kind === "page");
 const byPattern = new Map(ROUTE_ACCESS.map((entry) => [entry.pattern, entry]));
-/** Development pages that §24 does not list (the style guide and an outbox detail page). */
-const UNLISTED_DEV_PAGES = new Set(["/dev/outbox/[id]", "/dev/ui", "/dev/ui/shell/[area]"]);
 
 describe("ROUTE_ACCESS", () => {
   it("has one entry per pattern", () => {
@@ -98,11 +96,9 @@ describe("ROUTE_ACCESS", () => {
     }
   });
 
-  it("lists no page outside §24 except the development pages", () => {
+  it("lists no page outside §24", () => {
     const documented = new Set(ROUTE_ROWS.flatMap((row) => row.routes));
-    const extra = pageEntries.map((entry) => entry.pattern).filter((pattern) => !documented.has(pattern));
-    expect(extra.sort()).toEqual([...UNLISTED_DEV_PAGES].sort());
-    for (const pattern of UNLISTED_DEV_PAGES) expect(byPattern.get(pattern)?.audience).toBe("development");
+    expect(pageEntries.map((entry) => entry.pattern).filter((pattern) => !documented.has(pattern))).toEqual([]);
   });
 
   it("lists every §24 route handler", () => {

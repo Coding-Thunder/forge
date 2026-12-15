@@ -830,7 +830,10 @@ Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELA
 | `/admin/settings` | AD (edit SA) | F8 | Pricing, plans, features, billing details |
 | `/admin/demo-data` | AD | F10 | Seed, generate, verify, reset; repair and sign out the sample accounts (SUPER_ADMIN only, §17) |
 | `/unauthorized` | P | B | 403 page |
-| `/dev/outbox` | dev only | A2 | Email outbox (404 in production) |
+| `/dev/outbox` | dev only | A2 | Email outbox (404 in production: `isDevOutboxEnabled()`) |
+| `/dev/outbox/[id]` | dev only | A2 | One email from the outbox (the same 404 gate) |
+| `/dev/ui` | dev only | B | Style guide (404 whenever `NODE_ENV=production`: `isProduction()`) |
+| `/dev/ui/shell/[area]` | dev only | B | App shell previews (the same 404 gate as `/dev/ui`) |
 
 API: `/api/auth/[...all]`, `/api/uploads`, `/api/files/[...key]`, `/api/notifications/summary`, `/api/conversations` (+ `/[id]/messages`), `/api/webhooks/razorpay`, `/api/cron/maintenance`, `/api/health`.
 
