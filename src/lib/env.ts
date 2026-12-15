@@ -160,6 +160,12 @@ const schema = z
       if (!value.CRON_SECRET) {
         issue("CRON_SECRET", "required in production");
       }
+      // Public images are served from S3_PUBLIC_URL, and the page CSP allows only that origin for them (§28).
+      if (value.STORAGE_DRIVER === "s3" && !value.S3_PUBLIC_URL) {
+        issue("S3_PUBLIC_URL", "required in production with STORAGE_DRIVER=s3");
+      } else if (value.S3_PUBLIC_URL && !value.S3_PUBLIC_URL.startsWith("https://")) {
+        issue("S3_PUBLIC_URL", "must use https in production");
+      }
     }
   })
   .transform((value) => ({ ...value, EMAIL_FROM: value.EMAIL_FROM ?? defaultEmailFrom(value.APP_URL) }));
@@ -240,10 +246,12 @@ export interface RazorpayConfig {
  * - "not-configured": no keys;
  * - "live-keys-ignored": live keys outside a real production deployment
  *   (development, tests, local production builds never use live keys);
+ * - "test-keys-ignored": test keys in a real production deployment (production
+ *   uses live keys only, so a test card can never buy real access there);
  * - "checkout-closed": live keys in production, RAZORPAY_LIVE_CHECKOUT_ENABLED not set;
  * - "ready": checkout can open.
  */
-export type RazorpayState = "not-configured" | "live-keys-ignored" | "checkout-closed" | "ready";
+export type RazorpayState = "not-configured" | "live-keys-ignored" | "test-keys-ignored" | "checkout-closed" | "ready";
 
 /** A real production deployment (not a local production build used for testing). */
 export function isRealProductionEnv(e: ServerEnv): boolean {
@@ -258,7 +266,7 @@ function hasRazorpayKeys(e: ServerEnv): boolean {
 export function razorpayStateFor(e: ServerEnv): RazorpayState {
   if (!hasRazorpayKeys(e)) return "not-configured";
   const live = e.RAZORPAY_KEY_ID?.startsWith("rzp_live_") ?? false;
-  if (!live) return "ready";
+  if (!live) return isRealProductionEnv(e) ? "test-keys-ignored" : "ready";
   if (!isRealProductionEnv(e)) return "live-keys-ignored";
   return e.RAZORPAY_LIVE_CHECKOUT_ENABLED ? "ready" : "checkout-closed";
 }
@@ -279,7 +287,7 @@ export function razorpayEndpointsFor(e: ServerEnv): Pick<RazorpayConfig, "apiBas
 /** Pure form of `razorpayConfig()` for a parsed environment. */
 export function razorpayConfigFor(e: ServerEnv): RazorpayConfig | null {
   const state = razorpayStateFor(e);
-  if (state === "not-configured" || state === "live-keys-ignored") return null;
+  if (state === "not-configured" || state === "live-keys-ignored" || state === "test-keys-ignored") return null;
   if (!e.RAZORPAY_KEY_ID || !e.RAZORPAY_KEY_SECRET || !e.RAZORPAY_WEBHOOK_SECRET) return null;
   return {
     keyId: e.RAZORPAY_KEY_ID,

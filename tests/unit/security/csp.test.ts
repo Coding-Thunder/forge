@@ -12,6 +12,7 @@ const base = {
   RESEND_API_KEY: "re_test_fixture_not_a_key",
   STORAGE_DRIVER: "s3",
   S3_BUCKET: "forge-test-fixture",
+  S3_PUBLIC_URL: "https://cdn.forge.example.test",
   S3_ACCESS_KEY: "fixture-access-key",
   S3_SECRET_KEY: "fixture-secret-key",
 };
@@ -51,7 +52,7 @@ describe("buildContentSecurityPolicy", () => {
     expect(directive(policy, "default-src")).toEqual(["'self'"]);
     expect(directive(policy, "script-src")).toEqual(["'self'", "'unsafe-inline'", "https://checkout.razorpay.com"]);
     expect(directive(policy, "style-src")).toEqual(["'self'", "'unsafe-inline'"]);
-    expect(directive(policy, "img-src")).toEqual(["'self'", "data:", "blob:", "https://*.razorpay.com"]);
+    expect(directive(policy, "img-src")).toEqual(["'self'", "data:", "blob:", "https://cdn.forge.example.test", "https://*.razorpay.com"]);
     expect(directive(policy, "font-src")).toEqual(["'self'", "data:"]);
     expect(directive(policy, "connect-src")).toEqual([
       "'self'",

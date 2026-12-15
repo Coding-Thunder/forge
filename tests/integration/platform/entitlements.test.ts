@@ -96,6 +96,7 @@ describe("getMembership", () => {
     vi.stubEnv("EMAIL_TRANSPORT", "resend");
     vi.stubEnv("RESEND_API_KEY", "re_fixture_not_a_key");
     vi.stubEnv("STORAGE_DRIVER", "s3");
+    vi.stubEnv("S3_PUBLIC_URL", "https://files.forge.example.test");
     vi.stubEnv("S3_BUCKET", "forge-fixture");
     vi.stubEnv("S3_ACCESS_KEY", "fixture-access-key");
     vi.stubEnv("S3_SECRET_KEY", "fixture-secret-key");

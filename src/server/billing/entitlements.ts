@@ -1,6 +1,6 @@
 import "server-only";
 import { Types, type QueryFilter } from "mongoose";
-import { env } from "@/lib/env";
+import { env, isRealProductionEnv } from "@/lib/env";
 import type { PlanLimits } from "@/lib/domain/platform-settings";
 import {
   MEMBERSHIP_STATUSES,
@@ -135,9 +135,11 @@ function knownPlan(value: unknown): SubscriptionPlan | null {
  * `razorpayState()`): test payments never count next to live keys (§18).
  */
 export function currentPaymentEnvironment(): Extract<PaymentEnvironment, "TEST" | "LIVE"> | null {
-  const keyId = env().RAZORPAY_KEY_ID;
+  const settings = env();
+  const keyId = settings.RAZORPAY_KEY_ID;
   if (keyId?.startsWith("rzp_live_")) return "LIVE";
-  if (keyId?.startsWith("rzp_test_")) return "TEST";
+  // A real production deployment ignores test keys (razorpayState() "test-keys-ignored"), so test payments never count there.
+  if (keyId?.startsWith("rzp_test_")) return isRealProductionEnv(settings) ? null : "TEST";
   return null;
 }
 

@@ -36,6 +36,7 @@ const PRODUCTION: Record<string, string> = {
   EMAIL_TRANSPORT: "resend",
   RESEND_API_KEY: "re_test_fixture_not_a_key",
   STORAGE_DRIVER: "s3",
+  S3_PUBLIC_URL: "https://files.forge.example.test",
   S3_BUCKET: "forge-test-fixture",
   S3_ACCESS_KEY: "fixture-access-key",
   S3_SECRET_KEY: "fixture-secret-key",

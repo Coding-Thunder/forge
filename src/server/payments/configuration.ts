@@ -39,6 +39,13 @@ export const RAZORPAY_STATE_COPY: Record<RazorpayState, RazorpayStateCopy> = {
       "This process holds live Razorpay keys but is not a production deployment, so it does not use them and no real payment can start.",
     nextStep: "Only a production deployment uses live keys. Remove them here: development runs without Razorpay keys, and the automated tests bring their own fixture keys.",
   },
+  "test-keys-ignored": {
+    title: "Test keys are ignored here",
+    explanation:
+      "This production deployment holds Razorpay test keys. Production uses live keys only, so these keys are ignored: no checkout can open and test payments never give anyone access.",
+    nextStep:
+      "Remove the test keys from the hosting platform. Once Razorpay approves the merchant account, add the live keys and the webhook secret, then redeploy.",
+  },
   "checkout-closed": {
     title: "Checkout is not open yet",
     explanation:

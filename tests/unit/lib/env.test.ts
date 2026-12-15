@@ -30,6 +30,7 @@ const productionBase = {
   RESEND_API_KEY: "re_test_fixture_not_a_key",
   STORAGE_DRIVER: "s3",
   S3_BUCKET: "forge-test-fixture",
+  S3_PUBLIC_URL: "https://forge-test-fixture.example.test",
   S3_ACCESS_KEY: "fixture-access-key",
   S3_SECRET_KEY: "fixture-secret-key",
 };
@@ -116,6 +117,26 @@ describe("Razorpay live mode (§21)", () => {
     });
     expect(razorpayStateFor(e)).toBe("live-keys-ignored");
     expect(razorpayConfigFor(e)).toBeNull();
+  });
+
+  it("ignores test keys in a real production deployment, so a test card can never buy real access", () => {
+    const e = parseEnv({ ...productionBase, ...testKeys, RAZORPAY_LIVE_CHECKOUT_ENABLED: "true" });
+    expect(razorpayStateFor(e)).toBe("test-keys-ignored");
+    expect(razorpayConfigFor(e)).toBeNull();
+  });
+
+  it("still opens checkout with test keys in a local production build used for testing", () => {
+    const e = parseEnv({ ...productionBase, ...testKeys, FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: "true" });
+    expect(razorpayStateFor(e)).toBe("ready");
+    expect(razorpayConfigFor(e)?.mode).toBe("test");
+  });
+
+  it("requires an https S3_PUBLIC_URL with S3 storage in a real production deployment", () => {
+    const withoutPublicUrl: Record<string, string> = { ...productionBase };
+    delete withoutPublicUrl.S3_PUBLIC_URL;
+    expect(() => parseEnv(withoutPublicUrl)).toThrow(/S3_PUBLIC_URL/);
+    expect(() => parseEnv({ ...productionBase, S3_PUBLIC_URL: "http://cdn.forge.example.test" })).toThrow(/S3_PUBLIC_URL/);
+    expect(() => parseEnv({ ...withoutPublicUrl, FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: "true" })).not.toThrow();
   });
 
   it("keeps live checkout closed in production until it is enabled, while verification keys stay available", () => {
