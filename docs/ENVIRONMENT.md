@@ -165,7 +165,7 @@ Live keys are honoured only by a real production deployment. Development, tests 
 - Razorpay: the three keys together or none; the key id starts with `rzp_test_` or `rzp_live_`; `RAZORPAY_API_BASE_URL` and `RAZORPAY_CHECKOUT_URL` are refused in a real production process and with live keys.
 - `EMAIL_TRANSPORT=resend` needs `RESEND_API_KEY`. `EMAIL_TRANSPORT=smtp` needs `SMTP_HOST` and `SMTP_PORT`.
 - `STORAGE_DRIVER=s3` needs `S3_BUCKET`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`.
-- With `NODE_ENV=production`, unless `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true`: `EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `APP_URL` must use https, `CRON_SECRET` is required, `MONGODB_DB_NAME` is required unless `MONGODB_URI` names the database, and `S3_PUBLIC_URL` is required with `STORAGE_DRIVER=s3` and must use https.
+- With `NODE_ENV=production`, unless `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true`: `EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `APP_URL` must use https, `CRON_SECRET` is required, `MONGODB_URI` must not be malformed (an `@` in the user name or password that is not percent-encoded as `%40`, or a missing host, is refused; the driver also needs `: / ? # [ ]` there percent-encoded, which the server reports only when it connects), `MONGODB_DB_NAME` is required unless `MONGODB_URI` names the database, and `S3_PUBLIC_URL` is required with `STORAGE_DRIVER=s3` and must use https.
 
 ## Build-time variables
 

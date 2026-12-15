@@ -19,19 +19,17 @@ export function defaultEmailFrom(appUrl: string): string {
   return `FORGE <no-reply@${new URL(appUrl).hostname}>`;
 }
 
+function hasMongoScheme(value: string): boolean {
+  return value.startsWith("mongodb://") || value.startsWith("mongodb+srv://");
+}
+
 const schema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 
     // Core
     APP_URL: z.url(),
-    MONGODB_URI: z
-      .string()
-      .min(1)
-      .refine(
-        (value) => value.startsWith("mongodb://") || value.startsWith("mongodb+srv://"),
-        "must start with mongodb:// or mongodb+srv://",
-      ),
+    MONGODB_URI: z.string().min(1).refine(hasMongoScheme, "must start with mongodb:// or mongodb+srv://"),
     MONGODB_DB_NAME: z.string().min(1).optional(),
     BETTER_AUTH_SECRET: z.string().min(32, "must be at least 32 characters"),
     CRON_SECRET: z.string().min(24, "must be at least 24 characters").optional(),
@@ -162,8 +160,18 @@ const schema = z
       if (!value.CRON_SECRET) {
         issue("CRON_SECRET", "required in production");
       }
-      // Without a database name the driver silently uses "test" (§28).
-      if (!value.MONGODB_DB_NAME && !uriNamesDatabase(value.MONGODB_URI)) {
+      // A string the driver can't read gets its own message: it names no
+      // database only because it is malformed, so MONGODB_DB_NAME would not fix
+      // it. One that is not a MongoDB URI at all already has the scheme message.
+      if (!isReadableMongoUri(value.MONGODB_URI)) {
+        if (hasMongoScheme(value.MONGODB_URI)) {
+          issue(
+            "MONGODB_URI",
+            "is not a valid connection string (if the user name or password contains @ : / ? # [ or ], percent-encode those characters, for example @ as %40)",
+          );
+        }
+      } else if (!value.MONGODB_DB_NAME && !uriNamesDatabase(value.MONGODB_URI)) {
+        // Without a database name the driver silently uses "test" (§28).
         issue("MONGODB_DB_NAME", "required in production unless MONGODB_URI names the database");
       }
       // Public images are served from S3_PUBLIC_URL, and the page CSP allows only that origin for them (§28).
@@ -185,6 +193,20 @@ const schema = z
 export function uriNamesDatabase(uri: string): boolean {
   try {
     return describeDatabaseTarget(uri).database !== null;
+  } catch (error) {
+    if (error instanceof ProductionSafetyError) return false;
+    throw error;
+  }
+}
+
+/**
+ * False for a connection string `describeDatabaseTarget` refuses as malformed,
+ * for example a password with an unescaped "@": the driver refuses it too.
+ */
+function isReadableMongoUri(uri: string): boolean {
+  try {
+    describeDatabaseTarget(uri);
+    return true;
   } catch (error) {
     if (error instanceof ProductionSafetyError) return false;
     throw error;

@@ -173,6 +173,24 @@ describe("Razorpay live mode (§21)", () => {
     expect(() => parseEnv({ ...productionBase, MONGODB_URI: hostListWithoutPath, MONGODB_DB_NAME: "forge" })).not.toThrow();
   });
 
+  it("names MONGODB_URI, not MONGODB_DB_NAME, when a real production deployment's connection string is malformed", () => {
+    // Both name the database "forge", but the unescaped "@" in the password ends the hosts early, so the driver refuses them.
+    const malformed = ["mongodb://u:p@ss@db1:27017/forge", "mongodb+srv://forge:p@ss@cluster0.example.test/forge?retryWrites=true"];
+    for (const uri of malformed) {
+      expect(problemsOf({ ...productionBase, MONGODB_URI: uri })).toEqual([expect.stringMatching(/^MONGODB_URI: is not a valid connection string/)]);
+      // MONGODB_DB_NAME does not make it readable.
+      expect(problemsOf({ ...productionBase, MONGODB_URI: uri, MONGODB_DB_NAME: "forge" })).toEqual([
+        expect.stringMatching(/^MONGODB_URI: .*percent-encode/),
+      ]);
+    }
+    // Percent-encoded, the same string is accepted.
+    expect(problemsOf({ ...productionBase, MONGODB_URI: "mongodb+srv://forge:p%40ss@cluster0.example.test/forge?retryWrites=true" })).toEqual([]);
+    // A string that is not a MongoDB URI at all gets the scheme message only.
+    expect(problemsOf({ ...productionBase, MONGODB_URI: "postgres://db1/forge" })).toEqual(["MONGODB_URI: must start with mongodb:// or mongodb+srv://"]);
+    // Outside a real production deployment connectDB reports a malformed string when it connects (§27).
+    expect(problemsOf({ ...base, MONGODB_URI: "mongodb://u:p@ss@127.0.0.1:27018/forge" })).toEqual([]);
+  });
+
   it("keeps live checkout closed in production until it is enabled, while verification keys stay available", () => {
     const e = parseEnv({ ...productionBase, ...liveKeys });
     expect(razorpayStateFor(e)).toBe("checkout-closed");

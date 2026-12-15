@@ -1,4 +1,4 @@
-import { createElement, type ComponentProps, type ReactElement } from "react";
+import { createElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { describe, expect, it, vi } from "vitest";
@@ -7,9 +7,11 @@ import NewContractPage from "@/app/client/contracts/new/page";
 import ClientContractsPage from "@/app/client/contracts/page";
 import FreelancerProjectPage from "@/app/dashboard/projects/[id]/page";
 import FreelancerProjectsPage from "@/app/dashboard/projects/page";
+import { HireForm, type HireFormProps } from "@/components/contracts/hire-form";
 import { toClientViewer } from "@/components/layout/client-viewer";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { createContractAction } from "@/server/actions/contracts";
 import type { Actor } from "@/server/auth/viewer";
 import { toObjectId } from "@/server/db/dto";
 import { ClientProfileModel } from "@/server/models/client-profile";
@@ -17,6 +19,7 @@ import { ContractModel } from "@/server/models/contract";
 import { FreelancerProfileModel } from "@/server/models/freelancer-profile";
 import { MilestoneModel } from "@/server/models/milestone";
 import { UserModel } from "@/server/models/user";
+import { SAMPLE_ACCOUNT_REFUSALS } from "@/server/security/demo-guard";
 import { acceptOffer, completeContract, createContractFromProposal } from "@/server/services/contracts/service";
 import { openDispute } from "@/server/services/disputes/service";
 import {
@@ -150,6 +153,20 @@ function text(markup: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** The HireForm element a page returns (found through children; no component is called). */
+function findHireForm(node: ReactNode): ReactElement<HireFormProps> | null {
+  if (Array.isArray(node)) {
+    for (const child of node as ReactNode[]) {
+      const found = findHireForm(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement<{ children?: ReactNode }>(node)) return null;
+  if (node.type === HireForm) return node as unknown as ReactElement<HireFormProps>;
+  return findHireForm(node.props.children);
+}
+
 describe("contract pages", () => {
   it("show an offer to both sides with the right answer buttons", async () => {
     await createPlatformSettings({ features: { milestonePaymentsMode: "OFF_PLATFORM" } });
@@ -280,6 +297,36 @@ describe("hire page", () => {
     expect(view).toContain("Matches the contract amount.");
     expect(view).toContain("Vikram Shah");
     expect(view).toContain("You settle payments directly with each other, outside FORGE.");
+  });
+
+  // A sample account's offer must keep its job's title (§17) and the form has no title input, so the title the page
+  // prefills is what the action receives: it has to be one the service accepts.
+  it("prefills a sample account's offer with its job's title, and the action sends it", async () => {
+    await createPlatformSettings({ features: { showcaseLogins: true, milestonePaymentsMode: "OFF_PLATFORM" } });
+    const created = await createPasswordUser({ role: "CLIENT", fullName: "Asha Rao", isDemo: true, isShowcase: true });
+    const client = await UserModel.findById(created.userId).orFail();
+    await createClientProfile({ user: client._id, isDemo: true });
+    const freelancer = await createFreelancerProfile({ isDemo: true });
+    const job = await createJob({ client: client._id, title: "Marketing site rebuild", isDemo: true });
+    const proposal = await createProposal({ job: job._id, freelancer: freelancer.user, bidAmount: 3_000_000, isDemo: true });
+    await signIn(created.email);
+
+    const page = await NewContractPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ proposal: proposal._id.toHexString() }) });
+    const form = findHireForm(page);
+    if (!form) throw new Error("The hire page rendered no HireForm");
+    expect(form.props.defaults.title).toBe(job.title);
+    const markup = html(page, await memberActor(client));
+    expect(markup).not.toContain('name="title"');
+    expect(text(markup)).toContain(job.title);
+    expect(text(markup)).toContain(SAMPLE_ACCOUNT_REFUSALS.contractTitle);
+
+    // The form sends its values as they are (form.getValues()): the prefill, title included.
+    expect(await createContractAction(form.props.defaults)).toMatchObject({ ok: true, message: "Contract offer sent." });
+    expect(await ContractModel.findOne({ proposal: proposal._id }).orFail().lean()).toMatchObject({
+      title: job.title,
+      status: "PENDING_ACCEPTANCE",
+      isDemo: true,
+    });
   });
 
   it("explains what to do without a proposal and refuses a proposal of someone else's job", async () => {

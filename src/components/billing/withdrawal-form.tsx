@@ -39,8 +39,9 @@ export interface WithdrawalFormProps {
 
 /**
  * Request a payout of money collected through FORGE. Payout details are
- * encrypted on the server and only a masked form is shown afterwards. FORGE
- * reviews each request and pays it out manually.
+ * encrypted on the server and shown masked; only a Super Admin can open them
+ * in full to send the payout (audited). FORGE reviews each request and pays
+ * it out manually.
  */
 export function WithdrawalForm({ available }: WithdrawalFormProps) {
   const router = useRouter();
@@ -115,8 +116,9 @@ export function WithdrawalForm({ available }: WithdrawalFormProps) {
         )}
       </FieldGroup>
       <p className="type-caption text-muted-foreground">
-        Your payout details are stored encrypted and shown only in masked form. FORGE reviews each request and sends the payout
-        manually; you get a notification when it is paid or if it is rejected.
+        Your payout details are stored encrypted and shown in masked form. Only a FORGE Super Admin can open the full details to send
+        the payout, and each view is recorded. FORGE reviews each request and sends the payout manually; you get a notification when it
+        is paid or if it is rejected.
       </p>
       <FormRootError control={form.control} />
       <div className="flex justify-end">

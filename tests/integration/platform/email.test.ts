@@ -261,6 +261,7 @@ describe("templates", () => {
     expect(reminder.text).toContain("Open jobs stay listed and can still receive proposals");
     expect(reminder.text).not.toMatch(/\bpause when\b/);
     expect(reminder.html).toContain('href="http://localhost:3000/membership"');
+    expect(reminder.html).toContain("Renew to keep using the marketplace.");
 
     const closed = emailTemplates.renewalReminder({
       name: "Meera Iyer",
@@ -271,6 +272,8 @@ describe("templates", () => {
     });
     expect(closed.text).toContain("Membership checkout is not open yet");
     expect(closed.text).not.toMatch(/renew before|Renew your membership/);
+    // The html's inbox preview (preheader) included.
+    expect(closed.html).not.toMatch(/renew (?:to|now|before)\b|renew your membership/i);
   });
 });
 

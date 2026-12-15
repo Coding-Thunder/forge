@@ -46,7 +46,9 @@ export async function pickOptions(scope: Scope, label: string | RegExp, values: 
   }
   await page.keyboard.press("Escape");
   // Wait until the picker has closed: a click that lands while it is still closing only dismisses it.
+  // aria-expanded flips as soon as Escape is handled; the popover stays mounted for its exit animation.
   await expect(scope.getByRole("combobox", { name: label })).not.toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("dialog").filter({ has: page.getByRole("option") })).toHaveCount(0);
 }
 
 /** A Radix select (`SelectField`): opens the combobox and picks the option. */

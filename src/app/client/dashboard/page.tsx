@@ -30,10 +30,16 @@ import { getClientDashboard, type ClientDashboardDTO } from "@/server/services/d
 
 export const metadata: Metadata = { title: "Dashboard" };
 
+/** Sample accounts can save job drafts but can't publish them, and their profile can't be changed (§17). */
 function quickActions(data: ClientDashboardDTO, readOnly: boolean): QuickAction[] {
   const actions: QuickAction[] = [];
   if (!readOnly) {
-    actions.push({ label: "Post a job", description: "Describe the work and publish it to freelancers", href: "/client/jobs/create", icon: SquarePenIcon });
+    actions.push({
+      label: "Post a job",
+      description: data.isDemo ? "Sample accounts can save job drafts but can't publish them" : "Describe the work and publish it to freelancers",
+      href: "/client/jobs/create",
+      icon: SquarePenIcon,
+    });
   }
   if (data.applications.toReview > 0) {
     actions.push({
@@ -44,7 +50,7 @@ function quickActions(data: ClientDashboardDTO, readOnly: boolean): QuickAction[
     });
   }
   actions.push({ label: "Find freelancers", description: "Search profiles by skill and invite people to apply", href: "/freelancers", icon: UsersRoundIcon });
-  if (data.profile.ok && data.profile.data.percent < 100 && !readOnly) {
+  if (data.profile.ok && data.profile.data.percent < 100 && !readOnly && !data.isDemo) {
     const next = data.profile.data.items.find((item) => !item.done);
     actions.push({
       label: "Complete your company profile",
@@ -150,8 +156,10 @@ export default async function ClientDashboardPage() {
               weekly={data.weekly}
               empty={{
                 title: "No proposals in the last 8 weeks",
-                description: "Publish a job or invite freelancers to apply. Each week's count of proposals shows up here.",
-                action: postJob,
+                description: data.isDemo
+                  ? "Invite freelancers to an open job, or reopen a paused or closed one. Each week's count of proposals shows up here."
+                  : "Publish a job or invite freelancers to apply. Each week's count of proposals shows up here.",
+                action: data.isDemo ? undefined : postJob,
               }}
             />
             <ActivityFeed section={data.activity} role="CLIENT" emptyAction={postJob} />

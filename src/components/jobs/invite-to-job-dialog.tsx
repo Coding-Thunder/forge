@@ -63,7 +63,9 @@ export function InviteToJobDialog({
   className,
 }: InviteToJobDialogProps) {
   const router = useRouter();
-  const { readOnly } = useViewer();
+  const { viewer, readOnly } = useViewer();
+  // Sample accounts can't publish a job (§17), so they are not told to post one.
+  const sampleAccount = Boolean(viewer?.isDemo);
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const available = jobs.filter((job) => job.unavailableReason === null);
@@ -109,12 +111,20 @@ export function InviteToJobDialog({
         {jobs.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              You have no open jobs to invite {freelancerName} to. Post a job first, then invite them to it.
+              {sampleAccount
+                ? `You have no open jobs to invite ${freelancerName} to. Reopen a paused or closed job first: sample accounts can save drafts but can't publish them.`
+                : `You have no open jobs to invite ${freelancerName} to. Post a job first, then invite them to it.`}
             </p>
             <DialogFooter>
-              <Button asChild>
-                <Link href={toRoute("/client/jobs/create")}>Post a job</Link>
-              </Button>
+              {sampleAccount ? (
+                <Button asChild variant="outline">
+                  <Link href={toRoute("/client/jobs?tab=paused")}>View paused jobs</Link>
+                </Button>
+              ) : (
+                <Button asChild>
+                  <Link href={toRoute("/client/jobs/create")}>Post a job</Link>
+                </Button>
+              )}
             </DialogFooter>
           </div>
         ) : (

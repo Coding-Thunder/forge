@@ -122,7 +122,7 @@ Production values live only in the hosting platform's environment settings and s
 | `LOG_LEVEL` | `info` |
 | **Never set** | `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION`, `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL`, `DEMO_SHOWCASE_PASSWORD` |
 
-With `NODE_ENV=production` the server refuses to start with an http `APP_URL`, the outbox transport, local storage, a missing `CRON_SECRET`, a missing or http `S3_PUBLIC_URL`, or no database name (`MONGODB_DB_NAME` unset and none in the `MONGODB_URI` path).
+With `NODE_ENV=production` the server refuses to start with an http `APP_URL`, the outbox transport, local storage, a missing `CRON_SECRET`, a missing or http `S3_PUBLIC_URL`, a `MONGODB_URI` with an `@` in the user name or password that is not percent-encoded as `%40`, or with no host, or no database name (`MONGODB_DB_NAME` unset and none in the `MONGODB_URI` path).
 
 The production MongoDB URI that currently sits in the gitignored `.env.prod` file on the development machine belongs in the hosting secret store. **(owner)** Move it there and delete the local file (DEPLOY-TELOSFORGE.md §2). Nobody working on the code opens that file.
 

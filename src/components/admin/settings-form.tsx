@@ -166,7 +166,7 @@ export function SettingsForm({
 
       <Group
         title="Billing details"
-        description="Printed on invoices and shown on the contact, about and policy pages and in the footer of every public page. The name and address also go in the home page's structured data."
+        description="Printed on invoices and shown on the contact, about and policy pages and in the site footer. The name and address also go in the home page's structured data."
       >
         <TextField control={control} name="billing.sellerName" label="Legal business name" maxLength={LIMITS.settings.sellerNameMax} />
         <TextField control={control} name="billing.gstin" label="GSTIN" optional maxLength={15} />
@@ -191,7 +191,7 @@ export function SettingsForm({
 
       <Group
         title="Support contact"
-        description="Shown on the contact, about and policy pages, in the footer of every public page and in the home page's structured data. Leave empty to hide. Contact-form copies go to SUPPORT_EMAIL, or to this address when SUPPORT_EMAIL is not set. Other emails name only SUPPORT_EMAIL, in their Questions? line and as Reply-To."
+        description="Shown on the contact, about and policy pages, in the site footer and in the home page's structured data. Leave empty to hide. Contact-form copies go to the address in the server's SUPPORT_EMAIL environment variable, or to this address when that variable is not set. Other emails name only SUPPORT_EMAIL, in their Questions? line and as Reply-To."
       >
         <TextField control={control} name="support.email" label="Support email" type="email" optional />
         <TextField control={control} name="support.phone" label="Support phone" type="tel" optional />

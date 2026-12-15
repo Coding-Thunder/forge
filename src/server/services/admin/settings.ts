@@ -54,7 +54,9 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       key: "sellerAddress",
       label: "Registered address",
       state: billing.sellerAddress ? "done" : "missing",
-      detail: billing.sellerAddress ? "Shown on the contact page, invoices and policies." : "Add the registered business address.",
+      detail: billing.sellerAddress
+        ? "Printed on invoices and shown on the contact, about and policy pages, in the site footer and in the home page's structured data."
+        : "Add the registered business address.",
       optional: false,
     },
     {
@@ -75,7 +77,9 @@ export function websiteReadiness(values: PlatformSettingsValues): ReadinessItemD
       key: "supportPhone",
       label: "Support phone",
       state: support.phone ? "done" : "missing",
-      detail: support.phone ? `Shown as ${support.phone}.` : "Add a phone number for the contact page.",
+      detail: support.phone
+        ? `Shown as ${support.phone}.`
+        : "Add a phone number for the contact, about and policy pages, the site footer and the home page's structured data.",
       optional: false,
     },
     {

@@ -45,6 +45,7 @@ import { getApplicantsForCompare, getProposalReview, listApplicants } from "@/se
 export const metadata: Metadata = { title: "Job" };
 
 const TABS = ["overview", "applicants", "invite"] as const;
+const SAMPLE_DRAFT_NOTE = "Sample accounts can save drafts but can't publish them.";
 type JobPageTab = (typeof TABS)[number];
 
 type Query = Record<string, string | string[] | undefined>;
@@ -96,8 +97,21 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
     tab === "invite" ? searchInviteCandidates(viewer, job.id, { q: single(query.q), params: pageParams }) : Promise.resolve(null),
   ]);
 
-  // Sample accounts can't publish a draft (§17), so the page doesn't tell them to.
+  // A job that is not open says what the client can still do: sample accounts can't publish a draft (§17), a
+  // filled job can't be reopened, and a job FORGE removed can't be published or reopened.
+  const removed = job.moderationStatus === "REMOVED";
   const sampleDraft = viewer.isDemo && job.status === "DRAFT";
+  const inviteClosedHint = removed
+    ? "FORGE removed this job, so you can't invite freelancers to it."
+    : `Invitations can only be sent while the job is open. ${
+        job.status === "FILLED"
+          ? "Every position on this job is filled."
+          : sampleDraft
+            ? SAMPLE_DRAFT_NOTE
+            : job.status === "DRAFT"
+              ? "Publish it to invite freelancers."
+              : "Reopen it to invite freelancers."
+      }`;
   const activeProposals = job.proposalsByStatus.SUBMITTED + job.proposalsByStatus.SHORTLISTED;
   const totalApplicants = Object.entries(job.proposalsByStatus)
     .filter(([key]) => key !== "WITHDRAWN")
@@ -136,7 +150,7 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
       />
 
       <div className="space-y-6">
-        {job.moderationStatus === "REMOVED" ? (
+        {removed ? (
           <Alert variant="destructive">
             <AlertTitle>FORGE removed this job</AlertTitle>
             <AlertDescription>
@@ -144,7 +158,7 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
             </AlertDescription>
           </Alert>
         ) : null}
-        {(job.status === "DRAFT" || job.status === "PAUSED" || job.status === "CLOSED") && !allowance.canOpen && !sampleDraft && job.moderationStatus !== "REMOVED" ? (
+        {(job.status === "DRAFT" || job.status === "PAUSED" || job.status === "CLOSED") && !allowance.canOpen && !sampleDraft && !removed ? (
           <Alert>
             <AlertDescription>
               You have {pluralize(allowance.openJobsCount, "open job")}, the most a member can have open at once. Close or pause another job to
@@ -250,14 +264,20 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
                 description={
                   status !== "all"
                     ? "Choose another status to see the rest of the applicants."
-                    : job.status === "OPEN"
-                      ? "Proposals appear here as freelancers apply. Invite freelancers whose skills match to get started sooner."
-                      : sampleDraft
-                        ? "Sample accounts can save drafts but can't publish them."
-                        : "Publish or reopen the job so freelancers can apply."
+                    : removed
+                      ? "FORGE removed this job, so freelancers can't apply to it."
+                      : job.status === "OPEN"
+                        ? "Proposals appear here as freelancers apply. Invite freelancers whose skills match to get started sooner."
+                        : job.status === "FILLED"
+                          ? "Every position on this job is filled."
+                          : sampleDraft
+                            ? SAMPLE_DRAFT_NOTE
+                            : job.status === "DRAFT"
+                              ? "Publish the job so freelancers can apply."
+                              : "Reopen the job so freelancers can apply."
                 }
                 action={
-                  status === "all" && job.status === "OPEN" ? (
+                  status === "all" && job.status === "OPEN" && !removed ? (
                     <Button asChild variant="outline">
                       <Link href={tabHref("invite")}>Invite freelancers</Link>
                     </Button>
@@ -277,7 +297,7 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
           </div>
         ) : null}
 
-        {tab === "invite" && invite ? <InvitePanel result={invite} emailVerified={viewer.emailVerified} sampleDraft={sampleDraft} /> : null}
+        {tab === "invite" && invite ? <InvitePanel result={invite} emailVerified={viewer.emailVerified} closedHint={inviteClosedHint} /> : null}
       </div>
 
       {review ? <ProposalDrawer review={review} closeHref={hrefWith(job.id, query, { proposal: null })} /> : null}

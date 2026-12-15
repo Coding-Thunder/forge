@@ -86,7 +86,10 @@ export default async function FreelancerProfilePage() {
           <AlertDescription>
             <p>
               Your profile isn&apos;t listed in the freelancer directory, search or featured freelancers while you don&apos;t have an
-              active membership. Members with a direct link to it can still open it.{" "}
+              active membership.{" "}
+              {profile.visibility === "PRIVATE"
+                ? "It is also set to private, so members can't open it, even with a direct link."
+                : "Members with a direct link to it can still open it."}{" "}
               <Link href={membershipHref("/dashboard/profile")} className="font-medium underline underline-offset-2">
                 {isPaymentsConfigured() ? "Become a member" : "About membership"}
               </Link>
@@ -139,7 +142,8 @@ export default async function FreelancerProfilePage() {
           </TabsContent>
         </Tabs>
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
-          <CompletionChecklist percent={checklist.percent} items={checklist.items} />
+          {/* A sample account's profile can't be changed (§17), so it gets no checklist of things to add. */}
+          {editable ? <CompletionChecklist percent={checklist.percent} items={checklist.items} /> : null}
           <div className="rounded-lg border bg-card p-4 text-sm">
             <p className="type-label">Portfolio</p>
             <p className="mt-1 text-muted-foreground">

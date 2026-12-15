@@ -147,6 +147,10 @@ describe("website verification readiness", () => {
       legalReviewed: "missing",
     });
     expect(items.find((item) => item.key === "sellerName")?.detail).toContain("brand name");
+    // Where the phone appears, as the settings form's "Support contact" description says.
+    expect(items.find((item) => item.key === "supportPhone")?.detail).toBe(
+      "Add a phone number for the contact, about and policy pages, the site footer and the home page's structured data.",
+    );
     expect(items.find((item) => item.key === "gstin")?.optional).toBe(true);
     expect(items.find((item) => item.key === "legalReviewed")).toMatchObject({ label: "Legal pages reviewed by your adviser", optional: false });
   });
@@ -165,6 +169,10 @@ describe("website verification readiness", () => {
     });
     expect(items.every((item) => item.state === "done")).toBe(true);
     expect(items.find((item) => item.key === "supportEmail")?.detail).toContain("support@telosforge.in");
+    // Where the address appears, as the settings form's "Billing details" description says.
+    expect(items.find((item) => item.key === "sellerAddress")?.detail).toBe(
+      "Printed on invoices and shown on the contact, about and policy pages, in the site footer and in the home page's structured data.",
+    );
   });
 });
 

@@ -1,5 +1,5 @@
 // What: the closed membership checkout (§18, §21) rendered to HTML: the setup wizard's membership step, /membership for an active member, the payment status page of a failed checkout, the checkout panel and both billing pages.
-// Inputs: the Vitest database and environment, which hold no Razorpay keys, so checkout is closed; signed-in password accounts with each kind of membership.
+// Inputs: the Vitest database and environment, which hold no Razorpay keys, so checkout is closed (one contrast case stubs fixture test keys); signed-in password accounts with each kind of membership.
 // Outputs: assertions only: the closed note shows, nothing invites a purchase, a renewal or a retry, and every pay button is disabled.
 import { cloneElement, createElement, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
@@ -15,7 +15,7 @@ import { PATHS, toRoute } from "@/components/layout/nav";
 import { ViewerProvider } from "@/components/layout/viewer-provider";
 import { MembershipStep } from "@/components/onboarding/membership-step";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { isPaymentsConfigured } from "@/lib/env";
+import { isPaymentsConfigured, resetEnvCache } from "@/lib/env";
 import { onboardingStepPath } from "@/lib/validation/onboarding";
 import { getViewer, requireViewer } from "@/server/auth/viewer";
 import { TransactionModel } from "@/server/models/transaction";
@@ -124,10 +124,12 @@ function payButtons(html: string): string[] {
 /**
  * The calls to action §18 rules out while checkout is closed, in any letter
  * case: join, choose a plan, renew (buttons, titles and sentences such as
- * "Renew to keep access" or "You can renew now") and retry ("You can try
- * again below").
+ * "Renew to keep access" or "You can renew now"), buy ("You can buy your next
+ * period from …": checkout may still be closed on that date) and retry ("You
+ * can try again below").
  */
-const PURCHASE_INVITATION = /become a member|choose a plan|renew membership|renew your membership|renew (?:to|now|below)\b|try again/i;
+const PURCHASE_INVITATION =
+  /become a member|choose a plan|renew membership|renew your membership|renew (?:to|now|below)\b|you can buy|buy your next period|try again/i;
 
 function expectClosed({ html, text }: { html: string; text: string }): void {
   expect(text).toContain("Checkout is not open yet");
@@ -234,6 +236,40 @@ describe("closed membership checkout", () => {
     const rendered = await renderHtml(await MembershipBilling({ viewer, billingPath: toRoute(path) }));
     expectClosed(rendered);
     expect(rendered.text).toContain("Membership plans");
+  });
+
+  // Outside the 31-day renewal window (a complimentary grant of several months, an annual membership): with checkout
+  // open the panel would say from which date the next period can be bought.
+  it("/membership (complimentary membership with 90 days left) gives no date to buy the next period from", async () => {
+    const user = await signedIn("CLIENT", "complimentary", "/membership");
+    await grantMembership(user.userId, { source: "COMPLIMENTARY", environment: "NONE", currentPeriodEnd: daysFromNow(90) });
+    const viewer = await requireViewer({ membership: "exempt" });
+    expect(viewer.membership).toMatchObject({ status: "ACTIVE", source: "COMPLIMENTARY" });
+    expect((await getMembershipOverview(viewer)).renewal.allowed).toBe(false);
+    const rendered = await renderHtml(await withCheckoutRendered(await MembershipPage(noParams)));
+    expectClosed(rendered);
+    expect(rendered.text).not.toMatch(/buy your next period/i);
+    expect(rendered.text).toContain("Membership checkout is not open yet, so renewal opens once payments do.");
+  });
+
+  it("the FREELANCER billing page (annual membership with 300 days left) gives no date to buy the next period from", async () => {
+    const user = await signedIn("FREELANCER", "active", PATHS.freelancer.subscription);
+    await grantMembership(user.userId, { plan: "ANNUAL", currentPeriodEnd: daysFromNow(300) });
+    const viewer = await requireViewer({ membership: "exempt" });
+    expect(viewer.membership).toMatchObject({ status: "ACTIVE", plan: "ANNUAL" });
+    expect((await getMembershipOverview(viewer)).renewal.allowed).toBe(false);
+    const billingPage = () => MembershipBilling({ viewer, billingPath: toRoute(PATHS.freelancer.subscription) });
+    const rendered = await renderHtml(await billingPage());
+    expectClosed(rendered);
+    expect(rendered.text).not.toMatch(/buy your next period/i);
+
+    // The contrast: once checkout opens (fixture test keys), the same page gives the date.
+    vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_closedcheckout");
+    vi.stubEnv("RAZORPAY_KEY_SECRET", "closed-checkout-secret-for-tests");
+    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "closed-checkout-webhook-secret-for-tests");
+    resetEnvCache();
+    expect(isPaymentsConfigured()).toBe(true);
+    expect((await renderHtml(await billingPage())).text).toContain("You can buy your next period from");
   });
 
   it("the billing page of a membership that ends in 2 days says renewal opens once payments do", async () => {

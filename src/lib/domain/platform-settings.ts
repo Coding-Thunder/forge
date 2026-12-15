@@ -47,8 +47,12 @@ export interface PlatformBilling {
 }
 
 export interface PlatformSupport {
+  /**
+   * Public support email (when set, shown on the contact, about and policy pages, in the public footer and in the home
+   * page's structured data; contact-form copies go here when SUPPORT_EMAIL is not set; docs/ARCHITECTURE.md §8).
+   */
   email: string | null;
-  /** Public support phone number (shown on /contact and the policy pages when set). */
+  /** Public support phone number (when set, shown on the contact, about and policy pages, in the public footer and in the home page's structured data; docs/ARCHITECTURE.md §8). */
   phone: string | null;
 }
 

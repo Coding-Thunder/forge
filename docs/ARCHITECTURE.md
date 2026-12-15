@@ -108,7 +108,7 @@ tests/
 docs/                          architecture, database, deployment, payments, operations
 ```
 
-Imports: always use the `@/` alias. Server code may import from `@/lib`, never the reverse. The one exception is `src/lib/env.ts` (server-only), which imports `describeDatabaseTarget` from `@/server/db/target` and `ProductionSafetyError` from `@/server/errors`, so `uriNamesDatabase` reads MONGODB_URI the way the driver does; neither module imports anything else from `@/lib` or a database driver. Client components must never import from `@/server` (types-only imports via `import type` are allowed).
+Imports: always use the `@/` alias. Server code may import from `@/lib`, never the reverse. The one runtime exception is `src/lib/env.ts` (server-only), which imports `describeDatabaseTarget` from `@/server/db/target` and `ProductionSafetyError` from `@/server/errors`, so `uriNamesDatabase` reads MONGODB_URI the way the driver does; neither module imports anything else from `@/lib` or a database driver. Type-only imports (`import type`) from `@/server` are also allowed in `@/lib` (for example `PublicError` in `src/lib/forms.ts`). Client components must never import from `@/server` (types-only imports via `import type` are allowed).
 
 ---
 

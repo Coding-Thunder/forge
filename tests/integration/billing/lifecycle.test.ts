@@ -172,7 +172,9 @@ describe("sendRenewalReminders", () => {
     expect(email.text).toContain(CLOSED_RENEWAL);
     expect(email.text).toContain("Open your membership page:");
     expect(email.text).not.toMatch(/renew before|Renew your membership/i);
-    expect(email.html).not.toContain("Renew your membership");
+    // The html also carries the inbox preview (preheader), which the text leaves out. "until you renew" and
+    // "renewal opens" are allowed: they say what happens, they don't invite a renewal.
+    expect(email.html).not.toMatch(/renew (?:to|now|before)\b|renew your membership/i);
   });
 
   it("invites a renewal before the end once checkout is open", async () => {

@@ -252,7 +252,8 @@ describe("createContractFromProposal", () => {
     expect(await notificationsOf(freelancer.user._id, "CONTRACT_OFFERED")).toHaveLength(0);
   });
 
-  it("sends a sample account's offer with the job's title as the hire form prefills it", async () => {
+  // The hire page's own prefill, sent through the action, is tested in pages.test.ts ("hire page").
+  it("accepts a sample account's offer whose title is contractTitleFromJob of the job's title", async () => {
     const { client, job, proposal } = await hireSetup({ isDemo: true });
     const { contractId } = await createContractFromProposal(
       client.actor,

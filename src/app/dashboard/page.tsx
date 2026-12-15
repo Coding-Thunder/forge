@@ -35,7 +35,8 @@ function quickActions(data: FreelancerDashboardDTO, readOnly: boolean): QuickAct
       icon: MailIcon,
     });
   }
-  if (data.profile.ok && data.profile.data.percent < 100 && !readOnly) {
+  // A sample account's profile can't be changed (§17), so it is never asked to complete it.
+  if (data.profile.ok && data.profile.data.percent < 100 && !readOnly && !data.isDemo) {
     const next = data.profile.data.items.find((item) => !item.done);
     actions.push({
       label: "Complete your profile",
@@ -82,7 +83,7 @@ export default async function FreelancerDashboardPage() {
       <div className="flex flex-col gap-8">
         {!data.profile.ok ? (
           <SectionError what="profile checklist" />
-        ) : data.profile.data.percent < 100 ? (
+        ) : data.profile.data.percent < 100 && !data.isDemo ? (
           <ProfileCompletionCard checklist={data.profile.data} profileHref="/dashboard/profile" readOnly={readOnly} />
         ) : null}
 

@@ -197,7 +197,8 @@ export function MembershipCheckoutPanel({
         </Alert>
       ) : null}
 
-      {membership.status === "ACTIVE" && !renewal.allowed && membership.periodEnd && renewal.opensAt ? (
+      {/* A date to buy from only while checkout is open: it may still be closed then (§18). */}
+      {checkout.open && membership.status === "ACTIVE" && !renewal.allowed && membership.periodEnd && renewal.opensAt ? (
         <Alert variant="success">
           <BadgeCheckIcon aria-hidden />
           <AlertTitle>Your membership is paid until {formatDate(membership.periodEnd)}</AlertTitle>

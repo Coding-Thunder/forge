@@ -141,16 +141,25 @@ export default async function ClientJobsPage({ searchParams }: PageProps<"/clien
             />
           )}
           empty={
-            <EmptyState
-              icon={BriefcaseBusinessIcon}
-              title={EMPTY_COPY[tab].title}
-              description={EMPTY_COPY[tab].description}
-              action={
-                <Button asChild variant={tab === "open" ? "default" : "outline"}>
-                  <Link href={toRoute("/client/jobs/create")}>Post a job</Link>
-                </Button>
-              }
-            />
+            // A sample account can't publish a job (§17), so its open tab points at reopening instead.
+            viewer.isDemo && tab === "open" ? (
+              <EmptyState
+                icon={BriefcaseBusinessIcon}
+                title={EMPTY_COPY.open.title}
+                description="Reopen a paused or closed job to receive proposals. Sample accounts can save drafts but can't publish them."
+              />
+            ) : (
+              <EmptyState
+                icon={BriefcaseBusinessIcon}
+                title={EMPTY_COPY[tab].title}
+                description={EMPTY_COPY[tab].description}
+                action={
+                  <Button asChild variant={tab === "open" ? "default" : "outline"}>
+                    <Link href={toRoute("/client/jobs/create")}>Post a job</Link>
+                  </Button>
+                }
+              />
+            )
           }
         />
         {page.totalPages > 1 ? (

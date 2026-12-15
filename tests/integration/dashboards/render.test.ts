@@ -172,6 +172,10 @@ describe("freelancer dashboard page", () => {
     expect(text).toContain("Simulated");
     expect(text).toContain("Showcase account");
     expect(text).not.toMatch(/verified/i);
+    // A sample account's profile can't be changed (§17): no checklist card and no "Complete your profile" action.
+    expect(text).not.toContain("Complete your profile");
+    expect(text).not.toContain("Add a profile photo");
+    expect(text).toContain("View your profile");
   });
 });
 
@@ -207,6 +211,26 @@ describe("client dashboard page", () => {
     expect(text).toContain("1 proposal received in the last 8 weeks, 1 this week.");
     expect(text).toContain("Kabir Menon sent a proposal");
     expect(text).not.toContain("Nothing is waiting for you");
+  });
+
+  it("asks a showcase client neither to publish a job nor to complete its profile", async () => {
+    await createPlatformSettings({ features: { showcaseLogins: true } });
+    const user = await signedInAs({ role: "CLIENT", fullName: "Asha Rao", isDemo: true, isShowcase: true });
+    // Like the seeded showcase client: a published job, no proposals in the last 8 weeks and no logo.
+    await createJob({ client: toObjectId(user.userId), title: "Data pipeline", isDemo: true });
+
+    const { html, text } = await renderDashboard("CLIENT");
+
+    expect(text).toContain("Sample accounts can save job drafts but can't publish them");
+    expect(text).not.toContain("Describe the work and publish it to freelancers");
+    expect(text).toContain("No proposals in the last 8 weeks");
+    expect(text).toContain("Invite freelancers to an open job, or reopen a paused or closed one.");
+    expect(text).not.toMatch(/publish a job/i);
+    expect(text).not.toContain("Complete your company profile");
+    // The weekly "Proposals received" empty state offers no "Post a job" button.
+    const weekly = html.slice(html.indexOf("No proposals in the last 8 weeks"), html.indexOf("Recent activity"));
+    expect(weekly.length).toBeGreaterThan(0);
+    expect(weekly).not.toContain('href="/client/jobs/create"');
   });
 
   it("offers nothing that changes data during an admin support view", async () => {
