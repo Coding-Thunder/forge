@@ -61,7 +61,7 @@ function accountStages(): PipelineStage[] {
 }
 
 /** Account checks, then the membership rule (§18): the stages every directory query runs after its profile match. */
-function listingStages(): PipelineStage[] {
+export function listingStages(): PipelineStage[] {
   return [...accountStages(), ...listedMemberStages()];
 }
 
