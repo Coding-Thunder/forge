@@ -125,7 +125,7 @@ The README's [payments section](../README.md#payments) states the position in fu
 | `S3_ACCESS_KEY` | when `STORAGE_DRIVER=s3` | none | Access key id. | Secret. |
 | `S3_SECRET_KEY` | when `STORAGE_DRIVER=s3` | none | Secret access key. | Secret. |
 | `S3_REGION` | no | `auto` | Bucket region. `auto` suits R2; for AWS set the bucket's region (for example `ap-south-1`). | |
-| `S3_PUBLIC_URL` | in production with `s3` (https) | none | Base URL for public files (avatars, logos, portfolio images): the bucket's public URL or a CDN. **Also read at build time**: `next.config.ts` derives the `next/image` remote pattern from it, so rebuild after changing it. | Set it, at build time and at run time. The page Content-Security-Policy allows images only from its origin (and the app's), so without it public images do not show. |
+| `S3_PUBLIC_URL` | in production with `s3` (https) | none | Base URL for public files (avatars, logos, portfolio images): the bucket's public URL or a CDN. **Also read at build time**: `next.config.ts` derives the `next/image` remote pattern from it, so rebuild after changing it. Public file URLs are stored with the origin they had at upload time, so changing the origin later needs a migration of the stored URLs. | Set it, at build time and at run time, before the first upload. The page Content-Security-Policy allows images only from its origin (and the app's), so without it public images do not show. |
 | `S3_FORCE_PATH_STYLE` | no | `true` when `S3_ENDPOINT` is set, otherwise `false` | Path-style bucket addressing. | As your provider requires. |
 
 ### Payments (Razorpay)
