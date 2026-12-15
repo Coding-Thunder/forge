@@ -139,7 +139,7 @@ export async function getClientJobDetail(viewer: Viewer, jobId: string): Promise
     proposalsByStatus,
     invitationsSent,
     canDelete: job.status === "DRAFT" && job.proposalCount === 0 && proposalsByStatus.WITHDRAWN === 0,
-    canEdit: !removed && (EDITABLE_JOB_STATUSES as readonly JobStatus[]).includes(job.status),
+    canEdit: !removed && (EDITABLE_JOB_STATUSES as readonly JobStatus[]).includes(job.status) && (!viewer.isDemo || job.status === "DRAFT"),
   };
 }
 
@@ -155,7 +155,10 @@ export async function getJobForEdit(viewer: Viewer, jobId: string): Promise<JobE
     title: job.title,
     status: job.status,
     isDemo: Boolean(job.isDemo),
-    canEdit: job.moderation?.status !== "REMOVED" && (EDITABLE_JOB_STATUSES as readonly JobStatus[]).includes(job.status),
+    canEdit:
+      job.moderation?.status !== "REMOVED" &&
+      (EDITABLE_JOB_STATUSES as readonly JobStatus[]).includes(job.status) &&
+      (!viewer.isDemo || job.status === "DRAFT"),
     hasProposals,
     attachments,
     values: {

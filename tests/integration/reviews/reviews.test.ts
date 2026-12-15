@@ -126,7 +126,9 @@ describe("createReview", () => {
     expect(await catchError(createReview({ ...client.actor, isDemo: false }, { contractId, rating: 5, comment: null }))).toBeInstanceOf(
       DemoRestrictedError,
     );
-    const { reviewId } = await createReview(client.actor, { contractId, rating: 5, comment: "Sample feedback." });
-    expect((await ReviewModel.findById(reviewId).orFail().lean()).isDemo).toBe(true);
+    // Every visitor shares the sample accounts, so their reviews carry a rating only.
+    expect(await catchError(createReview(client.actor, { contractId, rating: 5, comment: "Sample feedback." }))).toBeInstanceOf(DemoRestrictedError);
+    const { reviewId } = await createReview(client.actor, { contractId, rating: 5, comment: null });
+    expect(await ReviewModel.findById(reviewId).orFail().lean()).toMatchObject({ isDemo: true, comment: "" });
   });
 });

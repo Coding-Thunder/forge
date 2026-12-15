@@ -15,3 +15,19 @@ export function assertSameDataRealm(actor: Actor, entity: { isDemo: boolean }): 
   }
   throw new DemoRestrictedError("Demo accounts can only interact with samples in FORGE's simulated marketplace.");
 }
+
+/**
+ * Every visitor signs in to the same two showcase accounts (§17), so a demo
+ * account never puts new text on a public page: it can save and edit job
+ * drafts but not publish one or change a listed job, and its reviews carry a
+ * star rating only. Seeded text is the only demo text the public sees.
+ */
+export const SAMPLE_ACCOUNT_REFUSALS = {
+  publishJob: "This is a sample account in FORGE's simulated marketplace, so it can save job drafts but can't publish them. Create your own account to post a job.",
+  editListedJob: "This is a sample account in FORGE's simulated marketplace, so it can edit job drafts but not a listed job.",
+  reviewComment: "This is a sample account in FORGE's simulated marketplace, so its reviews carry a star rating only. Remove the comment to publish the rating.",
+} as const;
+
+export function assertNotSampleAccount(actor: Pick<Actor, "isDemo">, refusal: keyof typeof SAMPLE_ACCOUNT_REFUSALS): void {
+  if (actor.isDemo) throw new DemoRestrictedError(SAMPLE_ACCOUNT_REFUSALS[refusal]);
+}

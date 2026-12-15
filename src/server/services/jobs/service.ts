@@ -18,7 +18,7 @@ import { JobModel, type JobAttrs } from "@/server/models/job";
 import { JobInvitationModel } from "@/server/models/job-invitation";
 import { ProposalModel } from "@/server/models/proposal";
 import { notify } from "@/server/notifications";
-import { assertSameDataRealm } from "@/server/security/demo-guard";
+import { assertNotSampleAccount, assertSameDataRealm } from "@/server/security/demo-guard";
 import { getCategoryById, getSkillsByIds } from "@/server/services/taxonomy";
 import { invalidatePublicStatsCache } from "@/server/services/public/job-stats";
 import { attachFileContext, getOwnedFileRefs, type FileRefDTO } from "@/server/storage";
@@ -206,6 +206,7 @@ async function activeApplicants(jobId: Types.ObjectId, session: ClientSession | 
 export async function createJob(actor: Actor, input: JobFormValues, options: { publish: boolean }): Promise<JobMutationResult> {
   assertPermission(actor, "job.create", "Only client accounts can post jobs.");
   if (options.publish) {
+    assertNotSampleAccount(actor, "publishJob");
     assertVerifiedEmail(actor, "Verify your email address to publish a job. You can save it as a draft meanwhile.");
     await assertCanOpenJob(actor);
   }
@@ -255,8 +256,10 @@ export async function updateJob(actor: Actor, input: UpdateJobValues): Promise<J
   if (!(EDITABLE_JOB_STATUSES as readonly JobStatus[]).includes(job.status)) {
     throw new ConflictError("Only draft, open and paused jobs can be edited.");
   }
+  if (job.status !== "DRAFT") assertNotSampleAccount(actor, "editListedJob");
   const publishing = input.publish && job.status === "DRAFT";
   if (publishing) {
+    assertNotSampleAccount(actor, "publishJob");
     assertVerifiedEmail(actor, "Verify your email address to publish a job. You can save your changes as a draft meanwhile.");
     await assertCanOpenJob(actor);
   }
@@ -351,6 +354,7 @@ async function transition(
 /** DRAFT → OPEN. Counts against the open-job limit and marks the job's first publication. */
 export async function publishJob(actor: Actor, jobId: string): Promise<JobMutationResult> {
   assertPermission(actor, "job.manage_own", "Only client accounts can publish jobs.");
+  assertNotSampleAccount(actor, "publishJob");
   assertVerifiedEmail(actor, "Verify your email address to publish a job.");
   const job = await loadOwnedJob(actor, jobId);
   assertNotRemoved(job);

@@ -11,6 +11,7 @@ import { ClientProfileModel } from "@/server/models/client-profile";
 import { FreelancerProfileModel } from "@/server/models/freelancer-profile";
 import { ReviewModel } from "@/server/models/review";
 import { notify } from "@/server/notifications";
+import { assertNotSampleAccount } from "@/server/security/demo-guard";
 import { contractPathFor, loadContractForActor, type LeanContract } from "@/server/services/contracts/shared";
 
 /**
@@ -71,6 +72,7 @@ async function applyRating(
 export async function createReview(actor: Actor, input: CreateReviewValues): Promise<{ reviewId: string; contractId: string }> {
   if (!can(actor.role, "review.create")) throw new ForbiddenError("Only the parties of a contract can review it.");
   const { contract, party } = await loadContractForActor(actor, input.contractId);
+  if (input.comment) assertNotSampleAccount(actor, "reviewComment");
   if (contract.status !== "COMPLETED") throw new ConflictError("You can leave a review once the contract is completed.");
   const windowEnd = reviewWindowEnd(contract);
   if (!windowEnd) throw new ConflictError("Reviews are not open for this contract.");

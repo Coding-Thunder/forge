@@ -65,13 +65,14 @@ const SIMPLE_ACTIONS = {
 /** Publish, pause, reopen, close, edit and delete for one of the client's jobs. */
 export function JobStatusActions({ job, canOpen, emailVerified, variant = "buttons" }: JobStatusActionsProps) {
   const router = useRouter();
-  const { readOnly } = useViewer();
+  const { viewer, readOnly } = useViewer();
   const [isPending, startTransition] = useTransition();
   const [running, setRunning] = useState<SimpleAction | null>(null);
   const [confirm, setConfirm] = useState<"close" | "delete" | null>(null);
 
   const removed = job.moderationStatus === "REMOVED";
-  const canPublish = job.status === "DRAFT" && !removed;
+  // Sample accounts are shared by every visitor, so they keep their drafts private (§17).
+  const canPublish = job.status === "DRAFT" && !removed && !viewer?.isDemo;
   const canPause = job.status === "OPEN";
   const canReopen = (job.status === "PAUSED" || job.status === "CLOSED") && !removed;
   const canClose = job.status === "OPEN" || job.status === "PAUSED";

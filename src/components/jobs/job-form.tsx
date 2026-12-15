@@ -80,7 +80,8 @@ export function JobForm({
   emailVerified,
 }: JobFormProps) {
   const router = useRouter();
-  const { readOnly } = useViewer();
+  const { viewer, readOnly } = useViewer();
+  const sampleAccount = Boolean(viewer?.isDemo);
   const [files, setFiles] = useState<UploadedFile[]>(attachments);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -91,7 +92,7 @@ export function JobForm({
   const budgetType = useWatch({ control: form.control, name: "budgetType" });
 
   const isDraft = mode === "create" || status === "DRAFT";
-  const canPublish = allowance.canOpen && emailVerified;
+  const canPublish = allowance.canOpen && emailVerified && !sampleAccount;
 
   function setAttachments(next: UploadedFile[]) {
     setFiles(next);
@@ -126,8 +127,16 @@ export function JobForm({
   const skillOptions = options.skills.map((skill) => ({ value: skill.id, label: skill.name, group: skill.categoryName }));
 
   return (
-    <form onSubmit={submit(isDraft ? "publish" : "save")} noValidate className="space-y-6">
-      {isDraft && !allowance.canOpen ? (
+    <form onSubmit={submit(isDraft ? (sampleAccount ? "draft" : "publish") : "save")} noValidate className="space-y-6">
+      {sampleAccount ? (
+        <Alert>
+          <AlertTitle>This is a sample account</AlertTitle>
+          <AlertDescription>
+            Every visitor shares the sample accounts in FORGE&apos;s simulated marketplace, so they can save job drafts but can&apos;t publish them. Create your own
+            account to post a job.
+          </AlertDescription>
+        </Alert>
+      ) : isDraft && !allowance.canOpen ? (
         <Alert>
           <AlertTitle>You can save this job as a draft</AlertTitle>
           <AlertDescription>
@@ -142,7 +151,7 @@ export function JobForm({
           </AlertDescription>
         </Alert>
       ) : null}
-      {isDraft && !emailVerified ? (
+      {isDraft && !emailVerified && !sampleAccount ? (
         <Alert>
           <AlertTitle>Verify your email to publish</AlertTitle>
           <AlertDescription>You can save a draft now. Publishing needs a verified email address; the link is in the email we sent you.</AlertDescription>
@@ -303,7 +312,7 @@ export function JobForm({
             </SubmitButton>
           </>
         ) : (
-          <SubmitButton pending={intent === "save"} pendingLabel="Saving" disabled={isPending}>
+          <SubmitButton pending={intent === "save"} pendingLabel="Saving" disabled={isPending || sampleAccount}>
             Save changes
           </SubmitButton>
         )}

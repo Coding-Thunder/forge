@@ -135,7 +135,7 @@ export default async function ClientJobsPage({ searchParams }: PageProps<"/clien
                 title: job.title,
                 status: job.status,
                 moderationStatus: job.moderationStatus,
-                canEdit: job.moderationStatus !== "REMOVED" && ["DRAFT", "OPEN", "PAUSED"].includes(job.status),
+                canEdit: job.moderationStatus !== "REMOVED" && (viewer.isDemo ? job.status === "DRAFT" : ["DRAFT", "OPEN", "PAUSED"].includes(job.status)),
                 canDelete: job.status === "DRAFT" && job.proposalCount === 0,
               }}
             />

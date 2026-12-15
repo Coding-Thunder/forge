@@ -31,7 +31,11 @@ export default async function EditJobPage({ params }: PageProps<"/client/jobs/[i
         <EmptyState
           icon={LockIcon}
           title="This job can't be edited"
-          description="Only draft, open and paused jobs can be edited. Reopen a closed job first, or post a new job."
+          description={
+            viewer.isDemo && job.status !== "DRAFT"
+              ? "This is a sample account in FORGE's simulated marketplace, so it can edit job drafts but not a listed job."
+              : "Only draft, open and paused jobs can be edited. Reopen a closed job first, or post a new job."
+          }
           action={
             <Button asChild variant="outline">
               <Link href={toRoute(`/client/jobs/${job.id}`)}>Back to the job</Link>

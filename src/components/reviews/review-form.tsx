@@ -101,7 +101,7 @@ export interface ReviewFormProps {
 /** A star rating and an optional comment, published once per contract and party. */
 export function ReviewForm({ contractId, otherPartyName, reviewing }: ReviewFormProps) {
   const router = useRouter();
-  const { readOnly } = useViewer();
+  const { viewer, readOnly } = useViewer();
   const [isPending, startTransition] = useTransition();
   const form = useForm<CreateReviewInput, unknown, CreateReviewValues>({
     resolver: zodResolver(createReviewSchema),
@@ -117,20 +117,25 @@ export function ReviewForm({ contractId, otherPartyName, reviewing }: ReviewForm
   return (
     <form onSubmit={form.handleSubmit(onValid)} noValidate className="space-y-4">
       <RatingInput control={form.control} disabled={readOnly} />
-      <TextareaField
-        control={form.control}
-        name="comment"
-        label="Comment"
-        optional
-        description={
-          reviewing === "FREELANCER"
-            ? `What was it like to work with ${otherPartyName}? Your review appears on their public profile and counts toward their rating.`
-            : `What was it like to work with ${otherPartyName}? Your review counts toward their rating as a client.`
-        }
-        rows={4}
-        maxLength={REVIEW_COMMENT_MAX}
-        disabled={readOnly}
-      />
+      {viewer?.isDemo ? (
+        // Every visitor shares the sample accounts, so their reviews never add text to a public page (§17).
+        <p className="type-caption text-muted-foreground">This is a sample account in FORGE&apos;s simulated marketplace, so its reviews carry a star rating only.</p>
+      ) : (
+        <TextareaField
+          control={form.control}
+          name="comment"
+          label="Comment"
+          optional
+          description={
+            reviewing === "FREELANCER"
+              ? `What was it like to work with ${otherPartyName}? Your review appears on their public profile and counts toward their rating.`
+              : `What was it like to work with ${otherPartyName}? Your review counts toward their rating as a client.`
+          }
+          rows={4}
+          maxLength={REVIEW_COMMENT_MAX}
+          disabled={readOnly}
+        />
+      )}
       <FormRootError control={form.control} />
       <div className="flex justify-end">
         <SubmitButton pending={isPending} pendingLabel="Publishing">

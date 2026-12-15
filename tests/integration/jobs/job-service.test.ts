@@ -4,6 +4,7 @@ import type { JobFormValues } from "@/lib/validation/jobs";
 import { withTransaction } from "@/server/db/transaction";
 import {
   ConflictError,
+  DemoRestrictedError,
   EmailNotVerifiedError,
   ForbiddenError,
   NotFoundError,
@@ -189,11 +190,25 @@ describe("createJob and publishJob", () => {
     expect(await JobModel.countDocuments({ client: client.user._id, status: "OPEN" })).toBe(1);
   });
 
-  it("creates sample jobs for demo accounts", async () => {
+  it("lets sample accounts keep drafts but never publish a job or change a listed one", async () => {
     const demo = await clientMember({ isDemo: true });
     const taxonomy = await createJobTaxonomy();
-    const result = await createJob(demo.actor, jobValues(taxonomy), { publish: true });
-    expect((await jobById(result.jobId)).isDemo).toBe(true);
+    expect(await catchError(createJob(demo.actor, jobValues(taxonomy), { publish: true }))).toBeInstanceOf(DemoRestrictedError);
+    expect(await JobModel.countDocuments({ client: demo.user._id })).toBe(0);
+
+    const draft = await createJob(demo.actor, jobValues(taxonomy), { publish: false });
+    expect(await jobById(draft.jobId)).toMatchObject({ isDemo: true, status: "DRAFT" });
+    await updateJob(demo.actor, updateValues(draft.jobId, taxonomy, { title: "A sample draft, edited" }));
+    expect(await catchError(updateJob(demo.actor, updateValues(draft.jobId, taxonomy, {}, true)))).toBeInstanceOf(DemoRestrictedError);
+    expect(await catchError(publishJob(demo.actor, draft.jobId))).toBeInstanceOf(DemoRestrictedError);
+    expect(await jobById(draft.jobId)).toMatchObject({ status: "DRAFT", title: "A sample draft, edited" });
+
+    // A seeded listed job keeps its text: pausing and reopening still work.
+    const listed = await createJobRecord({ client: demo.user._id, isDemo: true });
+    expect(await catchError(updateJob(demo.actor, updateValues(listed._id, taxonomy)))).toBeInstanceOf(DemoRestrictedError);
+    await pauseJob(demo.actor, listed._id.toHexString());
+    await reopenJob(demo.actor, listed._id.toHexString());
+    expect(await jobById(listed._id)).toMatchObject({ status: "OPEN", title: listed.title });
   });
 
   it("treats other people's jobs as missing and other roles as forbidden", async () => {
