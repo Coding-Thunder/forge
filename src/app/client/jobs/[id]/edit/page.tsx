@@ -56,9 +56,11 @@ export default async function EditJobPage({ params }: PageProps<"/client/jobs/[i
       <PageHeader
         title="Edit job"
         description={
-          job.status === "DRAFT"
-            ? "Finish the draft, then publish it when you are ready."
-            : "Freelancers who already applied are told when the title, description, budget, scope or skills change."
+          job.status !== "DRAFT"
+            ? "Freelancers who already applied are told when the title, description, budget, scope or skills change."
+            : viewer.isDemo
+              ? "Finish the draft. Sample accounts can save drafts but can't publish them."
+              : "Finish the draft, then publish it when you are ready."
         }
         breadcrumbs={breadcrumbs}
       />

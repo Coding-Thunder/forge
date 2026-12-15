@@ -86,7 +86,7 @@ export default async function FreelancerProfilePage() {
           <AlertDescription>
             <p>
               Your profile isn&apos;t listed in the freelancer directory, search or featured freelancers while you don&apos;t have an
-              active membership. Anyone with a direct link to it can still open it.{" "}
+              active membership. Members with a direct link to it can still open it.{" "}
               <Link href={membershipHref("/dashboard/profile")} className="font-medium underline underline-offset-2">
                 {isPaymentsConfigured() ? "Become a member" : "About membership"}
               </Link>

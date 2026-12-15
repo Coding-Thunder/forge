@@ -17,10 +17,12 @@ import { InviteCandidateButton } from "./invite-candidate-button";
 export interface InvitePanelProps {
   result: InviteCandidatesResult;
   emailVerified: boolean;
+  /** A sample account's draft: it can't be published (§17), so the panel doesn't suggest it. */
+  sampleDraft?: boolean;
 }
 
 /** "Invite freelancers" on the job page: public freelancers matching the job's skills or a search. */
-export function InvitePanel({ result, emailVerified }: InvitePanelProps) {
+export function InvitePanel({ result, emailVerified, sampleDraft = false }: InvitePanelProps) {
   const { job, query, candidates } = result;
   const canInvite = job.acceptingInvites && emailVerified;
 
@@ -28,7 +30,10 @@ export function InvitePanel({ result, emailVerified }: InvitePanelProps) {
     <div className="space-y-4">
       {!job.acceptingInvites ? (
         <Alert>
-          <AlertDescription>Invitations can only be sent while the job is open. Publish or reopen it to invite freelancers.</AlertDescription>
+          <AlertDescription>
+            Invitations can only be sent while the job is open.{" "}
+            {sampleDraft ? "Sample accounts can save drafts but can't publish them." : "Publish or reopen it to invite freelancers."}
+          </AlertDescription>
         </Alert>
       ) : null}
       {job.acceptingInvites && !emailVerified ? (

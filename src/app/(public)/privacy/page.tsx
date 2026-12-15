@@ -59,12 +59,11 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
             attempts and prevent abuse, a record of the emails we send you, and an audit log of important actions, such as staff
             actions on accounts and support views, with the IP address and browser they came from.
           </li>
-          {facts?.milestonePaymentsMode === "RAZORPAY" ? (
-            <li>
-              <strong>Payouts:</strong> when a freelancer requests a withdrawal, the payout details they enter (such as a UPI ID or bank
-              account). They are stored encrypted and shown only in masked form, except to the FORGE staff who process the payout.
-            </li>
-          ) : null}
+          <li>
+            <strong>Payouts:</strong> if you request a withdrawal, the payout details you enter (such as a UPI ID or bank account).
+            They are stored encrypted and shown in masked form. Only Super Admins can open the full details to send a payout, and each
+            time they do it is recorded.
+          </li>
         </ul>
       ),
     },

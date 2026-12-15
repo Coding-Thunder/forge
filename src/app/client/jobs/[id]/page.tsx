@@ -96,6 +96,8 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
     tab === "invite" ? searchInviteCandidates(viewer, job.id, { q: single(query.q), params: pageParams }) : Promise.resolve(null),
   ]);
 
+  // Sample accounts can't publish a draft (§17), so the page doesn't tell them to.
+  const sampleDraft = viewer.isDemo && job.status === "DRAFT";
   const activeProposals = job.proposalsByStatus.SUBMITTED + job.proposalsByStatus.SHORTLISTED;
   const totalApplicants = Object.entries(job.proposalsByStatus)
     .filter(([key]) => key !== "WITHDRAWN")
@@ -142,7 +144,7 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
             </AlertDescription>
           </Alert>
         ) : null}
-        {(job.status === "DRAFT" || job.status === "PAUSED" || job.status === "CLOSED") && !allowance.canOpen && job.moderationStatus !== "REMOVED" ? (
+        {(job.status === "DRAFT" || job.status === "PAUSED" || job.status === "CLOSED") && !allowance.canOpen && !sampleDraft && job.moderationStatus !== "REMOVED" ? (
           <Alert>
             <AlertDescription>
               You have {pluralize(allowance.openJobsCount, "open job")}, the most a member can have open at once. Close or pause another job to
@@ -250,7 +252,9 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
                     ? "Choose another status to see the rest of the applicants."
                     : job.status === "OPEN"
                       ? "Proposals appear here as freelancers apply. Invite freelancers whose skills match to get started sooner."
-                      : "Publish or reopen the job so freelancers can apply."
+                      : sampleDraft
+                        ? "Sample accounts can save drafts but can't publish them."
+                        : "Publish or reopen the job so freelancers can apply."
                 }
                 action={
                   status === "all" && job.status === "OPEN" ? (
@@ -273,7 +277,7 @@ export default async function ClientJobPage({ params, searchParams }: PageProps<
           </div>
         ) : null}
 
-        {tab === "invite" && invite ? <InvitePanel result={invite} emailVerified={viewer.emailVerified} /> : null}
+        {tab === "invite" && invite ? <InvitePanel result={invite} emailVerified={viewer.emailVerified} sampleDraft={sampleDraft} /> : null}
       </div>
 
       {review ? <ProposalDrawer review={review} closeHref={hrefWith(job.id, query, { proposal: null })} /> : null}
