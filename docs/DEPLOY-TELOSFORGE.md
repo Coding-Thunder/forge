@@ -53,7 +53,7 @@ Facts about App Platform's screens, plans and defaults are not part of this repo
 3. Port: `pnpm start` listens on `0.0.0.0` on the port in `PORT`. Check in the DigitalOcean control panel which HTTP port the component routes traffic to and whether the platform passes it as `PORT`; if it does not, add `PORT` with that number as an app-level variable.
 4. Health check: HTTP path `/api/health` (200 when the app reaches MongoDB, 503 when it does not).
 5. Environment variables: add every variable from §4 as an **app-level** environment variable with scope **Run and build time**, and tick **Encrypt** for the secrets (`MONGODB_URI`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY` or `SMTP_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and the Razorpay keys later). The build reads only `S3_PUBLIC_URL` (image domains are computed while building); one scope for everything keeps build and run in step. Include `CLIENT_IP_HEADER=do-connecting-ip` (§4). Values in your local `.env` or `.env.local` never reach App Platform. Check in the DigitalOcean control panel whether saving variables starts a new deployment; the running app only sees new values after one.
-6. Set them all at once. The server checks the environment when it starts: it first reports missing `APP_URL`, `MONGODB_URI` or `BETTER_AUTH_SECRET`, and once those exist it reports the production rules (`EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `CRON_SECRET` is required, `APP_URL` must be https). The deploy log names the variables, never their values.
+6. Set them all at once. The server checks the environment when it starts: it first reports missing `APP_URL`, `MONGODB_URI` or `BETTER_AUTH_SECRET`, and once those exist it reports the production rules (`EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `CRON_SECRET` is required, `APP_URL` must be https, `S3_PUBLIC_URL` is required and must be https, `MONGODB_DB_NAME` is required unless `MONGODB_URI` names the database). The deploy log names the variables, never their values.
 7. Storage: a DigitalOcean Spaces bucket is the S3 store. Set `S3_ENDPOINT` (the Spaces endpoint, an https origin), `S3_REGION` (the bucket's region), `S3_BUCKET`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` (a Spaces access key pair) and `S3_PUBLIC_URL` (the bucket's public URL or its CDN endpoint); check the exact values in the DigitalOcean control panel. FORGE uploads objects without an ACL: objects under `public/` (avatars, logos, portfolio images) must be readable at `S3_PUBLIC_URL`, and objects under `private/` must stay private (FORGE hands out 5-minute presigned links after an access check). Check in the DigitalOcean control panel how to allow public reads for the `public/` prefix only. §7 checks both.
 8. Domains: add `telosforge.in` and `www.telosforge.in` to the app, create the DNS records the control panel shows (§5), and make `www` redirect permanently to `https://telosforge.in`. Check in the DigitalOcean control panel that the certificate is active and how the redirect is set up.
 9. Maintenance cron (hourly): nothing in this repository schedules it on App Platform. Schedule this request every hour:
@@ -69,7 +69,7 @@ Facts about App Platform's screens, plans and defaults are not part of this repo
 **Option B: your own server**
 
 1. Ubuntu 24.04 (or similar) with Node.js 22 and pnpm 10; a non-root user.
-2. `pnpm install --frozen-lockfile --prod=false && pnpm build` (the build needs the devDependencies), then run `pnpm start -p 3000 -H 127.0.0.1` under systemd or PM2, with the production variables from §4 in the service's environment (the build already copied `public/` and `.next/static/` into the standalone folder).
+2. `pnpm install --frozen-lockfile && pnpm build`, then run `pnpm start -p 3000 -H 127.0.0.1` under systemd or PM2, with the production variables from §4 in the service's environment (the build already copied `public/` and `.next/static/` into the standalone folder).
 3. Caddy or Nginx in front: HTTPS for `telosforge.in` (Let's Encrypt), a permanent redirect from `www.telosforge.in` and from http to `https://telosforge.in`, `X-Forwarded-For` and `X-Forwarded-Proto` forwarded, request body limit at least 12 MB (uploads are up to 10 MB). Leave `CLIENT_IP_HEADER` unset (FORGE then uses the right-most `X-Forwarded-For` entry, the one your proxy appends), or set it to a header your proxy overwrites on every request.
 4. Cron: `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://telosforge.in/api/cron/maintenance` hourly (or `NODE_ENV=production pnpm maintenance:run --allow-remote` from the server with the production environment; it needs the devDependencies, `tsx`, installed).
 5. Allow the server's IP address in MongoDB Atlas network access.
@@ -99,10 +99,10 @@ The domain is configured in exactly one place, `APP_URL`; authentication, cookie
 
 | Variable | Production value |
 |---|---|
-| `NODE_ENV` | do not add it: `next build` and the standalone server behind `pnpm start` set `production` themselves. Present while dependencies install, it makes pnpm skip the devDependencies that the build (`tailwindcss`, `typescript`) and the `pnpm` scripts (`tsx`) need |
+| `NODE_ENV` | do not add it: `next build` and the standalone server behind `pnpm start` set `production` themselves |
 | `APP_URL` | `https://telosforge.in` |
 | `MONGODB_URI` | the Atlas connection string (`mongodb+srv://…`), from the secret store |
-| `MONGODB_DB_NAME` | `forge` (or the database name you choose) |
+| `MONGODB_DB_NAME` | `forge` (or the database name you choose). Required unless `MONGODB_URI` names the database; Atlas's default connection string (`…/?retryWrites=…`) names none |
 | `BETTER_AUTH_SECRET` | generated in §2 |
 | `CRON_SECRET` | generated in §2 |
 | `EMAIL_TRANSPORT` | `resend` (or `smtp` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`) |
@@ -111,16 +111,16 @@ The domain is configured in exactly one place, `APP_URL`; authentication, cookie
 | `SUPPORT_EMAIL` | `support@telosforge.in` |
 | `STORAGE_DRIVER` | `s3` |
 | `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | from the storage provider; `S3_ENDPOINT` (and, if the provider needs it, `S3_FORCE_PATH_STYLE`) for providers other than AWS, such as Spaces (§3 Option A, step 7) or R2 |
-| `S3_PUBLIC_URL` | the public base URL for public files (bucket URL or CDN). **Must also be present at build time**: image domains are computed when building. |
+| `S3_PUBLIC_URL` | the public base URL for public files (bucket URL or CDN), an https URL. **Must also be present at build time**: image domains are computed when building. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | leave unset until Razorpay issues live keys (§8); then the live values (`rzp_live_…`), encrypted. Never test keys. |
 | `RAZORPAY_LIVE_CHECKOUT_ENABLED` | unset (default `false`) until the merchant account is activated and the webhook is set up (§8); then `true` |
 | `CLIENT_IP_HEADER` | `do-connecting-ip` on App Platform (Option A); unset behind your own proxy (Option B) and on Vercel (Option C). Rate limits (FORGE's and Better Auth's) then read the visitor's address only from that header and ignore `X-Forwarded-For`. Safe only because the platform sets that header itself on every request; §7 checks that it arrives. |
 | `LOG_LEVEL` | `info` |
 | Never set in production | `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION`, `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL`, `DEMO_SHOWCASE_PASSWORD` |
 
-The server validates the environment at start and refuses to run with an http `APP_URL`, the dev email outbox, local file storage or a missing `CRON_SECRET` in production.
+The server validates the environment at start and refuses to run in production with an http `APP_URL`, the dev email outbox, local file storage, a missing `CRON_SECRET`, a missing or http `S3_PUBLIC_URL`, or no database name (`MONGODB_DB_NAME` unset and none in the `MONGODB_URI` path).
 
-Pages carry a Content-Security-Policy, set at request time from these variables (`src/server/security/csp.ts`): the app itself, Razorpay Checkout's script, frames, API and images, and images from the `S3_PUBLIC_URL` origin. Changing `S3_PUBLIC_URL` therefore needs a redeploy (and a rebuild, for the image domains). Choose its origin before the first upload and keep it: each public file's URL is stored with the origin it had at upload time, so after a change earlier avatars, logos and portfolio images stop showing unless the stored URLs are migrated (or the old origin keeps serving the files and stays in the policy). Set it: without it, public images (avatars, logos, portfolio images) go through `/api/files` to signed storage URLs, whose origin the policy does not allow, so they would not show.
+Pages carry a Content-Security-Policy, set at request time from these variables (`src/server/security/csp.ts`): the app itself, Razorpay Checkout's script, frames, API and images, and images from the `S3_PUBLIC_URL` origin. Changing `S3_PUBLIC_URL` therefore needs a redeploy (and a rebuild, for the image domains). Choose its origin before the first upload and keep it: each public file's URL is stored with the origin it had at upload time, so after a change earlier avatars, logos and portfolio images stop showing unless the stored URLs are migrated (or the old origin keeps serving the files and stays in the policy). It is required: the server refuses to start without it. The policy allows public images only from its origin; without it, public images (avatars, logos, portfolio images) would go through `/api/files` to signed storage URLs, which the policy blocks.
 
 Authentication is email and password (Better Auth). There are no OAuth providers, so there are no OAuth callback URLs to register, and `NEXTAUTH_URL`/`BETTER_AUTH_URL` are not used: the base URL and trusted origin come from `APP_URL`.
 
@@ -138,10 +138,10 @@ HTTPS: FORGE sends `Strict-Transport-Security` with `includeSubDomains`, so ever
 
 ## 6. Production database (operator only, after your authorization) **[you]**
 
-Run these once, from a trusted machine, in a fresh clone that has **no** local env file, with the production variables from §4 exported in the shell (shell variables take precedence, and a clean clone avoids picking up development values). Do not export `NODE_ENV`: it is given per command below, and `--prod=false` keeps the devDependencies (`tsx` runs the scripts) even if it is set:
+Run these once, from a trusted machine, in a fresh clone that has **no** local env file, with the production variables from §4 exported in the shell (shell variables take precedence, and a clean clone avoids picking up development values). Do not export `NODE_ENV`; it is given per command below:
 
 ```bash
-pnpm install --frozen-lockfile --prod=false
+pnpm install --frozen-lockfile
 NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your Name" --allow-remote
 ```
@@ -156,7 +156,7 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 1. Deploy (after you authorize the push and deployment).
 2. Open `https://telosforge.in/api/health`: HTTP 200 with `"status": "ok"` and `"database": "up"` (503 "degraded" means the database is unreachable: check `MONGODB_URI` and Atlas network access).
 3. Sign in as the Super Admin. In **Admin → Settings** fill in the legal business name, registered address, GSTIN (if registered), support email and support phone; the "Website verification readiness" checklist there shows what is missing. Confirm **"Show demo data" is off**. `db:init` creates the production settings with it off (and a production server creating them would too); if it shows on, for example because the settings were copied from another database, switch it off and save. The production database holds no demo data, so the simulated-marketplace banner and the sample-listing notes stay hidden either way, but the switch must still be off. Leave "Showcase sign-ins" off. Once your legal adviser has reviewed the terms, privacy, refund and shipping pages, switch on **"Legal pages reviewed"** under "Legal pages" (Super Admin only, recorded in the audit log); until then those pages show the "Draft — pending legal review" notice and the readiness checklist lists the review as missing. The default seller name "FORGE" is the brand: until you enter the registered legal name, the public pages show no legal name and the checklist lists it as missing.
-4. **Admin → Payments** shows the payment configuration status: "Payments are not configured" until §8. `pnpm razorpay:check`, run with the production variables, prints the same report without any network call.
+4. **Admin → Payments** shows the payment configuration status: "Payments are not configured" until §8. `NODE_ENV=production pnpm razorpay:check`, run like the commands in §6 (the production variables exported), prints the same report without any network call. Without `NODE_ENV=production` it reports the state of a development process instead, where live keys show as `live-keys-ignored`.
 5. Register a test freelancer account with a real mailbox: the verification email arrives from `no-reply@telosforge.in` and its link points at `https://telosforge.in`.
 6. Check `https://telosforge.in/robots.txt` and `https://telosforge.in/sitemap.xml` (public pages only).
 7. Client address (Option A): open `https://telosforge.in/api/auth/get-session` once, then search the app's runtime logs (check in the DigitalOcean control panel where they are) for `could not determine a client IP`. If that line appears, requests arrive without the `do-connecting-ip` header and every visitor shares one rate-limit bucket: find the header the platform does set, or remove `CLIENT_IP_HEADER`, and redeploy.

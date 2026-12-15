@@ -51,7 +51,7 @@ The three Razorpay keys are set together or not at all; env validation names the
 - Test keys (`rzp_test_…`) appear only as the automated tests' fixtures, against the local simulator (section 15). FORGE accepts the prefix so the tests run the same code path as production, and records what they create as `TEST`. Members never see environment wording (checkout, the status page, payment history, invoices and receipt emails look the same); admin pages label every record's environment (Live, Test mode, Off-platform), and staff see it on invoices.
 - The Live Mode webhook (section 8) has its own secret, `RAZORPAY_WEBHOOK_SECRET`.
 
-### The four states
+### The five states
 
 `razorpayState()` decides what the site offers. Admin → Payments shows the state and the next step.
 
@@ -194,6 +194,8 @@ The maintenance run, in this order: expires ended memberships, sends one renewal
 
 `pnpm razorpay:check` reports how the environment it is given configures Razorpay, **without any network call** and without touching the database: the state from `razorpayState()` with its explanation and next step, the key mode (test, live or none; never any part of a key), whether the webhook secret is set, the webhook URL to register (`absoluteUrl("/api/webhooks/razorpay")`) and the events to enable. Admin → Payments shows the same report for the running deployment.
 
+Like every CLI script, it runs as development unless `NODE_ENV` is set. To check the production configuration, run `NODE_ENV=production pnpm razorpay:check` with the production variables exported, as for `db:init` (`docs/DEPLOY-TELOSFORGE.md` §6). Without `NODE_ENV=production` it reports the state of a development process instead: live keys show as `live-keys-ignored` and test keys as `ready`.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The report was printed (whatever the state). |
@@ -257,7 +259,7 @@ When a checkout has not finished in FORGE (the webhook never arrived, for exampl
 | Symptom | Likely cause and fix |
 | --- | --- |
 | "Checkout is not open yet" in development | Expected: development has no Razorpay keys, and live keys are ignored outside production. Grant complimentary months to try member features; checkout itself is tested against the simulator (section 15). |
-| "Checkout is not open yet" in production | No live keys yet (Admin → Payments says "Payments are not configured"), or `RAZORPAY_LIVE_CHECKOUT_ENABLED` is not `true`. Set the keys, then the flag once the merchant account and webhook are confirmed, and redeploy. |
+| "Checkout is not open yet" in production | No live keys yet (Admin → Payments says "Payments are not configured"); test keys on the production host (Admin → Payments says "Test keys are ignored here": production uses live keys only, so remove them); or `RAZORPAY_LIVE_CHECKOUT_ENABLED` is not `true`. Set the live keys, then the flag once the merchant account and webhook are confirmed, and redeploy. |
 | "Content Security Policy" errors in the browser console on the checkout | The page policy (`src/server/security/csp.ts`) blocks an address Razorpay Checkout uses. Set `RAZORPAY_LIVE_CHECKOUT_ENABLED` back to false and redeploy, then have the policy updated for the blocked address (`docs/DEPLOY-TELOSFORGE.md` §8 step 7). |
 | Startup fails naming a `RAZORPAY_*` variable | Keys set partly, a malformed key id, or a simulator override in production or with live keys. Fix the named variable. |
 | Payments stay "being confirmed" | The webhook is not reaching FORGE. Reconciliation settles such checkouts within the hour (or at once with "Check again"), but fix the cause: check the URL, the secret and the enabled events in the Dashboard, and the last webhook time in Admin → Payments. |
@@ -275,9 +277,9 @@ No step uses test keys or Razorpay test mode. `docs/DEPLOY-TELOSFORGE.md` §8 ha
 1. Site live on its domain with the legal and contact pages (see `docs/DEPLOY-TELOSFORGE.md` §7 and §8).
 2. Razorpay website verification approved, the merchant account activated and live keys issued.
 3. Live Mode webhook created with the URL, its own secret and the five events above; automatic capture enabled.
-4. `RAZORPAY_KEY_ID` (`rzp_live_…`), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and `CRON_SECRET` set as the hosting platform's encrypted environment variables; no `RAZORPAY_API_BASE_URL` or `RAZORPAY_CHECKOUT_URL`. Admin → Payments says "checkout closed".
+4. `RAZORPAY_KEY_ID` (`rzp_live_…`), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and `CRON_SECRET` set as the hosting platform's encrypted environment variables; no `RAZORPAY_API_BASE_URL` or `RAZORPAY_CHECKOUT_URL`. Admin → Payments says "Checkout is not open yet" (badge "Checkout closed").
 5. Hourly cron calling `/api/cron/maintenance` with the bearer token.
-6. `RAZORPAY_LIVE_CHECKOUT_ENABLED=true` and redeploy. Admin → Payments says "ready".
+6. `RAZORPAY_LIVE_CHECKOUT_ENABLED=true` and redeploy. Admin → Payments says "Checkout is open" (badge "Checkout open").
 7. Before the first real purchase, open the real checkout once with the browser console open, as an account without a membership: Razorpay's window opens, the console shows no "Content Security Policy" errors, and closing the window charges nothing.
 8. One small real membership purchase: the membership activates, the receipt and invoice arrive, the webhook shows as received. Refund it from Admin → Payments and confirm access ends.
 

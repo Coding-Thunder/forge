@@ -21,11 +21,9 @@ How to run FORGE in production on DigitalOcean App Platform (the host chosen for
 ## 2. Build
 
 ```bash
-pnpm install --frozen-lockfile --prod=false
+pnpm install --frozen-lockfile
 pnpm build
 ```
-
-`--prod=false` keeps the devDependencies the build needs (`tailwindcss`, `typescript`) even when `NODE_ENV=production` is set in the shell, which otherwise makes pnpm skip them.
 
 - The build needs no database and no secrets: every route renders at request time, and `src/instrumentation.ts` skips its checks while building.
 - One exception: `S3_PUBLIC_URL` must be set when you build, because `next.config.ts` turns it into the `next/image` remote pattern. Rebuild after changing it.
@@ -96,7 +94,7 @@ FORGE's rate limits (sign-in, sign-up, password reset, the contact form and the 
 
 - `GET /api/health` answers 200 with `{ "status": "ok", "database": "up", "time": "…" }`, or 503 with `"status": "degraded"` and `"database": "down"` when MongoDB cannot be reached or does not answer a ping. Use it for uptime checks. It shows no configuration or version details.
 - Every response carries the headers set in `next.config.ts`: `Strict-Transport-Security` (two years, `includeSubDomains`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy`; `X-Powered-By` is off. Because of `includeSubDomains`, every subdomain you serve must use HTTPS.
-- Pages carry a `Content-Security-Policy` in production builds (a real deployment, and local production builds such as the E2E suite; not `next dev`, whose Fast Refresh needs eval). The request proxy sets it (`src/proxy.ts`, built by `src/server/security/csp.ts` from the runtime configuration): `default-src 'self'`; scripts from the app (inline scripts allowed, which Next.js needs) and the Razorpay Checkout origin; frames from `https://api.razorpay.com` and `https://checkout.razorpay.com`; requests to the app, `https://api.razorpay.com` and `https://lumberjack.razorpay.com`; images from the app, `data:`, `blob:`, the `S3_PUBLIC_URL` origin and `https://*.razorpay.com`; inline styles; fonts from the app; no plugins (`object-src 'none'`); `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. API routes and static files carry none; files served through `/api/files` carry their own restrictive policy (`default-src 'none'`, sandboxed). Images load only from the app and the `S3_PUBLIC_URL` origin, so set `S3_PUBLIC_URL` in production: without it, public images are redirected to signed storage URLs, which the policy blocks. Private files open by following a link, which the policy does not restrict. Before the first real purchase, open the real checkout once and check the browser console for CSP errors (section 7).
+- Pages carry a `Content-Security-Policy` in production builds (a real deployment, and local production builds such as the E2E suite; not `next dev`, whose Fast Refresh needs eval). The request proxy sets it (`src/proxy.ts`, built by `src/server/security/csp.ts` from the runtime configuration): `default-src 'self'`; scripts from the app (inline scripts allowed, which Next.js needs) and the Razorpay Checkout origin; frames from `https://api.razorpay.com` and `https://checkout.razorpay.com`; requests to the app, `https://api.razorpay.com` and `https://lumberjack.razorpay.com`; images from the app, `data:`, `blob:`, the `S3_PUBLIC_URL` origin and `https://*.razorpay.com`; inline styles; fonts from the app; no plugins (`object-src 'none'`); `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. API routes and static files carry none; files served through `/api/files` carry their own restrictive policy (`default-src 'none'`, sandboxed). Images load only from the app and the `S3_PUBLIC_URL` origin. `S3_PUBLIC_URL` is required in production and the server refuses to start without it; without it, public images would be redirected to signed storage URLs, which the policy blocks. Private files open by following a link, which the policy does not restrict. Before the first real purchase, open the real checkout once and check the browser console for CSP errors (section 7).
 
 ## 4. Hosting secrets and environment
 
@@ -104,10 +102,10 @@ Production values live only in the hosting platform's environment settings and s
 
 | Variable | Production value |
 | --- | --- |
-| `NODE_ENV` | do not add it: `next build` and the standalone server behind `pnpm start` set `production` themselves. Present while dependencies install, it makes pnpm skip devDependencies |
+| `NODE_ENV` | do not add it: `next build` and the standalone server behind `pnpm start` set `production` themselves |
 | `APP_URL` | Your https origin, for example `https://telosforge.in` |
 | `MONGODB_URI` | **Secret.** The replica-set connection string (`mongodb+srv://…`) |
-| `MONGODB_DB_NAME` | The database name, for example `forge` |
+| `MONGODB_DB_NAME` | The database name, for example `forge`. Required unless `MONGODB_URI` names the database (`…/forge?…`); Atlas's default connection string (`…/?retryWrites=…`) names none |
 | `BETTER_AUTH_SECRET` | **Secret.** At least 32 characters (`openssl rand -base64 48`). Keep it stable: changing it signs everyone out and makes stored payout details unreadable. |
 | `CRON_SECRET` | **Secret.** At least 24 characters (`openssl rand -hex 32`) |
 | `EMAIL_TRANSPORT` | `resend` or `smtp` |
@@ -117,14 +115,14 @@ Production values live only in the hosting platform's environment settings and s
 | `STORAGE_DRIVER` | `s3` |
 | `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | From the storage provider (the access keys are **secret**) |
 | `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE` | Only for providers other than AWS |
-| `S3_PUBLIC_URL` | Public base URL for public files; set at build time too |
+| `S3_PUBLIC_URL` | Public base URL for public files, an https URL (required); set at build time too |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Unset until Razorpay issues live keys; then the live values (`rzp_live_…`; secret and webhook secret are **secret**). Never test keys. |
 | `RAZORPAY_LIVE_CHECKOUT_ENABLED` | Unset (default `false`) until the merchant account is activated and the webhook is set up (section 7); then `true` |
 | `CLIENT_IP_HEADER` | `do-connecting-ip` on DigitalOcean App Platform; unset behind your own proxy (or a header that proxy overwrites on every request) and on Vercel ([client addresses](#client-addresses-and-rate-limits)) |
 | `LOG_LEVEL` | `info` |
 | **Never set** | `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION`, `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL`, `DEMO_SHOWCASE_PASSWORD` |
 
-With `NODE_ENV=production` the server refuses to start with an http `APP_URL`, the outbox transport, local storage or a missing `CRON_SECRET`.
+With `NODE_ENV=production` the server refuses to start with an http `APP_URL`, the outbox transport, local storage, a missing `CRON_SECRET`, a missing or http `S3_PUBLIC_URL`, or no database name (`MONGODB_DB_NAME` unset and none in the `MONGODB_URI` path).
 
 The production MongoDB URI that currently sits in the gitignored `.env.prod` file on the development machine belongs in the hosting secret store. **(owner)** Move it there and delete the local file (DEPLOY-TELOSFORGE.md §2). Nobody working on the code opens that file.
 
@@ -137,7 +135,7 @@ The production database must be a replica set. Turn on the provider's backups be
 Run the commands in a fresh clone that has no `.env.local`, with the production variables exported in the shell. The scripts read `.env.local` when it exists, and a variable missing from the shell would then come from development values.
 
 ```bash
-pnpm install --frozen-lockfile --prod=false
+pnpm install --frozen-lockfile
 NODE_ENV=production pnpm db:init --allow-remote
 NODE_ENV=production pnpm admin:bootstrap --email <owner email> --name "<full name>" --allow-remote
 ```
@@ -178,6 +176,7 @@ To add staff, a Super Admin changes the role of an existing account on its page 
 Notes:
 
 - Live keys work only in a real production deployment; every other process ignores them.
+- `NODE_ENV=production pnpm razorpay:check`, run like the commands in section 5 (the production variables exported), prints the panel's configuration report without any network call. Without `NODE_ENV=production` it reports the state of a development process instead, where live keys show as `live-keys-ignored`.
 - Test and live never mix. With live keys, memberships paid with test keys stop granting access.
 - To stop taking payments at any time, unset `RAZORPAY_LIVE_CHECKOUT_ENABLED` and redeploy. Checkout closes; existing memberships, payment verification and webhooks keep working.
 - Never set `RAZORPAY_API_BASE_URL` or `RAZORPAY_CHECKOUT_URL` in production: they exist only for the local test simulator, and the server refuses them.
