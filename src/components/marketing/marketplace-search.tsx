@@ -27,7 +27,9 @@ export function MarketplaceSearch({ className }: { className?: string }) {
   const config = TARGETS[target];
 
   return (
-    <Form action={config.action} role="search" aria-label="Search the marketplace" className={cn("space-y-3", className)}>
+    // The hero is dark with light text; the toggle and the query box are light cards, so they take the card's text colour
+    // (inputs inherit colour, so without it typed text and the unselected option would be white on white).
+    <Form action={config.action} role="search" aria-label="Search the marketplace" className={cn("space-y-3 text-card-foreground", className)}>
       <ToggleGroup
         type="single"
         value={target}
