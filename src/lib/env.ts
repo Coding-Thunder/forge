@@ -1,5 +1,7 @@
 import "server-only";
 import { z } from "zod";
+import { describeDatabaseTarget } from "@/server/db/target";
+import { ProductionSafetyError } from "@/server/errors";
 
 /**
  * Server environment, validated with Zod.
@@ -174,9 +176,19 @@ const schema = z
   })
   .transform((value) => ({ ...value, EMAIL_FROM: value.EMAIL_FROM ?? defaultEmailFrom(value.APP_URL) }));
 
-/** True when a connection string names a database: `mongodb[+srv]://hosts/<name>[?options]`. */
+/**
+ * True when a connection string names a database: `mongodb[+srv]://hosts/<name>[?options]`.
+ * Read the way the MongoDB driver reads it (`describeDatabaseTarget`): surrounding
+ * whitespace is ignored, and the hosts end at the first "/", "?" or "@", so a "/"
+ * inside an option value names nothing. A malformed string names no database.
+ */
 export function uriNamesDatabase(uri: string): boolean {
-  return Boolean(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/.exec(uri)?.[1]);
+  try {
+    return describeDatabaseTarget(uri).database !== null;
+  } catch (error) {
+    if (error instanceof ProductionSafetyError) return false;
+    throw error;
+  }
 }
 
 export type ServerEnv = z.infer<typeof schema>;

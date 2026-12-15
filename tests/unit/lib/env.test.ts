@@ -150,6 +150,29 @@ describe("Razorpay live mode (§21)", () => {
     expect(uriNamesDatabase("mongodb://127.0.0.1:27018")).toBe(false);
   });
 
+  it("reads the database name from MONGODB_URI the way the MongoDB driver does", () => {
+    // No "/" before "?": the "/" inside the tlsCAFile value does not start a database name.
+    const hostListWithoutPath =
+      "mongodb://u:p@db1:27017,db2:27017,db3:27017?replicaSet=rs0&tls=true&tlsCAFile=/etc/ssl/mongo-ca.pem";
+    expect(uriNamesDatabase(hostListWithoutPath)).toBe(false);
+    // Surrounding whitespace is ignored, as the driver ignores it.
+    expect(uriNamesDatabase("mongodb+srv://u:p@cluster0.example.test/\n")).toBe(false);
+    expect(uriNamesDatabase("mongodb+srv://u:p@cluster0.example.test/ ")).toBe(false);
+    expect(uriNamesDatabase("mongodb+srv://u:p@cluster0.example.test/?retryWrites=true")).toBe(false);
+    expect(uriNamesDatabase("mongodb://u:p@db1:27017,db2:27017/forge?replicaSet=rs0")).toBe(true);
+    expect(uriNamesDatabase("mongodb+srv://u:p@cluster0.example.test/forge\n")).toBe(true);
+    expect(uriNamesDatabase("mongodb://127.0.0.1:27018/forge%2Dprod?replicaSet=rs0")).toBe(true);
+    // A malformed string names no database, and the check does not throw.
+    expect(uriNamesDatabase("mongodb://u:p@ss@db1:27017/forge")).toBe(false);
+
+    // A real production deployment with such a URI needs MONGODB_DB_NAME.
+    expect(() => parseEnv({ ...productionBase, MONGODB_URI: hostListWithoutPath })).toThrow(/MONGODB_DB_NAME/);
+    expect(() => parseEnv({ ...productionBase, MONGODB_URI: "mongodb+srv://u:p@cluster0.example.test/\n" })).toThrow(
+      /MONGODB_DB_NAME/,
+    );
+    expect(() => parseEnv({ ...productionBase, MONGODB_URI: hostListWithoutPath, MONGODB_DB_NAME: "forge" })).not.toThrow();
+  });
+
   it("keeps live checkout closed in production until it is enabled, while verification keys stay available", () => {
     const e = parseEnv({ ...productionBase, ...liveKeys });
     expect(razorpayStateFor(e)).toBe("checkout-closed");
