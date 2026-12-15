@@ -16,6 +16,8 @@ import type { TrendingSkillDTO } from "./types";
  * by data scope: "real" counts only real jobs (what the marketing pages may
  * show, §17), "with-demo" also counts demo jobs (what members see in the
  * listings while demo mode is on). Cached values are shared and frozen.
+ * Trending skills rank genuine demand first, like the listings
+ * (`genuineFirst`): a §17 realm rule, not a paid boost.
  */
 
 export const PUBLIC_STATS_TTL_MS = 60_000;
@@ -61,15 +63,16 @@ function rankTrendingSkills(includeDemo: boolean): Promise<readonly TrendingSkil
   return memoizeWithTtl(`public:trending-skills:${scopeOf(includeDemo)}`, PUBLIC_STATS_TTL_MS, async () => {
     await connectDB();
     const since = new Date(Date.now() - TRENDING_WINDOW_DAYS * DAY_MS);
-    const rows = await JobModel.aggregate<{ _id: Types.ObjectId; count: number }>([
+    const rows = await JobModel.aggregate<{ _id: Types.ObjectId; count: number; genuine: number }>([
       { $match: { ...publicJobFilter(includeDemo), publishedAt: { $gte: since } } },
-      { $project: { skills: { $setUnion: [{ $ifNull: ["$skills", []] }, []] } } },
+      { $project: { isDemo: 1, skills: { $setUnion: [{ $ifNull: ["$skills", []] }, []] } } },
       { $unwind: "$skills" },
-      { $group: { _id: "$skills", count: { $sum: 1 } } },
-      { $sort: { count: -1, _id: 1 } },
+      { $group: { _id: "$skills", count: { $sum: 1 }, genuine: { $sum: { $cond: [{ $eq: ["$isDemo", true] }, 0, 1] } } } },
+      { $sort: { genuine: -1, count: -1, _id: 1 } },
       { $limit: TRENDING_MAX * 2 },
     ]);
     const countById = new Map(rows.map((row) => [row._id.toHexString(), row.count]));
+    const genuineById = new Map(rows.map((row) => [row._id.toHexString(), row.genuine]));
     const skills = await getSkillsByIds([...countById.keys()]);
     return Object.freeze(
       skills
@@ -77,7 +80,8 @@ function rankTrendingSkills(includeDemo: boolean): Promise<readonly TrendingSkil
         .map((skill) =>
           Object.freeze({ id: skill.id, name: skill.name, slug: skill.slug, jobCount: countById.get(skill.id) ?? 0 }),
         )
-        .sort(byCountThenName)
+        // Skills genuine jobs ask for most come first; samples only break ties and fill the rest.
+        .sort((a, b) => (genuineById.get(b.id) ?? 0) - (genuineById.get(a.id) ?? 0) || byCountThenName(a, b))
         .slice(0, TRENDING_MAX),
     );
   });
@@ -85,7 +89,8 @@ function rankTrendingSkills(includeDemo: boolean): Promise<readonly TrendingSkil
 
 /**
  * Active skills ranked by the open public jobs published in the last 30 days
- * that ask for them (ties by name). Follows `includeDemo` like
+ * that ask for them: genuine jobs first, then all of them, ties by name.
+ * `jobCount` counts every job in scope. Follows `includeDemo` like
  * `openJobCountsByCategory`.
  */
 export async function listTrendingSkills(includeDemo: boolean, limit: number): Promise<TrendingSkillDTO[]> {

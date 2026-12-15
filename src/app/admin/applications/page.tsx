@@ -39,7 +39,7 @@ const COLUMNS: DataTableColumn<AdminProposalListItemDTO>[] = [
     className: "min-w-56",
     cell: (proposal) => (
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {proposal.job.slug && !proposal.isDemo ? (
+        {proposal.job.slug ? (
           <Link href={`/jobs/${proposal.job.slug}` as Route} className="font-medium text-foreground hover:underline">
             {proposal.job.title}
           </Link>

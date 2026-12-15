@@ -27,8 +27,9 @@ import type { JobCardDTO, TaxonomyRefDTO } from "./types";
  * jobs and saved jobs (docs/ARCHITECTURE.md §8, §17, §22).
  *
  * Every listing reads only the card fields (the description is cut to the
- * excerpt inside MongoDB), sorts on indexed fields with an `_id` tie-breaker
- * and loads client details, categories and skills for a whole page at once.
+ * excerpt inside MongoDB), sorts genuine records before samples
+ * (`genuineFirst`), then on indexed fields with an `_id` tie-breaker, and
+ * loads client details, categories and skills for a whole page at once.
  */
 
 export type JobFilter = QueryFilter<JobAttrs>;
@@ -129,6 +130,17 @@ export const JOB_CARD_PROJECTION = {
   client: 1,
 } as const;
 
+/**
+ * Genuine records before samples (§17), then `sort`. A data-realm rule, not a
+ * paid boost (§18 has no search boost): with demo mode on, a sample never
+ * outranks a genuine job or freelancer that matches the same listing.
+ * MongoDB sorts a false or missing `isDemo` before `true`. `sort` keeps its
+ * own order, including a text score, and still ends with `_id`.
+ */
+export function genuineFirst(sort: Record<string, 1 | -1>): Record<string, 1 | -1> {
+  return { isDemo: 1, ...sort };
+}
+
 /** Sort orders of the job search; each ends with `_id` so pages never overlap. */
 export const JOB_SORT_SPECS: Record<JobSort, Record<string, 1 | -1>> = {
   relevance: { score: -1, publishedAt: -1, _id: -1 },
@@ -188,9 +200,9 @@ export function jobSearchFilter(filters: JobSearchFilters, taxonomy: ResolvedTax
 }
 
 /**
- * One page of job cards for `filter`, sorted by `sort` (a text search adds
- * its relevance score as `score`). `extraStages` run after the match and
- * before the sort (recommendation scores).
+ * One page of job cards for `filter`, genuine jobs first and then sorted by
+ * `sort` (a text search adds its relevance score as `score`). `extraStages`
+ * run after the match and before the sort (recommendation scores).
  */
 export async function queryJobCardPage(options: {
   filter: JobFilter;
@@ -206,7 +218,7 @@ export async function queryJobCardPage(options: {
     { $match: filter },
     ...(textScore ? [{ $addFields: { score: { $meta: "textScore" } } } satisfies PipelineStage] : []),
     ...extraStages,
-    { $sort: sort },
+    { $sort: genuineFirst(sort) },
     { $skip: pageSkip(params) },
     { $limit: params.pageSize },
     { $project: JOB_CARD_PROJECTION },
@@ -215,7 +227,7 @@ export async function queryJobCardPage(options: {
   return paginated(await toJobCards(raw), total, params);
 }
 
-/** Up to `limit` job cards for `filter` (no count). */
+/** Up to `limit` job cards for `filter`, genuine jobs first and then sorted by `sort` (no count). */
 export async function queryJobCards(options: {
   filter: JobFilter;
   sort: Record<string, 1 | -1>;
@@ -228,7 +240,7 @@ export async function queryJobCards(options: {
   const pipeline: PipelineStage[] = [
     { $match: options.filter },
     ...(options.extraStages ?? []),
-    { $sort: options.sort },
+    { $sort: genuineFirst(options.sort) },
     { $limit: limit },
     { $project: JOB_CARD_PROJECTION },
   ];

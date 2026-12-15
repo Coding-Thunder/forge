@@ -98,7 +98,7 @@ function TargetPreview({ report, canModerate }: { report: AdminReportListItemDTO
           </div>
           <p className="text-muted-foreground">
             Posted by <UserLink user={job.client} />
-            {job.status !== "DRAFT" && job.moderationStatus !== "REMOVED" && !job.isDemo ? (
+            {job.status !== "DRAFT" && job.moderationStatus !== "REMOVED" ? (
               <>
                 {" · "}
                 <Link href={`/jobs/${job.slug}` as Route} className="hover:underline">
@@ -107,7 +107,9 @@ function TargetPreview({ report, canModerate }: { report: AdminReportListItemDTO
               </>
             ) : null}
           </p>
-          {canModerate && !job.isDemo ? <JobModerationActions job={{ id: job.id, title: job.title, moderationStatus: job.moderationStatus }} /> : null}
+          {canModerate ? (
+            <JobModerationActions job={{ id: job.id, title: job.title, moderationStatus: job.moderationStatus, isDemo: job.isDemo }} />
+          ) : null}
         </div>
       );
     }
@@ -156,7 +158,7 @@ function TargetPreview({ report, canModerate }: { report: AdminReportListItemDTO
             {review.removed ? <span>· removed by the FORGE team</span> : null}
           </p>
           {review.excerpt ? <Quote text={review.excerpt} /> : null}
-          {canModerate && !review.isDemo ? <ReviewModerationActions review={{ id: review.id, removed: review.removed }} /> : null}
+          {canModerate ? <ReviewModerationActions review={{ id: review.id, removed: review.removed, isDemo: review.isDemo }} /> : null}
         </div>
       );
     }

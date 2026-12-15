@@ -216,14 +216,14 @@ describe("job cards", () => {
 });
 
 describe("listLatestJobs", () => {
-  it("returns the newest listed jobs within the limit", async () => {
+  it("returns the newest listed jobs within the limit, genuine jobs before samples", async () => {
     const taxonomy = await createTaxonomy();
     await webJob(taxonomy, { title: "Latest older", ageDays: 3 });
     await webJob(taxonomy, { title: "Latest newer", ageDays: 1 });
     await webJob(taxonomy, { title: "Latest draft", status: "DRAFT" });
     await webJob(taxonomy, { title: "Latest sample", isDemo: true, ageDays: 0.1 });
 
-    expect(titles(await listLatestJobs(null, 2))).toEqual(["Latest sample", "Latest newer"]);
+    expect(titles(await listLatestJobs(null, 3))).toEqual(["Latest newer", "Latest older", "Latest sample"]);
     await setDemoMode(false);
     expect(titles(await listLatestJobs(null, 10))).toEqual(["Latest newer", "Latest older"]);
     expect(await listLatestJobs(null, 0)).toEqual([]);

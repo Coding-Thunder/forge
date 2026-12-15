@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { parseJobSearchParams } from "@/lib/validation/marketplace";
 import { changeUserStatusAction } from "@/server/actions/admin/users";
 import { getAuth } from "@/server/auth/auth";
+import { getViewer } from "@/server/auth/viewer";
 import { toObjectId } from "@/server/db/dto";
 import { ConflictError, DemoRestrictedError, ForbiddenError } from "@/server/errors";
 import { AuditLogModel } from "@/server/models/audit-log";
@@ -16,7 +18,8 @@ import {
   parseAdminUserFilters,
   signOutUserEverywhere,
 } from "@/server/services/admin/users";
-import { actorFromUser, createAdminUser, createJob, createProposal, createUser } from "../../factories";
+import { searchJobs } from "@/server/services/marketplace/jobs";
+import { actorFromUser, createAdminUser, createJob, createPlatformSettings, createProposal, createUser } from "../../factories";
 import { setupTestDatabase } from "../../helpers/db";
 import { catchError } from "../../helpers/errors";
 import { getRevalidatedPaths } from "../../helpers/next";
@@ -86,24 +89,69 @@ describe("suspending, banning and reactivating", () => {
 
     expect(await catchError(changeUserStatus(admin, { userId: id, action: "SUSPEND", reason: "Again" }))).toBeInstanceOf(ConflictError);
     const result = await changeUserStatus(admin, { userId: id, action: "REACTIVATE", reason: "Appeal accepted" });
-    expect(result).toEqual({ status: "ACTIVE", listings: null });
+    expect(result).toEqual({ status: "ACTIVE", listings: null, isDemo: false });
     expect(await UserModel.findById(id).lean()).toMatchObject({ status: "ACTIVE", statusReason: null });
     expect(await catchError(changeUserStatus(admin, { userId: id, action: "REACTIVATE", reason: "Again" }))).toBeInstanceOf(ConflictError);
     expect(await AuditLogModel.countDocuments({ action: "user.reactivated", targetUser: member._id })).toBe(1);
   });
 
-  it("refuses to act on your own account or on demo accounts", async () => {
+  it("refuses to act on your own account", async () => {
     const adminUser = await createAdminUser();
     const admin = actorFromUser(adminUser);
-    const demo = await createUser({ role: "FREELANCER", isDemo: true });
-
     expect(
       await catchError(changeUserStatus(admin, { userId: adminUser._id.toHexString(), action: "SUSPEND", reason: "Testing" })),
     ).toBeInstanceOf(ForbiddenError);
-    expect(await catchError(changeUserStatus(admin, { userId: demo._id.toHexString(), action: "BAN", reason: "Testing" }))).toBeInstanceOf(
-      DemoRestrictedError,
-    );
-    expect((await UserModel.findById(demo._id).lean())?.status).toBe("ACTIVE");
+    expect((await UserModel.findById(adminUser._id).lean())?.status).toBe("ACTIVE");
+  });
+
+  it("suspends a sample account to hide it and its listings, without telling it or ending its sessions", async () => {
+    await createPlatformSettings({ features: { demoMode: true, showcaseLogins: true } });
+    const admin = actorFromUser(await createAdminUser());
+    const sample = await createPasswordUser({ role: "CLIENT", isDemo: true, isShowcase: true });
+    const sampleId = toObjectId(sample.userId);
+    const job = await createJob({ client: sampleId, isDemo: true });
+    await signIn(sample.email);
+    expect(await getViewer()).toMatchObject({ email: sample.email });
+    expect((await searchJobs(null, parseJobSearchParams({}))).items.map((item) => item.id)).toContain(job._id.toHexString());
+
+    const result = await changeUserStatus(admin, { userId: sample.userId, action: "SUSPEND", reason: "Hide this sample client" });
+
+    expect(result).toMatchObject({ status: "SUSPENDED", listings: { jobsPaused: 1 }, isDemo: true });
+    expect((await JobModel.findById(job._id).lean())?.status).toBe("PAUSED");
+    expect((await searchJobs(null, parseJobSearchParams({}))).items).toEqual([]);
+    expect(await NotificationModel.countDocuments({ user: sampleId })).toBe(0);
+    const audit = await AuditLogModel.findOne({ action: "user.suspended", targetUser: sampleId }).lean();
+    expect(audit?.metadata).toMatchObject({ reason: "Hide this sample client", targetIsDemo: true });
+    // The session is left alone, but an account that is not ACTIVE counts as signed out (§12).
+    expect(await sessionCount(sample.userId)).toBe(1);
+    expect(await getViewer()).toBeNull();
+  });
+
+  it("bans a sample freelancer, withdrawing its proposals, and keeps every other change refused", async () => {
+    const admin = await superAdmin();
+    const sample = await createUser({ role: "FREELANCER", isDemo: true });
+    const sampleId = sample._id.toHexString();
+    const proposal = await createProposal({ freelancer: sample._id, isDemo: true });
+    await JobModel.updateOne({ _id: proposal.job }, { $set: { proposalCount: 1 } });
+
+    const result = await changeUserStatus(admin, { userId: sampleId, action: "BAN", reason: "Hide this sample freelancer" });
+
+    expect(result).toMatchObject({ status: "BANNED", listings: { proposalsWithdrawn: 1 }, isDemo: true });
+    expect((await ProposalModel.findById(proposal._id).lean())?.status).toBe("WITHDRAWN");
+    expect((await JobModel.findById(proposal.job).lean())?.proposalCount).toBe(0);
+    expect(await NotificationModel.countDocuments({ user: sample._id })).toBe(0);
+    expect(await UserModel.findById(sampleId).lean()).toMatchObject({ status: "BANNED", isDemo: true, deletedAt: null });
+
+    expect(await catchError(changeUserRole(admin, { userId: sampleId, role: "CLIENT", reason: "Testing" }))).toBeInstanceOf(DemoRestrictedError);
+    expect(await catchError(signOutUserEverywhere(admin, sampleId, "Testing"))).toBeInstanceOf(DemoRestrictedError);
+    expect((await UserModel.findById(sampleId).lean())?.role).toBe("FREELANCER");
+
+    // Only sample clients and freelancers: any other sample account keeps the realm rule for status changes too.
+    const sampleStaff = await createAdminUser({ isDemo: true });
+    expect(
+      await catchError(changeUserStatus(admin, { userId: sampleStaff._id.toHexString(), action: "SUSPEND", reason: "Testing" })),
+    ).toBeInstanceOf(DemoRestrictedError);
+    expect((await UserModel.findById(sampleStaff._id).lean())?.status).toBe("ACTIVE");
   });
 
   it("signs a person out everywhere with an audit entry", async () => {
@@ -130,10 +178,17 @@ describe("suspending, banning and reactivating", () => {
 
     expect(result).toEqual({
       ok: true,
-      data: { action: "SUSPEND" },
+      data: { action: "SUSPEND", isDemo: false },
       message: "Account suspended. The person was signed out and their open jobs are paused.",
     });
     expect(getRevalidatedPaths()).toEqual(expect.arrayContaining(["/admin/users", `/admin/users/${member._id.toHexString()}`]));
+
+    const sample = await createUser({ role: "FREELANCER", isDemo: true });
+    const sampleResult = await changeUserStatusAction({ userId: sample._id.toHexString(), action: "BAN", reason: "Hide this sample" });
+    expect(sampleResult).toMatchObject({
+      ok: true,
+      message: "Sample account banned. It no longer appears in the marketplace and its listings are closed.",
+    });
   });
 });
 

@@ -12,6 +12,7 @@ import { demoFilter, getDemoVisibility } from "@/server/services/settings/demo";
 import {
   boundedLimit,
   boundedPageParams,
+  genuineFirst,
   listedMemberStages,
   resolveTaxonomyFilters,
   taxonomyLookup,
@@ -25,8 +26,9 @@ import type { FreelancerCardDTO } from "./types";
  * §17, §18, §22). Only PUBLIC profiles of active, non-deleted FREELANCER
  * accounts with a headline and an hourly rate are listed, with demo
  * visibility applied, and real freelancers only while their membership gives
- * access (`listedMemberStages`). Ranking uses ratings and profile
- * completeness only: there is no paid boost.
+ * access (`listedMemberStages`). Genuine freelancers rank before samples
+ * (`genuineFirst`, a §17 realm rule); after that, ranking uses ratings and
+ * profile completeness only: there is no paid boost.
  */
 
 /** Skills shown on a freelancer card (§22: at most 6). */
@@ -74,7 +76,7 @@ const WEIGHTED_RATING_EXPRESSION = {
   ],
 };
 
-/** Sort orders of the directory; each ends with `_id` so pages never overlap. */
+/** Sort orders of the directory (applied after `genuineFirst`); each ends with `_id` so pages never overlap. */
 export const FREELANCER_SORT_SPECS: Record<FreelancerSort, Record<string, 1 | -1>> = {
   best_match: { weightedRating: -1, "account.profileCompletion": -1, jobsCompleted: -1, _id: 1 },
   rating: { ratingAvg: -1, ratingCount: -1, _id: 1 },
@@ -169,8 +171,9 @@ export function freelancerSearchFilter(
 /**
  * Member freelancer directory (§24 `/freelancers`): text search on headline
  * and bio, filters, sorting and offset pagination (page size at most 50).
- * "Best match" orders by text relevance (with a query), then the
- * confidence-weighted rating and profile completeness.
+ * Every order puts genuine freelancers first (§17); "Best match" then orders
+ * by text relevance (with a query), the confidence-weighted rating and
+ * profile completeness.
  */
 export async function searchFreelancers(_viewer: Viewer | null, query: FreelancerSearchQuery): Promise<Paginated<FreelancerCardDTO>> {
   const params = boundedPageParams(query);
@@ -181,7 +184,9 @@ export async function searchFreelancers(_viewer: Viewer | null, query: Freelance
   if (taxonomy.unmatched) return paginated([], 0, params);
   const q = query.q?.trim() || undefined;
   const filter = freelancerSearchFilter({ ...query, q }, taxonomy, demoMode);
-  const sort = q && query.sort === "best_match" ? { score: -1 as const, ...FREELANCER_SORT_SPECS.best_match } : FREELANCER_SORT_SPECS[query.sort];
+  const sort = genuineFirst(
+    q && query.sort === "best_match" ? { score: -1 as const, ...FREELANCER_SORT_SPECS.best_match } : FREELANCER_SORT_SPECS[query.sort],
+  );
 
   await connectDB();
   const [result] = await FreelancerProfileModel.aggregate<{ items: RawFreelancerCard[]; total: { count: number }[] }>([
@@ -202,9 +207,9 @@ export async function searchFreelancers(_viewer: Viewer | null, query: Freelance
 }
 
 /**
- * Highest-rated listed freelancers (§22, for explore and dashboards): the
- * confidence-weighted rating, then review count and profile completeness.
- * Never a paid boost (§18).
+ * Highest-rated listed freelancers (§22, for explore and dashboards):
+ * genuine freelancers first (§17), then the confidence-weighted rating,
+ * review count and profile completeness. Never a paid boost (§18).
  */
 export async function listFeaturedFreelancers(limit: number): Promise<FreelancerCardDTO[]> {
   const size = boundedLimit(limit);
@@ -215,7 +220,7 @@ export async function listFeaturedFreelancers(limit: number): Promise<Freelancer
     { $match: directoryProfileFilter(demoMode) },
     ...listingStages(),
     { $addFields: { weightedRating: WEIGHTED_RATING_EXPRESSION } },
-    { $sort: { weightedRating: -1, ratingCount: -1, "account.profileCompletion": -1, _id: 1 } },
+    { $sort: genuineFirst({ weightedRating: -1, ratingCount: -1, "account.profileCompletion": -1, _id: 1 }) },
     { $limit: size },
     { $project: CARD_PROJECTION },
   ]);

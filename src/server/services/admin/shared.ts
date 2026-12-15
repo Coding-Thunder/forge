@@ -11,7 +11,8 @@ import { UserModel } from "@/server/models/user";
 
 /**
  * Helpers shared by the admin console services (F8): permission checks, the
- * real/demo list filter and compact user references for list rows.
+ * real/demo list filter, text previews and compact user references for list
+ * rows.
  */
 
 /** What read services need from the signed-in staff member. */
@@ -35,6 +36,15 @@ export function realmFilter(realm: DataRealmFilter): { isDemo?: boolean } {
 /** Text for a case-insensitive "contains" match, with regex characters escaped. */
 export function containsPattern(text: string): RegExp {
   return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+}
+
+const EXCERPT_LENGTH = 240;
+
+/** Member-written text as a one-line preview for staff lists (whitespace collapsed, cut to 240 characters). */
+export function excerpt(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length > EXCERPT_LENGTH ? `${clean.slice(0, EXCERPT_LENGTH - 1)}…` : clean;
 }
 
 export interface AdminUserRefDTO {

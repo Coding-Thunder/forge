@@ -8,11 +8,15 @@ import { LIMITS } from "@/lib/domain/limits";
 import { ADMIN_REASON_MIN, moderateJobSchema } from "@/lib/validation/admin";
 import { moderateJobAction } from "@/server/actions/admin/jobs";
 
-/** Flag, remove or restore a job with a reason (F8). Removal tells the client and hides the job from search. */
+/**
+ * Flag, remove or restore a job with a reason (F8). Removal tells the client
+ * and hides the job from search. Sample jobs (§17) are moderated the same way;
+ * their clients are never told.
+ */
 export function JobModerationActions({
   job,
 }: {
-  job: { id: string; title: string; moderationStatus: ModerationStatus };
+  job: { id: string; title: string; moderationStatus: ModerationStatus; isDemo: boolean };
 }) {
   const max = LIMITS.job.moderationReasonMax;
   return (
@@ -44,10 +48,14 @@ export function JobModerationActions({
             </Button>
           }
           title="Remove this job?"
-          description={`"${job.title}" disappears from search and public pages, and the client gets an email with the reason. You can restore it later.`}
+          description={
+            job.isDemo
+              ? `"${job.title}" is a sample listing. It disappears from search and public pages. You can restore it later.`
+              : `"${job.title}" disappears from search and public pages, and the client gets an email with the reason. You can restore it later.`
+          }
           confirmLabel="Remove job"
           destructive
-          reasonHint="The client sees this reason."
+          reasonHint={job.isDemo ? undefined : "The client sees this reason."}
           minLength={ADMIN_REASON_MIN}
           maxLength={max}
           schema={moderateJobSchema}
@@ -66,7 +74,7 @@ export function JobModerationActions({
           title={job.moderationStatus === "REMOVED" ? "Restore this job?" : "Clear the flag?"}
           description={
             job.moderationStatus === "REMOVED"
-              ? `"${job.title}" returns to search while it is open, and the client is told.`
+              ? `"${job.title}" returns to search while it is open${job.isDemo ? "." : ", and the client is told."}`
               : `"${job.title}" goes back to normal.`
           }
           confirmLabel={job.moderationStatus === "REMOVED" ? "Restore job" : "Clear flag"}

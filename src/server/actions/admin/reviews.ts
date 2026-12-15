@@ -5,7 +5,7 @@ import { moderateReviewSchema } from "@/lib/validation/admin";
 import { createAction } from "@/server/actions/_lib/action";
 import { moderateReview, type ModerateReviewResult } from "@/server/services/admin/reviews";
 
-/** Review moderation (F8): remove or restore a reported review with a reason (audited; the reviewer is told; ratings are recomputed). */
+/** Review moderation (F8): remove or restore a review with a reason (audited; the reviewer is told; ratings are recomputed). */
 export const moderateReviewAction = createAction({
   name: "admin.moderate_review",
   schema: moderateReviewSchema,
@@ -18,6 +18,8 @@ export const moderateReviewAction = createAction({
   handler: async (input, { actor }): Promise<ModerateReviewResult> => {
     const result = await moderateReview(actor, input);
     revalidatePath("/admin/reports");
+    revalidatePath(`/admin/users/${result.reviewerId}`);
+    revalidatePath(`/admin/users/${result.revieweeId}`);
     revalidatePath("/freelancers", "layout");
     revalidatePath(`/client/contracts/${result.contractId}`);
     revalidatePath(`/dashboard/projects/${result.contractId}`);

@@ -224,11 +224,11 @@ describe("listFeaturedFreelancers", () => {
     expect(await listFeaturedFreelancers(0)).toEqual([]);
   });
 
-  it("leaves out demo profiles while demo mode is off", async () => {
+  it("ranks genuine profiles before samples and leaves samples out while demo mode is off", async () => {
     await listedFreelancer({ headline: "Sample top freelancer", ratingAvg: 4.9, ratingCount: 50, isDemo: true });
     await listedFreelancer({ headline: "Real freelancer", ratingAvg: 4, ratingCount: 3 });
 
-    expect(headlines(await listFeaturedFreelancers(5))).toEqual(["Sample top freelancer", "Real freelancer"]);
+    expect(headlines(await listFeaturedFreelancers(5))).toEqual(["Real freelancer", "Sample top freelancer"]);
     await setDemoMode(false);
     expect(headlines(await listFeaturedFreelancers(5))).toEqual(["Real freelancer"]);
   });

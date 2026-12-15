@@ -119,9 +119,16 @@ export class ReadOnlyError extends AppError {
   }
 }
 
+/**
+ * What a real member is told when they try to act on a seeded sample record
+ * (docs/ARCHITECTURE.md §17): they can browse it but never apply to, hire,
+ * message, invite, save, review or pay it.
+ */
+export const SAMPLE_RECORD_REFUSAL = "This is a sample that shows how FORGE works. You can browse it, but you can't act on it.";
+
 /** Raised when a real account tries to interact with demo data (or vice versa). */
 export class DemoRestrictedError extends AppError {
-  constructor(message = "This is a sample listing in FORGE's simulated marketplace. It can be browsed but not acted on.") {
+  constructor(message = SAMPLE_RECORD_REFUSAL) {
     super("DEMO_RESTRICTED", message, { status: 403 });
     this.name = "DemoRestrictedError";
   }

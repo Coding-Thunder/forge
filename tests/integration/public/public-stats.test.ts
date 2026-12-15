@@ -192,17 +192,18 @@ describe("trending skills", () => {
     return t;
   }
 
-  it("rank active skills by open public jobs of the last 30 days, ties by name", async () => {
+  it("rank active skills by open public jobs of the last 30 days, genuine jobs first, ties by name", async () => {
     await trendingMarketplace();
     expect((await listTrendingSkills(false, 10)).map((skill) => [skill.slug, skill.jobCount])).toEqual([
       ["node-js", 2],
       ["react", 2],
       ["figma", 1],
     ]);
+    // Figma has the most jobs only thanks to two samples, so the skills genuine jobs ask for more come first (§17).
     expect((await listTrendingSkills(true, 10)).map((skill) => [skill.slug, skill.jobCount])).toEqual([
-      ["figma", 3],
       ["node-js", 2],
       ["react", 2],
+      ["figma", 3],
     ]);
     expect((await listTrendingSkills(false, 1)).map((skill) => skill.slug)).toEqual(["node-js"]);
     expect(await listTrendingSkills(false, 0)).toEqual([]);
@@ -211,9 +212,17 @@ describe("trending skills", () => {
   it("follow demo mode on /explore", async () => {
     await trendingMarketplace();
     await createPlatformSettings({ features: { demoMode: true } });
-    expect((await listExploreTrendingSkills(1)).map((skill) => skill.slug)).toEqual(["figma"]);
+    expect((await listExploreTrendingSkills(3)).map((skill) => [skill.slug, skill.jobCount])).toEqual([
+      ["node-js", 2],
+      ["react", 2],
+      ["figma", 3],
+    ]);
     await createPlatformSettings({ features: { demoMode: false } });
-    expect((await listExploreTrendingSkills(1)).map((skill) => skill.slug)).toEqual(["node-js"]);
+    expect((await listExploreTrendingSkills(3)).map((skill) => [skill.slug, skill.jobCount])).toEqual([
+      ["node-js", 2],
+      ["react", 2],
+      ["figma", 1],
+    ]);
   });
 
   it("are empty without recent jobs", async () => {

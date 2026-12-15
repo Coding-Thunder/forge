@@ -1,9 +1,11 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CreditCardIcon, HistoryIcon, ScrollTextIcon } from "lucide-react";
+import { CreditCardIcon, FolderOpenIcon, HistoryIcon, ScrollTextIcon, StarIcon } from "lucide-react";
 import { AuditEntryList } from "@/components/admin/audit-entry-list";
 import { adminHref } from "@/components/admin/href";
+import { PortfolioModerationActions } from "@/components/admin/portfolio-moderation-actions";
+import { ReviewModerationActions } from "@/components/admin/review-moderation-actions";
 import {
   ChangeRoleDialog,
   GrantMembershipDialog,
@@ -32,9 +34,13 @@ import {
   TRANSACTION_KIND_LABELS,
 } from "@/lib/domain/enums";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import { RATING_MAX } from "@/lib/validation/reviews";
 import { can } from "@/server/auth/rbac";
 import { requireRole } from "@/server/auth/viewer";
 import { NotFoundError } from "@/server/errors";
+import { listAdminPortfolioProjects, type AdminPortfolioProjectDTO } from "@/server/services/admin/portfolio";
+import { listAdminUserReviews, type AdminReviewDTO, type AdminReviewListDTO } from "@/server/services/admin/reviews";
+import type { AdminUserRefDTO } from "@/server/services/admin/shared";
 import { getAdminUserDetail, type AdminUserDetailDTO, type AdminUserPaymentDTO } from "@/server/services/admin/users";
 
 export const metadata: Metadata = { title: "User" };
@@ -66,23 +72,128 @@ const PAYMENT_COLUMNS: DataTableColumn<AdminUserPaymentDTO>[] = [
   { id: "date", header: "Date", cell: (payment) => formatDate(payment.capturedAt ?? payment.createdAt) },
 ];
 
+/** Shown to staff on a sample member's page (§17 staff moderation). */
+const SAMPLE_ACCOUNT_NOTE = "This is a sample account. You can suspend or ban it to hide it and its listings; other changes are turned off.";
+
+function UserLink({ user }: { user: AdminUserRefDTO | null }) {
+  if (!user) return <span className="text-muted-foreground">Deleted account</span>;
+  return (
+    <Link href={`/admin/users/${user.id}` as Route} className="hover:underline">
+      {user.fullName}
+    </Link>
+  );
+}
+
+/** Whether a project or review is shown, or was removed by the FORGE team and why. */
+function ModerationState({ removed, reason }: { removed: boolean; reason: string | null }) {
+  return (
+    <div className="space-y-0.5">
+      <ToneBadge tone={removed ? "danger" : "success"}>{removed ? "Removed" : "Shown"}</ToneBadge>
+      {removed && reason ? <p className="max-w-64 text-xs whitespace-normal text-muted-foreground">Reason: {reason}</p> : null}
+    </div>
+  );
+}
+
+const PORTFOLIO_COLUMNS: DataTableColumn<AdminPortfolioProjectDTO>[] = [
+  {
+    id: "project",
+    header: "Project",
+    mobile: "title",
+    className: "min-w-64",
+    cell: (project) => (
+      <div className="min-w-0 space-y-0.5">
+        <p className="font-medium text-foreground">{project.title}</p>
+        {project.excerpt ? <p className="line-clamp-2 max-w-md text-xs whitespace-normal text-muted-foreground">{project.excerpt}</p> : null}
+        {project.link ? <p className="max-w-md truncate text-xs text-muted-foreground">{project.link}</p> : null}
+      </div>
+    ),
+  },
+  { id: "images", header: "Images", align: "right", cell: (project) => formatNumber(project.imageCount) },
+  { id: "added", header: "Added", cell: (project) => formatDate(project.createdAt) },
+  { id: "status", header: "Status", cell: (project) => <ModerationState removed={project.removed} reason={project.moderationReason} /> },
+];
+
+/** Review columns; `counterpart` is the other member: the reviewer for reviews received, the reviewee for reviews given. */
+function reviewColumns(counterpart: "reviewer" | "reviewee"): DataTableColumn<AdminReviewDTO>[] {
+  return [
+    {
+      id: "review",
+      header: "Review",
+      mobile: "title",
+      className: "min-w-64",
+      cell: (review) => (
+        <div className="min-w-0 space-y-0.5">
+          <p className="flex items-center gap-1 font-medium text-foreground">
+            <StarIcon className="size-3.5" aria-hidden />
+            {formatNumber(review.rating)} of {RATING_MAX}
+          </p>
+          {review.excerpt ? <p className="line-clamp-2 max-w-md text-xs whitespace-normal text-muted-foreground">{review.excerpt}</p> : null}
+        </div>
+      ),
+    },
+    { id: counterpart, header: counterpart === "reviewer" ? "From" : "For", cell: (review) => <UserLink user={review[counterpart]} /> },
+    { id: "date", header: "Date", cell: (review) => formatDate(review.createdAt) },
+    { id: "status", header: "Status", cell: (review) => <ModerationState removed={review.removed} reason={review.moderationReason} /> },
+  ];
+}
+
+const RECEIVED_REVIEW_COLUMNS = reviewColumns("reviewer");
+const GIVEN_REVIEW_COLUMNS = reviewColumns("reviewee");
+
+function ReviewList({
+  title,
+  list,
+  columns,
+  emptyDescription,
+}: {
+  title: string;
+  list: AdminReviewListDTO;
+  columns: DataTableColumn<AdminReviewDTO>[];
+  emptyDescription: string;
+}) {
+  const shown = list.items.length;
+  const scope = list.total > shown ? `The newest ${formatNumber(shown)} of ${formatNumber(list.total)}` : "Newest first";
+  return (
+    <Section title={title} description={`${scope}, removed ones included. Removing a review hides it everywhere and recalculates the rating.`}>
+      <DataTable
+        columns={columns}
+        rows={list.items}
+        getRowKey={(review) => review.id}
+        caption={title}
+        mobile="cards"
+        rowActions={(review) => <ReviewModerationActions review={{ id: review.id, removed: review.removed, isDemo: review.isDemo }} />}
+        empty={<EmptyState size="compact" icon={StarIcon} title="No reviews yet" description={emptyDescription} />}
+      />
+    </Section>
+  );
+}
+
 export default async function AdminUserPage({ params }: PageProps<"/admin/users/[id]">) {
   const viewer = await requireRole(["ADMIN", "SUPER_ADMIN"]);
   const { id } = await params;
   const user = await loadUser(viewer, id);
 
-  const subject: AdminUserSubject = { id: user.id, fullName: user.fullName, role: user.role, status: user.status };
+  const subject: AdminUserSubject = { id: user.id, fullName: user.fullName, role: user.role, status: user.status, isDemo: user.isDemo };
   const isSelf = viewer.id === user.id;
   const targetIsStaff = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   const isMember = user.role === "CLIENT" || user.role === "FREELANCER";
   const editable = !isSelf && !user.isDemo && !user.deleted;
-  const canManageStatus = editable && can(viewer.role, "admin.users.manage") && (!targetIsStaff || can(viewer.role, "admin.users.manage_admins"));
+  // Staff may suspend or ban a sample member to hide it and its listings (§17); every other change stays off for samples.
+  const statusEditable = !isSelf && !user.deleted && (!user.isDemo || isMember);
+  const canManageStatus =
+    statusEditable && can(viewer.role, "admin.users.manage") && (!targetIsStaff || can(viewer.role, "admin.users.manage_admins"));
   const canChangeRole = editable && can(viewer.role, "admin.users.manage_admins");
   const canManageMembership = editable && isMember && viewer.role === "SUPER_ADMIN";
   const canSupportView = editable && isMember && user.status === "ACTIVE" && can(viewer.role, "support.view");
   const membership = user.membership;
   const hasRunningMembership = membership.status === "ACTIVE";
   const subscription = user.subscription;
+  // Portfolio projects and reviews are moderated with admin.reports.manage, like reported content.
+  const moderatesContent = can(viewer.role, "admin.reports.manage");
+  const [portfolio, reviews] = await Promise.all([
+    moderatesContent && user.role === "FREELANCER" ? listAdminPortfolioProjects(viewer, user.id) : null,
+    moderatesContent && isMember ? listAdminUserReviews(viewer, user.id) : null,
+  ]);
 
   return (
     <>
@@ -113,14 +224,8 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
       <div className="space-y-6">
         {user.isDemo ? (
           <Alert variant="info">
-            <AlertTitle>Demo account</AlertTitle>
-            <AlertDescription>
-              This account belongs to the labelled demo data. Real staff accounts cannot change it; manage demo records from{" "}
-              <Link href="/admin/demo-data" className="font-medium underline">
-                Demo data
-              </Link>
-              .
-            </AlertDescription>
+            <AlertTitle>Sample account</AlertTitle>
+            <AlertDescription>{canManageStatus ? SAMPLE_ACCOUNT_NOTE : "This is a sample account. Changes to it are turned off."}</AlertDescription>
           </Alert>
         ) : null}
         {isSelf ? (
@@ -242,11 +347,13 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
                 {canManageStatus ? (
                   <>
                     <p className="text-sm text-muted-foreground">
-                      Suspending pauses their open jobs; banning closes them. Both sign them out everywhere, and they are told by email.
+                      {user.isDemo
+                        ? "Suspending pauses its open jobs; banning closes them. Either one hides the sample account from the marketplace. No email is sent."
+                        : "Suspending pauses their open jobs; banning closes them. Both sign them out everywhere, and they are told by email."}
                     </p>
                     <UserStatusActions user={subject} />
                   </>
-                ) : editable && targetIsStaff ? (
+                ) : statusEditable && targetIsStaff ? (
                   <p className="text-sm text-muted-foreground">Only super admins can change the status of staff accounts.</p>
                 ) : null}
               </div>
@@ -279,7 +386,7 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
                       { label: "Plan", value: membership.plan ? SUBSCRIPTION_PLAN_LABELS[membership.plan] : null },
                       {
                         label: "Source",
-                        value: user.isDemo ? "Demo" : membership.source ? SUBSCRIPTION_SOURCE_LABELS[membership.source] : null,
+                        value: user.isDemo ? "Sample data" : membership.source ? SUBSCRIPTION_SOURCE_LABELS[membership.source] : null,
                       },
                       {
                         label: membership.status === "ACTIVE" ? "Current period ends" : "Last period ended",
@@ -306,6 +413,44 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
             </Section>
           </div>
         </div>
+
+        {portfolio ? (
+          <Section
+            title="Portfolio"
+            description="Projects on this freelancer's profile, newest first, and any the FORGE team removed. Removing a project hides it from the profile, and proposals show it as removed."
+          >
+            <DataTable
+              columns={PORTFOLIO_COLUMNS}
+              rows={portfolio}
+              getRowKey={(project) => project.id}
+              caption="Portfolio projects"
+              mobile="cards"
+              rowActions={(project) => (
+                <PortfolioModerationActions project={{ id: project.id, title: project.title, removed: project.removed, isDemo: project.isDemo }} />
+              )}
+              empty={
+                <EmptyState size="compact" icon={FolderOpenIcon} title="No portfolio projects" description="Projects appear here once the freelancer adds them." />
+              }
+            />
+          </Section>
+        ) : null}
+
+        {reviews ? (
+          <>
+            <ReviewList
+              title="Reviews received"
+              list={reviews.received}
+              columns={RECEIVED_REVIEW_COLUMNS}
+              emptyDescription="Reviews appear here once a contract is completed and the other side leaves one."
+            />
+            <ReviewList
+              title="Reviews given"
+              list={reviews.given}
+              columns={GIVEN_REVIEW_COLUMNS}
+              emptyDescription="Reviews this member leaves after a completed contract appear here."
+            />
+          </>
+        ) : null}
 
         {isMember || user.payments.length > 0 ? (
           <Section title="Membership payments" description="Membership payments and refunds for this account, newest first.">

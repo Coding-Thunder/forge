@@ -18,8 +18,16 @@ import { maxItems, optionalRef, optionalUrlField, requiredRef } from "./_fields"
  * freelancer's public profile and attachable to proposals. Owner: F3.
  *
  * Referential policy: soft-deleted (`deletedAt`); proposals that referenced a
- * deleted project simply stop showing it.
+ * deleted project simply stop showing it. `moderation` is set while the FORGE
+ * team keeps the project removed (admin portfolio moderation, §17) and cleared
+ * when they restore it; a project its owner deleted has none.
  */
+
+export interface PortfolioModerationAttrs {
+  reason: string;
+  by: Types.ObjectId;
+  at: Date;
+}
 
 export interface PortfolioProjectAttrs extends DemoAttrs, SoftDeleteAttrs, TimestampAttrs {
   freelancer: Types.ObjectId;
@@ -30,6 +38,7 @@ export interface PortfolioProjectAttrs extends DemoAttrs, SoftDeleteAttrs, Times
   images: FileRefAttrs[];
   link?: string | null;
   completedAt?: Date | null;
+  moderation?: PortfolioModerationAttrs | null;
 }
 
 export type PortfolioProjectDocument = HydratedDocument<PortfolioProjectAttrs>;
@@ -50,6 +59,17 @@ const portfolioProjectSchema = new Schema<PortfolioProjectAttrs>(
     images: { type: [fileRefSchema], default: [], validate: maxItems(L.imagesMax) },
     link: optionalUrlField(),
     completedAt: { type: Date, default: null },
+    moderation: {
+      type: new Schema<PortfolioModerationAttrs>(
+        {
+          reason: { type: String, required: true, trim: true, maxlength: LIMITS.job.moderationReasonMax },
+          by: requiredRef("User"),
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     ...demoFields,
     ...softDeleteFields,
   },

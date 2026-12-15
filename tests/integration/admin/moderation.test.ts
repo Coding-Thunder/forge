@@ -66,7 +66,7 @@ describe("job moderation", () => {
     expect(await publicJobIds()).toContain(jobId);
 
     const removed = await moderateJob(admin, { jobId, action: "REMOVE", reason: "Asks applicants for a registration fee" });
-    expect(removed).toEqual({ jobId, slug: job.slug, moderationStatus: "REMOVED" });
+    expect(removed).toEqual({ jobId, slug: job.slug, moderationStatus: "REMOVED", isDemo: false });
     expect(await publicJobIds()).not.toContain(jobId);
     expect((await listLatestJobs(null, 10)).map((item) => item.id)).not.toContain(jobId);
     const stored = await JobModel.findById(jobId).lean();
@@ -85,19 +85,50 @@ describe("job moderation", () => {
       (entry) => entry.action,
     );
     expect(actions).toEqual(["job.flagged", "job.removed", "job.restored"]);
+    const audit = await AuditLogModel.findOne({ action: "job.removed", targetId: jobId }).lean();
+    expect(audit?.metadata).toMatchObject({ targetIsDemo: false });
   });
 
-  it("refuses moves that do not apply and demo jobs", async () => {
+  it("refuses moves that do not apply, and sample staff accounts acting on genuine jobs", async () => {
     const admin = actorFromUser(await createAdminUser());
     const job = await createJob();
-    const demoJob = await createJob({ isDemo: true });
-    expect(await catchError(moderateJob(admin, { jobId: job._id.toHexString(), action: "RESTORE", reason: "Nothing to restore" }))).toBeInstanceOf(
-      ConflictError,
+    const jobId = job._id.toHexString();
+    expect(await catchError(moderateJob(admin, { jobId, action: "RESTORE", reason: "Nothing to restore" }))).toBeInstanceOf(ConflictError);
+    const sampleAdmin = actorFromUser(await createAdminUser({ isDemo: true }));
+    expect(await catchError(moderateJob(sampleAdmin, { jobId, action: "REMOVE", reason: "Crossing data realms" }))).toBeInstanceOf(
+      DemoRestrictedError,
     );
-    expect(
-      await catchError(moderateJob(admin, { jobId: demoJob._id.toHexString(), action: "REMOVE", reason: "Testing demo data" })),
-    ).toBeInstanceOf(DemoRestrictedError);
-    expect((await JobModel.findById(demoJob._id).lean())?.moderation?.status ?? "OK").toBe("OK");
+    expect((await JobModel.findById(jobId).lean())?.moderation?.status ?? "OK").toBe("OK");
+  });
+
+  it("lets staff remove a sample job in place, without telling its sample client", async () => {
+    await createPlatformSettings({ features: { demoMode: true } });
+    const admin = actorFromUser(await createAdminUser());
+    const sample = await createJob({ isDemo: true });
+    const jobId = sample._id.toHexString();
+    expect(await publicJobIds()).toContain(jobId);
+
+    const removed = await moderateJob(admin, { jobId, action: "REMOVE", reason: "Misleading sample listing" });
+    expect(removed).toEqual({ jobId, slug: sample.slug, moderationStatus: "REMOVED", isDemo: true });
+    expect(await publicJobIds()).not.toContain(jobId);
+    // The seeded document is changed, never deleted, so a later seed run cannot bring it back.
+    expect(await JobModel.findById(jobId).lean()).toMatchObject({ isDemo: true, deletedAt: null, moderation: { status: "REMOVED" } });
+    expect(await NotificationModel.countDocuments({ user: sample.client })).toBe(0);
+    const audit = await AuditLogModel.findOne({ action: "job.removed", targetId: jobId }).lean();
+    expect(audit?.metadata).toMatchObject({ reason: "Misleading sample listing", targetIsDemo: true });
+
+    await moderateJob(admin, { jobId, action: "RESTORE", reason: "Listing corrected" });
+    expect(await publicJobIds()).toContain(jobId);
+    expect(await NotificationModel.countDocuments({ user: sample.client })).toBe(0);
+  });
+
+  it("confirms a sample job's removal through the action", async () => {
+    const admin = await createPasswordUser({ role: "ADMIN" });
+    const sample = await createJob({ isDemo: true });
+    await signIn(admin.email);
+    const result = await moderateJobAction({ jobId: sample._id.toHexString(), action: "REMOVE", reason: "Misleading sample listing" });
+    expect(result).toMatchObject({ ok: true, message: "Sample job removed. It no longer appears in search." });
+    expect(getRevalidatedPaths()).toEqual(expect.arrayContaining(["/admin/jobs", "/jobs", `/jobs/${sample.slug}`]));
   });
 
   it("lists jobs by moderation state and keeps demo jobs apart", async () => {
@@ -153,27 +184,40 @@ describe("review moderation", () => {
     expect(actions).toEqual(["review.removed", "review.restored"]);
   });
 
-  it("refuses demo reviews and revalidates the profile pages through the action", async () => {
+  it("lets staff remove a sample review in place, recomputing the rating without telling the sample reviewer", async () => {
     const admin = actorFromUser(await createAdminUser());
-    const demo = await createReview({ isDemo: true });
-    expect(
-      await catchError(moderateReview(admin, { reviewId: demo._id.toHexString(), action: "REMOVE", reason: "Testing demo data" })),
-    ).toBeInstanceOf(DemoRestrictedError);
-    expect((await ReviewModel.findById(demo._id).lean())?.deletedAt ?? null).toBeNull();
+    const sample = await createReview({ isDemo: true, rating: 2 });
+    await createFreelancerProfile({ user: sample.reviewee, isDemo: true, ratingAvg: 2, ratingCount: 1 });
+    const reviewId = sample._id.toHexString();
 
+    const removed = await moderateReview(admin, { reviewId, action: "REMOVE", reason: "Sample text reads as a real complaint" });
+    expect(removed).toMatchObject({ reviewId, removed: true, reviewerId: sample.reviewer.toHexString() });
+    // The seeded document is changed, never deleted, so a later seed run cannot bring it back.
+    const stored = await ReviewModel.findById(reviewId).lean();
+    expect(stored).toMatchObject({ isDemo: true, moderation: { reason: "Sample text reads as a real complaint" } });
+    expect(stored?.deletedAt).toBeInstanceOf(Date);
+    expect(await FreelancerProfileModel.findOne({ user: sample.reviewee }).lean()).toMatchObject({ ratingAvg: 0, ratingCount: 0 });
+    expect(await NotificationModel.countDocuments({ user: sample.reviewer })).toBe(0);
+    const audit = await AuditLogModel.findOne({ action: "review.removed", targetId: reviewId }).lean();
+    expect(audit?.metadata).toMatchObject({ targetIsDemo: true });
+  });
+
+  it("revalidates the profile, contract and admin user pages through the action", async () => {
     const moderator = await createPasswordUser({ role: "ADMIN" });
     await signIn(moderator.email);
     const review = await createReview();
     const result = await moderateReviewAction({ reviewId: review._id.toHexString(), action: "REMOVE", reason: "Spam link" });
     expect(result.ok).toBe(true);
     const contractId = review.contract.toHexString();
-    // Every public profile page (the /freelancers layout) and both parties' contract pages.
+    // Every public profile page (the /freelancers layout), both parties' contract pages and their admin pages.
     expect(getRevalidatePathCalls()).toEqual(
       expect.arrayContaining([
         { path: "/admin/reports" },
         { path: "/freelancers", type: "layout" },
         { path: `/client/contracts/${contractId}` },
         { path: `/dashboard/projects/${contractId}` },
+        { path: `/admin/users/${review.reviewer.toHexString()}` },
+        { path: `/admin/users/${review.reviewee.toHexString()}` },
       ]),
     );
   });

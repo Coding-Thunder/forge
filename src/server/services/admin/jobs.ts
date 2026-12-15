@@ -21,7 +21,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "@/server/errors";
 import { CategoryModel } from "@/server/models/category";
 import { JobModel, type JobAttrs } from "@/server/models/job";
 import { notify } from "@/server/notifications";
-import { assertSameDataRealm } from "@/server/security/demo-guard";
+import { assertCanModerate } from "@/server/security/demo-guard";
 import { publicListingsChanged } from "@/server/services/jobs/service";
 import {
   assertAdminPermission,
@@ -39,6 +39,10 @@ import {
  * and keeps it listed; removing hides it from every public list and search
  * (F2's public filter excludes REMOVED) and tells the client why; restoring
  * returns it to OK. Every change is audited with the reason.
+ *
+ * Real staff moderate sample jobs too (§17, `assertCanModerate`). The change
+ * is made on the seeded document itself, so an insert-only seed run never
+ * brings a removed sample back; sample clients are never notified.
  */
 
 type LeanJob = LeanDocument<JobAttrs>;
@@ -149,6 +153,8 @@ export interface ModerateJobResult {
   jobId: string;
   slug: string;
   moderationStatus: ModerationStatus;
+  /** A seeded sample job: its client was not notified. */
+  isDemo: boolean;
 }
 
 export async function moderateJob(
@@ -160,7 +166,8 @@ export async function moderateJob(
   await connectDB();
   const job = await JobModel.findOne({ _id: toObjectId(input.jobId), deletedAt: null }).lean<LeanJob>();
   if (!job) throw new NotFoundError("Job not found.");
-  assertSameDataRealm(actor, { isDemo: Boolean(job.isDemo) });
+  const isDemo = Boolean(job.isDemo);
+  assertCanModerate(actor, { isDemo });
   const transition = MODERATION_TRANSITIONS[input.action];
   const current = job.moderation?.status ?? "OK";
   if (!transition.from.includes(current)) throw new ConflictError(transition.conflict);
@@ -181,9 +188,11 @@ export async function moderateJob(
       targetType: "job",
       targetId: jobId,
       targetUserId: clientId,
-      metadata: { reason, from: current, to: transition.to, title: job.title },
+      metadata: { reason, from: current, to: transition.to, title: job.title, targetIsDemo: isDemo },
       session,
     });
+    // Sample clients are not notified (§17): the notice would be a sample record outside any seeded batch.
+    if (isDemo) return;
     if (transition.to === "REMOVED") {
       await notify({
         userId: clientId,
@@ -208,5 +217,5 @@ export async function moderateJob(
   });
 
   publicListingsChanged();
-  return { jobId, slug: job.slug, moderationStatus: transition.to };
+  return { jobId, slug: job.slug, moderationStatus: transition.to, isDemo };
 }

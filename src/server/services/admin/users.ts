@@ -45,7 +45,8 @@ import { SubscriptionModel } from "@/server/models/subscription";
 import { TransactionModel } from "@/server/models/transaction";
 import { UserModel, type UserAttrs } from "@/server/models/user";
 import { notify } from "@/server/notifications";
-import { assertSameDataRealm } from "@/server/security/demo-guard";
+import { assertCanModerate, assertSameDataRealm } from "@/server/security/demo-guard";
+import { isMemberRole } from "@/server/services/billing/shared";
 import { publicListingsChanged, retireUserListings } from "@/server/services/jobs/service";
 import type { RetireListingsResult } from "@/server/services/jobs/types";
 import { listUserAuditEntries, type AdminAuditEntryDTO } from "./audit-logs";
@@ -60,6 +61,12 @@ import { assertAdminPermission, containsPattern, loadUserRefs, parseDataRealm, r
  * (F4 `retireUserListings`, same transaction), both sign them out everywhere
  * (A2 `revokeUserSessions`, after commit) and every change is audited with
  * the reason and the person is told by email.
+ *
+ * Sample members (§17 staff moderation): real staff may suspend, ban or
+ * reactivate a seeded client or freelancer, which hides it and its listings
+ * from the marketplace. The seeded account is changed in place, never
+ * notified and never signed out. Every other change (sign-out, role,
+ * membership, support view) still refuses sample accounts.
  */
 
 type LeanUser = LeanDocument<UserAttrs>;
@@ -477,20 +484,29 @@ function statusConflictMessage(action: UserStatusAction, current: AccountStatus)
   return `An account that is ${ACCOUNT_STATUS_LABELS[current].toLowerCase()} cannot be ${action === "SUSPEND" ? "suspended" : "banned"}.`;
 }
 
-/** Throws unless the actor may change this account (not themselves; staff targets need manage_admins). */
-function assertCanManageUser(actor: Actor, user: LeanUser, what: string): void {
+/**
+ * Throws unless the actor may change this account: not their own, staff
+ * targets need manage_admins, not a deleted one, and the data realm rule
+ * (§17). `sampleMembers` lets real staff reach a sample client or freelancer
+ * (`assertCanModerate`); only status changes pass it.
+ */
+function assertCanManageUser(actor: Actor, user: LeanUser, what: string, options: { sampleMembers?: boolean } = {}): void {
   if (!can(actor.role, "admin.users.manage")) throw new ForbiddenError();
   if (user._id.toHexString() === actor.id) throw new ForbiddenError(`You cannot ${what} your own account.`);
   if (isStaff(user.role) && !can(actor.role, "admin.users.manage_admins")) {
     throw new ForbiddenError("Only a super admin can change another admin's account.");
   }
   if (user.deletedAt) throw new ConflictError("This account was deleted.");
-  assertSameDataRealm(actor, { isDemo: Boolean(user.isDemo) });
+  const realm = { isDemo: Boolean(user.isDemo) };
+  if (options.sampleMembers && isMemberRole(user.role)) assertCanModerate(actor, realm);
+  else assertSameDataRealm(actor, realm);
 }
 
 export interface UserStatusChangeResult {
   status: AccountStatus;
   listings: RetireListingsResult | null;
+  /** A sample account: it was neither notified nor signed out. */
+  isDemo: boolean;
 }
 
 export async function changeUserStatus(
@@ -501,7 +517,8 @@ export async function changeUserStatus(
   const reason = input.reason.trim();
   const transition = STATUS_TRANSITIONS[input.action];
   const user = await loadUser(input.userId);
-  assertCanManageUser(actor, user, input.action === "REACTIVATE" ? "reactivate" : input.action === "BAN" ? "ban" : "suspend");
+  const verb = input.action === "REACTIVATE" ? "reactivate" : input.action === "BAN" ? "ban" : "suspend";
+  assertCanManageUser(actor, user, verb, { sampleMembers: true });
   if (!transition.from.includes(user.status)) throw new ConflictError(statusConflictMessage(input.action, user.status));
   if (input.action !== "REACTIVATE" && user.role === "SUPER_ADMIN") {
     const superAdmins = await countActiveSuperAdmins(null);
@@ -511,6 +528,7 @@ export async function changeUserStatus(
   }
 
   const userId = user._id.toHexString();
+  const isDemo = Boolean(user.isDemo);
   const listings = await withTransaction(async (session) => {
     const updated = await UserModel.findOneAndUpdate(
       { _id: user._id, status: { $in: [...transition.from] }, deletedAt: null },
@@ -528,24 +546,29 @@ export async function changeUserStatus(
       targetType: "user",
       targetId: userId,
       targetUserId: userId,
-      metadata: { reason, from: user.status, to: transition.to, ...(retired ? { listings: { ...retired } } : {}) },
+      metadata: { reason, from: user.status, to: transition.to, ...(retired ? { listings: { ...retired } } : {}), targetIsDemo: isDemo },
       session,
     });
-    const notice = STATUS_NOTICES[input.action];
-    await notify({
-      userId,
-      type: "ACCOUNT_UPDATED",
-      title: notice.title,
-      body: notice.body(reason),
-      email: { subject: notice.title, category: "ACCOUNT" },
-      session,
-    });
+    // Sample accounts are not notified (§17): the notice would be a sample record outside any seeded batch.
+    if (!isDemo) {
+      const notice = STATUS_NOTICES[input.action];
+      await notify({
+        userId,
+        type: "ACCOUNT_UPDATED",
+        title: notice.title,
+        body: notice.body(reason),
+        email: { subject: notice.title, category: "ACCOUNT" },
+        session,
+      });
+    }
     return retired;
   });
 
   if (listings && (listings.jobsPaused > 0 || listings.jobsClosed > 0)) publicListingsChanged();
-  if (transition.revokeSessions) await revokeUserSessions(userId);
-  return { status: transition.to, listings };
+  // Sample accounts keep their sessions: only the showcase accounts can sign in at all, and the
+  // viewer loader treats any account that is not ACTIVE as signed out (§12).
+  if (transition.revokeSessions && !isDemo) await revokeUserSessions(userId);
+  return { status: transition.to, listings, isDemo };
 }
 
 /** Signs the person out on every device (admin.users.manage; audited). */

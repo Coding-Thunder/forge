@@ -38,6 +38,7 @@ import { notify } from "@/server/notifications";
 import { assertSameDataRealm } from "@/server/security/demo-guard";
 import {
   assertAdminPermission,
+  excerpt,
   loadUserRefs,
   parseDataRealm,
   realmFilter,
@@ -51,18 +52,12 @@ import {
  * a preview of what was reported; message content is shown only to roles with
  * support.view_messages (Super Admins), everyone else sees who sent it.
  * Handling a report records the outcome and a note, is audited, and tells the
- * reporter it was reviewed.
+ * reporter it was reviewed. A sample report (filed by a showcase account) is
+ * never handled by real staff; a sample job or review it points at can still
+ * be moderated (§17, `assertCanModerate`).
  */
 
 type LeanReport = LeanDocument<ReportAttrs>;
-
-const EXCERPT_LENGTH = 240;
-
-function excerpt(text: string | null | undefined): string | null {
-  if (!text) return null;
-  const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > EXCERPT_LENGTH ? `${clean.slice(0, EXCERPT_LENGTH - 1)}…` : clean;
-}
 
 export interface AdminReportFilters {
   status?: ReportStatus;

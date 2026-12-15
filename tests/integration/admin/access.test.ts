@@ -31,6 +31,8 @@ import {
   markContactMessageHandled,
   parseAdminReportFilters,
 } from "@/server/services/admin/reports";
+import { listAdminPortfolioProjects, moderatePortfolioProject } from "@/server/services/admin/portfolio";
+import { listAdminUserReviews, moderateReview } from "@/server/services/admin/reviews";
 import { getAdminSettings, saveAdminSettings } from "@/server/services/admin/settings";
 import { getActiveMembersSummary, listAdminSubscriptions, parseAdminSubscriptionFilters } from "@/server/services/admin/subscriptions";
 import {
@@ -42,6 +44,7 @@ import {
   signOutUserEverywhere,
 } from "@/server/services/admin/users";
 import { getAnalyticsCharts } from "@/server/services/analytics/charts";
+import { getMarketplaceInventory } from "@/server/services/analytics/inventory";
 import { getGrowthSeries, getOpenQueues, getOverviewMetrics, listRecentRegistrations } from "@/server/services/analytics/overview";
 import {
   createAnnouncement,
@@ -118,6 +121,10 @@ function adminServiceCalls(actor: Actor, targetId: string): Array<[string, () =>
     ["handleReport", () => handleReport(actor, { reportId: MISSING_ID, outcome: "DISMISSED", note: "Not a violation" })],
     ["listContactMessages", () => listContactMessages(actor, undefined, PAGE)],
     ["markContactMessageHandled", () => markContactMessageHandled(actor, MISSING_ID)],
+    ["moderateReview", () => moderateReview(actor, { reviewId: MISSING_ID, action: "REMOVE", reason: "Abusive language" })],
+    ["listAdminUserReviews", () => listAdminUserReviews(actor, targetId)],
+    ["listAdminPortfolioProjects", () => listAdminPortfolioProjects(actor, targetId)],
+    ["moderatePortfolioProject", () => moderatePortfolioProject(actor, { projectId: MISSING_ID, action: "REMOVE", reason: "Spam link" })],
     ["getAdminSettings", () => getAdminSettings(actor)],
     ["saveAdminSettings", () => saveAdminSettings(actor, SETTINGS_VALUES)],
     ["getAdminTaxonomy", () => getAdminTaxonomy(actor)],
@@ -140,6 +147,7 @@ function adminServiceCalls(actor: Actor, targetId: string): Array<[string, () =>
     ["listRecentRegistrations", () => listRecentRegistrations(actor, "production", 5)],
     ["getOpenQueues", () => getOpenQueues(actor, "production", 5)],
     ["getAnalyticsCharts", () => getAnalyticsCharts(actor, "demo")],
+    ["getMarketplaceInventory", () => getMarketplaceInventory(actor)],
   ];
 }
 
@@ -154,7 +162,7 @@ describe("admin services refuse marketplace members", () => {
       outcomes.push([name, error instanceof ForbiddenError ? "forbidden" : String(error)]);
     }
     expect(outcomes.filter(([, outcome]) => outcome !== "forbidden")).toEqual([]);
-    expect(outcomes).toHaveLength(45);
+    expect(outcomes).toHaveLength(50);
   });
 });
 

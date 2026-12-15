@@ -28,6 +28,7 @@ import {
   adminReasonSchema,
   changeUserRoleSchema,
   userStatusActionSchema,
+  type UserStatusAction,
 } from "@/lib/validation/admin";
 import { SUPPORT_REASON_MAX_LENGTH, SUPPORT_REASON_MIN_LENGTH, startSupportViewSchema } from "@/lib/validation/auth";
 import {
@@ -56,14 +57,31 @@ export interface AdminUserSubject {
   fullName: string;
   role: Role | null;
   status: AccountStatus;
+  /** A seeded sample account (§17): only its status can change. */
+  isDemo: boolean;
 }
 
 const signOutSchema = z.object({ userId: objectIdSchema, reason: adminReasonSchema });
+
+/** What each status change does to a real member, and to a sample account (hidden or shown, never emailed or signed out). */
+const STATUS_CHANGE_COPY: Record<"real" | "sample", Record<UserStatusAction, string>> = {
+  real: {
+    REACTIVATE: "They can sign in again. Jobs paused or closed earlier stay that way until they reopen them.",
+    SUSPEND: "They are signed out everywhere and cannot sign in. Their open jobs are paused. They get an email with the reason.",
+    BAN: "They are signed out everywhere and cannot sign in. Their jobs close, open proposals are withdrawn and invitations end. They get an email with the reason.",
+  },
+  sample: {
+    REACTIVATE: "The sample account appears in the marketplace again. Jobs paused or closed earlier stay that way.",
+    SUSPEND: "The sample account disappears from the marketplace and its open jobs are paused.",
+    BAN: "The sample account disappears from the marketplace. Its jobs close, open proposals are withdrawn and invitations end.",
+  },
+};
 
 export function UserStatusActions({ user }: { user: AdminUserSubject }) {
   const canSuspend = user.status === "ACTIVE";
   const canBan = user.status === "ACTIVE" || user.status === "SUSPENDED" || user.status === "DEACTIVATED";
   const canReactivate = user.status === "SUSPENDED" || user.status === "BANNED";
+  const copy = STATUS_CHANGE_COPY[user.isDemo ? "sample" : "real"];
   return (
     <div className="flex flex-wrap gap-2">
       {canReactivate ? (
@@ -75,7 +93,7 @@ export function UserStatusActions({ user }: { user: AdminUserSubject }) {
             </Button>
           }
           title={`Reactivate ${user.fullName}?`}
-          description="They can sign in again. Jobs paused or closed earlier stay that way until they reopen them."
+          description={copy.REACTIVATE}
           confirmLabel="Reactivate account"
           minLength={ADMIN_REASON_MIN}
           maxLength={ADMIN_REASON_MAX}
@@ -93,7 +111,7 @@ export function UserStatusActions({ user }: { user: AdminUserSubject }) {
             </Button>
           }
           title={`Suspend ${user.fullName}?`}
-          description="They are signed out everywhere and cannot sign in. Their open jobs are paused. They get an email with the reason."
+          description={copy.SUSPEND}
           confirmLabel="Suspend account"
           destructive
           minLength={ADMIN_REASON_MIN}
@@ -112,7 +130,7 @@ export function UserStatusActions({ user }: { user: AdminUserSubject }) {
             </Button>
           }
           title={`Ban ${user.fullName}?`}
-          description="They are signed out everywhere and cannot sign in. Their jobs close, open proposals are withdrawn and invitations end. They get an email with the reason."
+          description={copy.BAN}
           confirmLabel="Ban account"
           destructive
           minLength={ADMIN_REASON_MIN}
@@ -122,22 +140,24 @@ export function UserStatusActions({ user }: { user: AdminUserSubject }) {
           action={changeUserStatusAction}
         />
       ) : null}
-      <ReasonDialog
-        trigger={
-          <Button variant="ghost" size="sm">
-            <LogOutIcon data-icon="inline-start" aria-hidden />
-            Sign out everywhere
-          </Button>
-        }
-        title={`Sign ${user.fullName} out everywhere?`}
-        description="Every session on every device ends. The account stays active and they can sign in again."
-        confirmLabel="Sign out everywhere"
-        minLength={ADMIN_REASON_MIN}
-        maxLength={ADMIN_REASON_MAX}
-        schema={signOutSchema}
-        buildInput={(reason) => ({ userId: user.id, reason })}
-        action={signOutUserAction}
-      />
+      {user.isDemo ? null : (
+        <ReasonDialog
+          trigger={
+            <Button variant="ghost" size="sm">
+              <LogOutIcon data-icon="inline-start" aria-hidden />
+              Sign out everywhere
+            </Button>
+          }
+          title={`Sign ${user.fullName} out everywhere?`}
+          description="Every session on every device ends. The account stays active and they can sign in again."
+          confirmLabel="Sign out everywhere"
+          minLength={ADMIN_REASON_MIN}
+          maxLength={ADMIN_REASON_MAX}
+          schema={signOutSchema}
+          buildInput={(reason) => ({ userId: user.id, reason })}
+          action={signOutUserAction}
+        />
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { adminReasonSchema, changeUserRoleSchema, userStatusActionSchema } from "@/lib/validation/admin";
+import { adminReasonSchema, changeUserRoleSchema, userStatusActionSchema, type UserStatusAction } from "@/lib/validation/admin";
 import { grantComplimentarySchema, revokeMembershipSchema } from "@/lib/validation/billing";
 import { objectIdSchema } from "@/lib/validation/common";
 import { createAction } from "@/server/actions/_lib/action";
@@ -19,23 +19,35 @@ function revalidateUser(userId: string): void {
   revalidatePath(`/admin/users/${userId}`);
 }
 
-const STATUS_MESSAGES = {
+const STATUS_MESSAGES: Record<UserStatusAction, string> = {
   SUSPEND: "Account suspended. The person was signed out and their open jobs are paused.",
   BAN: "Account banned. The person was signed out and their listings are closed.",
   REACTIVATE: "Account reactivated.",
-} as const;
+};
+
+/** Sample accounts (§17) are hidden or shown again; nobody is signed out or told. */
+const SAMPLE_STATUS_MESSAGES: Record<UserStatusAction, string> = {
+  SUSPEND: "Sample account suspended. It no longer appears in the marketplace and its open jobs are paused.",
+  BAN: "Sample account banned. It no longer appears in the marketplace and its listings are closed.",
+  REACTIVATE: "Sample account reactivated.",
+};
+
+interface StatusChangeData {
+  action: UserStatusAction;
+  isDemo: boolean;
+}
 
 export const changeUserStatusAction = createAction({
   name: "admin.change_user_status",
   schema: userStatusActionSchema,
   permission: "admin.users.manage",
   rateLimit: { limit: 60, windowSec: 600 },
-  successMessage: (data: { action: keyof typeof STATUS_MESSAGES }) => STATUS_MESSAGES[data.action],
-  handler: async (input, { actor }): Promise<{ action: keyof typeof STATUS_MESSAGES }> => {
-    await changeUserStatus(actor, input);
+  successMessage: (data: StatusChangeData) => (data.isDemo ? SAMPLE_STATUS_MESSAGES : STATUS_MESSAGES)[data.action],
+  handler: async (input, { actor }): Promise<StatusChangeData> => {
+    const { isDemo } = await changeUserStatus(actor, input);
     revalidateUser(input.userId);
     revalidatePath("/admin");
-    return { action: input.action };
+    return { action: input.action, isDemo };
   },
 });
 

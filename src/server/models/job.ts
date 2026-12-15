@@ -153,6 +153,8 @@ jobSchema.pre("validate", function checkBudgetRange() {
 jobSchema.index({ slug: 1 }, { unique: true });
 jobSchema.index({ title: "text", description: "text" }, { weights: { title: 10, description: 2 }, name: "job_text" });
 jobSchema.index({ status: 1, "moderation.status": 1, publishedAt: -1 });
+// Public listings, newest first with genuine jobs before samples (`genuineFirst`, §17).
+jobSchema.index({ status: 1, visibility: 1, isDemo: 1, publishedAt: -1, _id: -1 });
 jobSchema.index({ category: 1, status: 1, publishedAt: -1 });
 jobSchema.index({ skills: 1, status: 1 });
 jobSchema.index({ client: 1, status: 1, createdAt: -1 });

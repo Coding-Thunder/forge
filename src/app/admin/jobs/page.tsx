@@ -31,7 +31,7 @@ const COLUMNS: DataTableColumn<AdminJobListItemDTO>[] = [
     cell: (job) => (
       <div className="min-w-0 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
-          {job.status !== "DRAFT" && job.moderationStatus !== "REMOVED" && !job.isDemo ? (
+          {job.status !== "DRAFT" && job.moderationStatus !== "REMOVED" ? (
             <Link href={`/jobs/${job.slug}` as Route} className="font-medium text-foreground hover:underline">
               {job.title}
             </Link>
@@ -90,7 +90,7 @@ export default async function AdminJobsPage({ searchParams }: PageProps<"/admin/
     <>
       <PageHeader
         title="Jobs"
-        description="Every job posted on FORGE. Flag a job to keep an eye on it, or remove it to take it out of search. The client is told when a job is removed."
+        description="Every job posted on FORGE. Flag a job to keep an eye on it, or remove it to take it out of search. The client is told when a job is removed; sample clients are not."
       />
       <div className="space-y-4">
         <FilterBar
@@ -128,7 +128,7 @@ export default async function AdminJobsPage({ searchParams }: PageProps<"/admin/
           getRowKey={(job) => job.id}
           caption="Jobs"
           mobile="cards"
-          rowActions={(job) => (job.isDemo ? null : <JobModerationActions job={job} />)}
+          rowActions={(job) => <JobModerationActions job={job} />}
           empty={
             <EmptyState
               icon={BriefcaseBusinessIcon}
