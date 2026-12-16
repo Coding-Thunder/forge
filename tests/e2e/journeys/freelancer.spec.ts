@@ -141,7 +141,7 @@ test.describe("freelancer journey", { tag: ["@journey-freelancer", "@smoke"] }, 
         await withJobFilters(page, async (panel) => {
           await checkFilter(panel, "Experience level", "Entry level", "experience", "ENTRY");
         });
-        await expect(page.getByText("No jobs match your search")).toBeVisible();
+        await expect(page.locator("#main-content").getByText("No jobs match your search")).toBeVisible();
         await expect(jobCard(page, jobTitle)).toHaveCount(0);
         await withJobFilters(page, async (panel) => {
           await panel.getByRole("group", { name: "Experience level" }).getByRole("checkbox", { name: "Entry level", exact: true }).uncheck();

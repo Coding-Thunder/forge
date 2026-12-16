@@ -204,7 +204,7 @@ test.describe("admin journey", { tag: "@journey-admin" }, () => {
         await expect(offPlatform).toContainText("Recorded (not processed by FORGE)");
 
         await filterList(page, "Mode", "Live", "environment", "LIVE");
-        await expect(page.getByText("No transactions match these filters", { exact: true })).toBeVisible();
+        await expect(page.locator("#main-content").getByText("No transactions match these filters", { exact: true })).toBeVisible();
         await filterList(page, "Mode", "Test mode", "environment", "TEST");
         await expect(subscription).toHaveCount(1);
         await expect(offPlatform).toHaveCount(0);

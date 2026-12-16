@@ -492,7 +492,10 @@ test.describe("client journey", { tag: ["@journey-client", "@smoke"] }, () => {
             [first.amount, "RECORDED", "NONE"],
           ]);
           expect(onPlatform, "no milestone payment went through Razorpay").toHaveLength(0);
-          await expect(page.getByText("No milestone payments through FORGE")).toBeVisible();
+          // Scoped to the region: while React streams the page, a hidden copy of the section can sit at the end of <body>.
+          await expect(
+            page.getByRole("region", { name: "Payments made through FORGE", exact: true }).getByText("No milestone payments through FORGE"),
+          ).toBeVisible();
         } else {
           expect(onPlatform.map((payment) => payment.amount)).toEqual([second.amount, first.amount]);
           await expect(dataRow(page, "Milestone payments made through FORGE", first.title)).toHaveCount(1);
