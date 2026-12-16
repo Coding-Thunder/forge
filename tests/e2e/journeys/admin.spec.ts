@@ -96,8 +96,16 @@ test.describe("admin journey", { tag: "@journey-admin" }, () => {
         const revenue = adminUi.section(page, "Subscription revenue (actual)");
         await expect(revenue.getByText("Live", { exact: true })).toBeVisible();
         await expect(revenue.getByText("Test mode", { exact: true })).toBeVisible();
-        // "1 off-platform record is …" or "N off-platform records are …" (the clause is left out while there are none).
-        await expect(adminUi.section(page, "Milestone payment volume")).toContainText(/off-platform records? (is|are) not counted as volume/);
+        // "1 off-platform record is …" or "N off-platform records are …". The clause is left out while there are none,
+        // which depends on whether another worker's journey has recorded one yet, so both states are accepted.
+        const volume = adminUi.section(page, "Milestone payment volume");
+        await expect(volume).toContainText("Milestone payments collected through Razorpay.");
+        const volumeText = await volume.innerText();
+        if (volumeText.includes("off-platform")) {
+          const clause = /([\d,]+) off-platform (record is|records are) not counted as volume/.exec(volumeText);
+          expect(clause, volumeText).not.toBeNull();
+          expect(clause?.[2]).toBe(clause?.[1] === "1" ? "record is" : "records are");
+        }
         // The payments strip starts with the configuration's own title: test keys outside a real production deployment open checkout.
         await expect(page.getByRole("link", { name: /^Checkout is open\b.*Test keys/ })).toBeVisible();
         await scope.getByRole("link", { name: "Sample data" }).click();

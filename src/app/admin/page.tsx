@@ -169,7 +169,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
           />
         </StatGrid>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Section
             variant="card"
             title="Subscription revenue (actual)"
@@ -247,7 +247,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             />
           }
         >
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="min-w-0 space-y-2">
               <h3 className="type-label text-foreground">Sign-ups</h3>
               <ColumnChart
@@ -271,7 +271,8 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
           </div>
         </Section>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        {/* A zero-minimum column (grid-cols-1): a long email is truncated instead of widening a phone screen. */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Section variant="card" flush title="Recent registrations" actions={<Link href={adminHref("/admin/users", { data: scopeParam })} className="text-sm font-medium text-primary-strong hover:underline">All users</Link>}>
             {recent.length === 0 ? (
               <EmptyState size="compact" variant="plain" icon={UsersRoundIcon} title="No sign-ups yet" description="New accounts appear here as people register." />
