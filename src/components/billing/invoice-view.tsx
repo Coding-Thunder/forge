@@ -27,6 +27,8 @@ function AddressBlock({ heading, lines }: { heading: string; lines: (string | nu
  */
 export function InvoiceView({ invoice, showEnvironment = false }: { invoice: InvoiceDTO; showEnvironment?: boolean }) {
   const testMode = showEnvironment && invoice.environment === "TEST";
+  // Below sm, Qty and Unit price repeat the amount when every line is a single unit, so they make room for it.
+  const unitColumns = invoice.lineItems.every((item) => item.quantity === 1 && item.unitAmount === item.amount) ? "hidden sm:table-cell" : null;
   return (
     <article
       aria-labelledby="invoice-heading"
@@ -91,7 +93,8 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
           />
         </div>
 
-        {/* Fits a 360 px phone: below sm the description wraps and the money columns keep their width. */}
+        {/* Fits a 360 px phone: below sm the description wraps, the money columns keep their width, and Qty and
+            Unit price are left out when every line is one unit at its amount (as every FORGE invoice is). */}
         <div className="overflow-x-auto">
           <table className="w-full text-left sm:min-w-[28rem]">
             <caption className="sr-only">Invoice items</caption>
@@ -100,10 +103,10 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
                 <th scope="col" className="py-2 pr-2 font-medium sm:pr-4">
                   Description
                 </th>
-                <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">
+                <th scope="col" className={cn("px-2 py-2 text-right font-medium sm:px-4", unitColumns)}>
                   Qty
                 </th>
-                <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">
+                <th scope="col" className={cn("px-2 py-2 text-right font-medium sm:px-4", unitColumns)}>
                   Unit price
                 </th>
                 <th scope="col" className="py-2 pl-2 text-right font-medium sm:pl-4">
@@ -115,8 +118,8 @@ export function InvoiceView({ invoice, showEnvironment = false }: { invoice: Inv
               {invoice.lineItems.map((item, index) => (
                 <tr key={`${item.description}-${index}`} className="border-b align-top">
                   <td className="py-3 pr-2 sm:pr-4">{item.description}</td>
-                  <td className="px-2 py-3 text-right type-figure sm:px-4">{item.quantity}</td>
-                  <td className="px-2 py-3 text-right whitespace-nowrap sm:px-4">
+                  <td className={cn("px-2 py-3 text-right type-figure sm:px-4", unitColumns)}>{item.quantity}</td>
+                  <td className={cn("px-2 py-3 text-right whitespace-nowrap sm:px-4", unitColumns)}>
                     <Money amount={item.unitAmount} currency={invoice.currency} />
                   </td>
                   <td className="py-3 pl-2 text-right whitespace-nowrap sm:pl-4">

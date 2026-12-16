@@ -150,6 +150,7 @@ NODE_ENV=production pnpm admin:bootstrap --email you@telosforge.in --name "Your 
 
 - `db:init` marks the database as **production** permanently (development tools then refuse it forever), creates every index (including Better Auth's on `sessions`, `accounts`, `verifications` and `rateLimits`, [DATABASE.md](DATABASE.md) §6) and inserts the taxonomy and default settings, with **"Show demo data" off** on a production database (its last log line says `created with defaults, demo mode off`). It never deletes data. It needs MongoDB 6.0 or later (the unique partial index that keeps one open membership checkout per member); Atlas clusters qualify. Run it again the same way after a release that adds indexes: it only adds what is missing.
 - `admin:bootstrap` creates the first Super Admin with a verified email; it asks for the password in a hidden prompt.
+- `db:init` never renames taxonomy entries that already exist. If this database was initialised before the December 2026 release, rename the skills "Voice over" and "Hindi voice over" to "Voice-over" and "Hindi voice-over" in **Admin → Categories** before seeding (their slugs stay the same, so nothing else changes). A newly initialised database already has the new names.
 - Production has no sample sign-in (showcase) accounts: those exist only on development databases, and the sample marketplace below creates none. Leave `DEMO_SHOWCASE_PASSWORD` unset (§4) and "Showcase sign-ins" off.
 - Enable Atlas backups (continuous or daily snapshots) before launch.
 

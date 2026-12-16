@@ -349,7 +349,7 @@ async function settleMilestonePayment(tx: LeanTransaction, now: Date, session: C
   // The contracts domain (F5) records the payment on the milestone, in this transaction.
   await markMilestonePaidOnPlatform(milestoneId.toHexString(), tx._id.toHexString(), session);
 
-  const description = `Milestone "${milestone.title}" of contract "${contract.title}", paid to the freelancer through FORGE`;
+  const description = `Milestone “${milestone.title}” of contract “${contract.title}”, paid to the freelancer through FORGE`;
   const invoice = await issueInvoice(
     { transaction: tx, description, issuedAt: now, contractId: contract._id, milestoneId },
     session,
@@ -361,7 +361,7 @@ async function settleMilestonePayment(tx: LeanTransaction, now: Date, session: C
     userId: contract.freelancer.toHexString(),
     type: "PAYMENT_RECEIVED",
     title: "Milestone paid through FORGE",
-    body: `The client paid "${milestone.title}" (${contract.title}) through FORGE.`,
+    body: `The client paid “${milestone.title}” (${contract.title}) through FORGE.`,
     link: contractPath,
     data: { transactionId: tx._id.toHexString(), milestoneId: milestoneId.toHexString() },
     email: { subject: `Milestone paid: ${milestone.title}`, category: "CONTRACTS" },

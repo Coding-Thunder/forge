@@ -28,11 +28,13 @@ export interface PageHeaderProps {
   meta?: React.ReactNode;
   /** Short label above the title, e.g. the area or the entity type. */
   eyebrow?: React.ReactNode;
+  /** "marketing" sets the title a step larger, above the marketing-size section headings (`Section size="marketing"`). */
+  size?: "default" | "marketing";
   className?: string;
 }
 
 /** Title block at the top of every page. Renders the page's only `<h1>`. */
-export function PageHeader({ title, description, actions, breadcrumbs, meta, eyebrow, className }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, breadcrumbs, meta, eyebrow, size = "default", className }: PageHeaderProps) {
   return (
     <header data-slot="page-header" className={cn("flex flex-col gap-3 pb-6", className)}>
       {breadcrumbs && breadcrumbs.length > 0 ? (
@@ -61,7 +63,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, meta, eye
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1.5">
           {eyebrow ? <div className="type-overline text-muted-foreground">{eyebrow}</div> : null}
-          <h1 className="type-title-2 break-words text-foreground">{title}</h1>
+          <h1 className={cn(size === "marketing" ? "type-title-1" : "type-title-2", "break-words text-foreground")}>{title}</h1>
           {description ? <div className="max-w-2xl text-pretty text-muted-foreground">{description}</div> : null}
           {meta ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">{meta}</div> : null}
         </div>

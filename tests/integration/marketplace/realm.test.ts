@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FreelancerProfileAttrs } from "@/server/models/freelancer-profile";
 import { countListedFreelancersByRealm, countListedJobsByRealm, toRealmSplit } from "@/server/services/marketplace/realm";
 import { invalidatePublicStatsCache } from "@/server/services/public/job-stats";
-import { getSampleDisclosure, getSampleShare } from "@/server/services/public/sample-disclosure";
+import { getSampleDisclosure, getSampleShare, hasListedSampleJobs } from "@/server/services/public/sample-disclosure";
 import {
   createDemoMetadata,
   createFreelancerProfile,
@@ -75,6 +75,7 @@ describe("sample disclosure", () => {
     await setDemoMode(false);
     await createDemoMetadata({ status: "COMPLETE" });
     expect(await getSampleDisclosure()).toBeNull();
+    expect(await hasListedSampleJobs()).toBe(false);
   });
 
   it("is null while demo mode is on but no sample batch is complete", async () => {
@@ -103,6 +104,19 @@ describe("sample disclosure", () => {
     await freelancer();
     invalidatePublicStatsCache();
     expect(await getSampleDisclosure()).toBe("some");
+  });
+
+  it("tells whether a sample job is listed, not only a sample profile, and only while disclosures are on", async () => {
+    await setDemoMode(true);
+    await createDemoMetadata({ status: "COMPLETE" });
+    await freelancer({ isDemo: true });
+    await createJob({ isDemo: true, status: "CLOSED" });
+    expect(await getSampleDisclosure()).toBe("most");
+    expect(await hasListedSampleJobs()).toBe(false);
+
+    await createJob({ isDemo: true });
+    invalidatePublicStatsCache();
+    expect(await hasListedSampleJobs()).toBe(true);
   });
 
   it("is null when no sample job or profile is listed, even with disclosures on", async () => {

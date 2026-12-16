@@ -8,6 +8,7 @@ import {
   MEMBERSHIP_EXEMPT_API_ROUTES,
   PUBLIC_ACTIONS,
   ROUTE_ACCESS,
+  isMarketplacePage,
   isMembershipExemptAction,
   isMembershipExemptPath,
   isPublicAction,
@@ -398,6 +399,31 @@ describe("proxy", () => {
       if (entry.audience === "development") continue;
       const redirected = proxy(request(sample(entry.pattern))).status === 307;
       expect(redirected, entry.pattern).toBe(entry.audience !== "anyone");
+    }
+  });
+});
+
+describe("isMarketplacePage", () => {
+  it("is true for the members-only marketplace only, so the sign-in page welcomes returning members back", () => {
+    for (const path of ["/explore", "/jobs", "/jobs/", "/jobs?page=2", "/jobs/x", "/jobs/x/apply", "/freelancers", "/freelancers/x#reviews"]) {
+      expect(isMarketplacePage(path), path).toBe(true);
+    }
+    for (const path of [
+      "/",
+      "/dashboard",
+      "/dashboard/messages?c=1",
+      "/dashboard/applications/x",
+      "/client/jobs/x?tab=applicants",
+      "/client/jobs/create",
+      "/admin",
+      "/membership",
+      "/pricing",
+      "/categories",
+      "/no-such-page",
+      "/JOBS",
+      "/jobsx",
+    ]) {
+      expect(isMarketplacePage(path), path).toBe(false);
     }
   });
 });

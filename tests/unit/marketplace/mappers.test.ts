@@ -62,6 +62,15 @@ describe("excerptOf", () => {
     );
     expect(excerptOf("Discount:\n-5% for early payment")).toBe("Discount: -5% for early payment");
   });
+
+  it("adds a colon after a lead line without one, and no second mark after an item that ends in punctuation", () => {
+    expect(excerptOf("Requirements\n\n- 3 years of React\n- Good English")).toBe("Requirements: 3 years of React; Good English");
+    expect(excerptOf("Scope:\n- Review contracts.\n- Flag risky clauses,\n- Summarise\n\nThanks.")).toBe(
+      "Scope: Review contracts. Flag risky clauses, Summarise. Thanks.",
+    );
+    expect(excerptOf("We need help.\n- Logo\n- Colours")).toBe("We need help. Logo; Colours");
+    expect(excerptOf("- Design:\n  - Logo\n  - Colours\n- Copy")).toBe("Design: Logo; Colours; Copy");
+  });
 });
 
 describe("small mappers", () => {

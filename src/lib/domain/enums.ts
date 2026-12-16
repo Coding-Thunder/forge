@@ -376,7 +376,7 @@ export const SUBSCRIPTION_SOURCE_LABELS: Record<SubscriptionSource, string> = {
 export const SUBSCRIPTION_ENDED_REASONS = ["EXPIRED", "REFUNDED", "REVOKED"] as const;
 export type SubscriptionEndedReason = (typeof SUBSCRIPTION_ENDED_REASONS)[number];
 export const SUBSCRIPTION_ENDED_REASON_LABELS: Record<SubscriptionEndedReason, string> = {
-  EXPIRED: "Paid period ended",
+  EXPIRED: "Period ended",
   REFUNDED: "Refunded",
   REVOKED: "Revoked by FORGE",
 };

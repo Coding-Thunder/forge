@@ -139,6 +139,8 @@ function MembershipCharts({
 }) {
   const environments = testModeVisible ? (["LIVE", "TEST"] as const) : (["LIVE"] as const);
   const membersTotal = members.reduce((sum, row) => sum + row.paidLive + row.paidTest + row.complimentary, 0);
+  // Net revenue can be ₹0 in every month although members paid: each payment refunded in its own month.
+  const anyPayment = (environment: MoneyEnvironment) => cohorts[environment].some((point) => point.newMembers + point.renewals > 0);
   return (
     <>
       <p className="max-w-3xl text-sm text-muted-foreground">
@@ -162,8 +164,18 @@ function MembershipCharts({
                 size="compact"
                 variant="plain"
                 icon={BarChart3Icon}
-                title={environment === "LIVE" ? "No live membership revenue yet" : "No test-mode membership revenue yet"}
-                description="Revenue appears here once members pay through Razorpay."
+                title={
+                  anyPayment(environment)
+                    ? `No net ${environment === "LIVE" ? "live" : "test-mode"} membership revenue in the last 12 months`
+                    : environment === "LIVE"
+                      ? "No live membership revenue yet"
+                      : "No test-mode membership revenue yet"
+                }
+                description={
+                  anyPayment(environment)
+                    ? "Every payment in this period was refunded in the month it was made, so net revenue is ₹0."
+                    : "Revenue appears here once members pay through Razorpay."
+                }
               />
             ) : (
               <ColumnChart

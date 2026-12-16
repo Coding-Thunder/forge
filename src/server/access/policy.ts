@@ -268,6 +268,19 @@ export function routeAccessFor(pathname: string): RouteAccess | null {
   return best?.access ?? null;
 }
 
+/** The member marketplace (§24 "M"): /explore, /jobs, /freelancers and the pages under them. */
+const MARKETPLACE_PATH = /^\/(?:explore|jobs|freelancers)(?:\/|$)/;
+
+/**
+ * Whether `pathname` is a members-only marketplace page, the pages signed-out
+ * visitors reach from the public site (the sign-in page explains them).
+ * Member-area pages, staff pages and paths FORGE does not serve are not.
+ */
+export function isMarketplacePage(pathname: string): boolean {
+  const access = routeAccessFor(pathname);
+  return access?.kind === "page" && access.membership === "required" && MARKETPLACE_PATH.test(normalizePathname(pathname));
+}
+
 /** Whether a signed-in CLIENT or FREELANCER without membership may use `pathname`. Unknown paths are not exempt. */
 export function isMembershipExemptPath(pathname: string): boolean {
   return routeAccessFor(pathname)?.membership === "exempt";

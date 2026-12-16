@@ -17,10 +17,10 @@ export const metadata: Metadata = buildMetadata({
 
 const HELP_LINKS = [
   { href: "/pricing#faq", label: "Membership questions", description: "Prices, renewals and cancelling" },
-  { href: "/refund-policy", label: "Refund policy", description: "When and how payments are refunded" },
+  { href: "/refund-policy", label: "Cancellation and refund policy", description: "When and how payments are refunded" },
   { href: "/shipping-policy", label: "Shipping and delivery policy", description: "When your membership starts" },
-  { href: "/terms", label: "Terms", description: "The rules for using FORGE" },
-  { href: "/privacy", label: "Privacy", description: "What we collect and who can see it" },
+  { href: "/terms", label: "Terms of use", description: "The rules for using FORGE" },
+  { href: "/privacy", label: "Privacy policy", description: "What we collect and who can see it" },
 ] as const;
 
 /**

@@ -171,6 +171,7 @@ export default async function PricingPage() {
   return (
     <Container size="lg" className="py-8 md:py-12">
       <PageHeader
+        size="marketing"
         title="Pricing"
         description="One FORGE membership for clients and freelancers. Pay for a month or a year at a time; nothing is charged automatically."
       />

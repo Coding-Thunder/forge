@@ -71,7 +71,7 @@ const COLUMNS: DataTableColumn<AdminSubscriptionListItemDTO>[] = [
         <div className="space-y-0.5">
           <StatusBadge kind="subscription" status={lapsed ? "EXPIRED" : subscription.status} />
           {lapsed ? (
-            <p className="type-caption text-muted-foreground">Period ended</p>
+            <p className="type-caption text-muted-foreground">{SUBSCRIPTION_ENDED_REASON_LABELS.EXPIRED}</p>
           ) : subscription.endedReason ? (
             <p className="type-caption text-muted-foreground">{SUBSCRIPTION_ENDED_REASON_LABELS[subscription.endedReason]}</p>
           ) : null}

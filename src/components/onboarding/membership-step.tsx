@@ -26,7 +26,7 @@ function VerifyEmailPanel({ email, readOnly }: { email: string; readOnly: boolea
       <AlertDescription className="flex flex-col gap-3">
         <span>
           We sent a verification link to <span className="font-medium text-foreground">{email}</span>. Receipts and invoices go to this
-          address, so checkout opens once it is verified. You can look at the plans in the meantime.
+          address, so it must be verified before you pay. You can look at the plans in the meantime.
         </span>
         <span className="flex flex-col gap-2 sm:flex-row">
           <ResendVerificationButton disabled={readOnly} />

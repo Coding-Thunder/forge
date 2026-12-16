@@ -94,7 +94,7 @@ function sections(facts: SiteFactsDTO | null, sample: SampleShare | null): Legal
           <p>
             These terms apply to everyone who uses FORGE{operator ? `, which is operated by ${operator}` : ""} (&ldquo;FORGE&rdquo;,
             &ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or using the marketplace you agree to them, together with the{" "}
-            <Link href="/privacy">privacy policy</Link>, the <Link href="/refund-policy">refund policy</Link> and the{" "}
+            <Link href="/privacy">privacy policy</Link>, the <Link href="/refund-policy">cancellation and refund policy</Link> and the{" "}
             <Link href="/shipping-policy">shipping and delivery policy</Link>.
           </p>
           <p>

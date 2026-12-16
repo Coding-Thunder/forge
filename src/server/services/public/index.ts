@@ -14,5 +14,5 @@ export {
 } from "./job-stats";
 export { buildPricingOverview, getPricingOverview, pricingCtaFor, type PricingSettings, type PricingViewer } from "./pricing";
 export { getPublicViewer, loadSafely, type Loaded } from "./safe";
-export { getSampleDisclosure, getSampleShare, type SampleShare } from "./sample-disclosure";
+export { getSampleDisclosure, getSampleShare, hasListedSampleJobs, type SampleShare } from "./sample-disclosure";
 export type * from "./types";

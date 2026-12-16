@@ -13,9 +13,9 @@ import { SectionError } from "./section-error";
 export interface RecommendedJobsProps {
   section: DashboardSection<JobCardDTO[]>;
   /**
-   * Samples are listed (`getSampleDisclosure()` is not null) and the viewer is a
-   * real account. Recommendations come from the viewer's own realm only (§17),
-   * so an empty list then says no real job matches yet and leads to Most recent.
+   * Sample jobs are listed (`hasListedSampleJobs()`) and the viewer is a real
+   * account. Recommendations come from the viewer's own realm only (§17), so
+   * an empty list then says no real job matches yet and leads to Most recent.
    */
   samplesListed?: boolean;
 }

@@ -75,7 +75,7 @@ export interface PricingCta {
   plans: Record<SubscriptionPlan, PricingLink> | null;
   /** Where a member manages their membership. */
   manage: PricingLink | null;
-  /** A plain note in place of the purchase buttons. */
+  /** A plain note above the plans: in place of the purchase buttons, or beside them for visitors while checkout is closed. */
   note: string | null;
 }
 

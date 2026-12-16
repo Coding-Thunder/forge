@@ -13,12 +13,15 @@ export const EXCERPT_SOURCE_LENGTH = EXCERPT_LENGTH + 40;
 
 /** A list item's marker at the start of a trimmed line: "- ", "• " or "* ". */
 const LIST_MARKER = /^[-•*]\s+/;
+/** Text that already ends in punctuation takes no extra mark when the next line runs on. */
+const ENDS_IN_PUNCTUATION = /[.,;:!?]$/;
 
 /**
  * Text on one line with its list markers dropped: items run on after their
- * lead line, apart with semicolons, and a list followed by a new paragraph
- * ends with a full stop ("Scope:\n- One\n- Two\n\nNext" → "Scope: One; Two.
- * Next"). A line right under an item continues it.
+ * lead line (a colon added when the lead has no closing mark), apart with
+ * semicolons unless an item already ends in punctuation, and a list followed
+ * by a new paragraph ends with a full stop ("Scope:\n- One\n- Two\n\nNext" →
+ * "Scope: One; Two. Next"). A line right under an item continues it.
  */
 function runOn(text: string): string {
   let out = "";
@@ -32,9 +35,11 @@ function runOn(text: string): string {
     }
     const marker = LIST_MARKER.exec(line);
     const content = marker ? line.slice(marker[0].length) : line;
+    const punctuated = ENDS_IN_PUNCTUATION.test(out);
     if (!out) out = content;
-    else if (marker && inList) out += `; ${content}`;
-    else if (!marker && inList && blank && !".!?:;".includes(out.slice(-1))) out += `. ${content}`;
+    else if (marker && inList) out += punctuated ? ` ${content}` : `; ${content}`;
+    else if (marker) out += punctuated ? ` ${content}` : `: ${content}`;
+    else if (inList && blank && !/[.!?:;]$/.test(out)) out += `. ${content}`;
     else out += ` ${content}`;
     inList = marker ? true : inList && !blank;
     blank = false;

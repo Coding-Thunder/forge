@@ -20,7 +20,7 @@ import { isPaymentsConfigured } from "@/lib/env";
 import { formatNumber, pluralize } from "@/lib/format";
 import { requireRole } from "@/server/auth/viewer";
 import { getFreelancerDashboard, type FreelancerDashboardDTO } from "@/server/services/dashboards";
-import { getSampleDisclosure, loadSafely } from "@/server/services/public";
+import { hasListedSampleJobs, loadSafely } from "@/server/services/public";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -58,12 +58,12 @@ function quickActions(data: FreelancerDashboardDTO, readOnly: boolean): QuickAct
  */
 export default async function FreelancerDashboardPage() {
   const viewer = await requireRole("FREELANCER");
-  const [data, sampleDisclosure] = await Promise.all([
+  const [data, sampleJobs] = await Promise.all([
     getFreelancerDashboard(viewer),
-    loadSafely("dashboard.sample_disclosure", getSampleDisclosure),
+    loadSafely("dashboard.sample_jobs", hasListedSampleJobs),
   ]);
-  // Recommendations come from the viewer's own realm only (§17): while samples are listed, an empty list says so.
-  const samplesListed = sampleDisclosure.ok && sampleDisclosure.data !== null && !viewer.isDemo;
+  // Recommendations come from the viewer's own realm only (§17): while sample jobs are listed, an empty list says so.
+  const samplesListed = sampleJobs.ok && sampleJobs.data && !viewer.isDemo;
   const readOnly = Boolean(viewer.supportView);
   const { proposals, projects } = data;
   const findWork = (

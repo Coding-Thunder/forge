@@ -10,8 +10,8 @@ export interface RichTextDisplayProps {
   className?: string;
 }
 
-/** A line that starts with "- " is a list item. */
-const LIST_ITEM = /^- +(?=\S)/;
+/** A line that starts with "- ", after any indentation, is a list item (nested items are shown flat). */
+const LIST_ITEM = /^\s*- +(?=\S)/;
 
 /** Part of a paragraph: lines of text as written, or a run of "- " lines. */
 type Run = { kind: "text"; text: string } | { kind: "list"; items: string[] };
@@ -26,6 +26,9 @@ function runsOf(paragraph: string): Run[] {
       const text = line.slice(item[0].length);
       if (last?.kind === "list") last.items.push(text);
       else runs.push({ kind: "list", items: [text] });
+    } else if (last?.kind === "list" && /^\s+\S/.test(line)) {
+      // An indented line under an item continues it, as in the card excerpt.
+      last.items[last.items.length - 1] += `\n${line.trim()}`;
     } else if (last?.kind === "text") {
       last.text += `\n${line}`;
     } else {
@@ -37,7 +40,8 @@ function runsOf(paragraph: string): Run[] {
 
 /**
  * Renders user-written text safely: blank lines become paragraphs, lines that
- * start with "- " become a bulleted list, other line breaks and spacing are
+ * start with "- " (indented or not) become a bulleted list, an indented line
+ * under an item continues it, other line breaks and spacing are
  * preserved, nothing is interpreted as HTML or auto-linked. A clamped preview
  * keeps the text as written.
  */

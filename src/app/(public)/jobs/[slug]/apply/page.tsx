@@ -108,8 +108,10 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
 
   const { job, usage, invitation } = context;
   const block = context.block ? blockCopy(context.block, context) : null;
-  // A sample job never takes a proposal from a real account (§17): the page says so in its title and leaves out the allowance.
+  // A sample job never takes a proposal from a real account, nor a real job from a sample account (§17):
+  // the page says so in its title and leaves out the allowance.
   const sampleListing = context.block === "DEMO_LISTING";
+  const realmBlocked = sampleListing || context.block === "REAL_LISTING";
   const hourly = job.budgetType === "HOURLY";
   const previous = context.previous;
   const usablePortfolio = new Set(context.portfolio.map((item) => item.id));
@@ -117,7 +119,7 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
   return (
     <Container size="lg" className="py-8 lg:py-10">
       <PageHeader
-        title={sampleListing ? "This job can't receive proposals" : "Send a proposal"}
+        title={sampleListing ? "This job can't receive proposals" : realmBlocked ? "You can't apply to this job" : "Send a proposal"}
         description={job.title}
         breadcrumbs={[
           { label: "Jobs", href: toRoute("/jobs") },
@@ -233,7 +235,7 @@ export default async function ApplyPage({ params }: PageProps<"/jobs/[slug]/appl
             </div>
           </Section>
 
-          {usage && !sampleListing ? (
+          {usage && !realmBlocked ? (
             <Section variant="card" title="Proposals this month">
               <div className="space-y-2 text-sm">
                 <p>

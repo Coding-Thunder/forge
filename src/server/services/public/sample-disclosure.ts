@@ -14,6 +14,7 @@ import { PUBLIC_STATS_TTL_MS } from "./job-stats";
 export type SampleShare = "most" | "some";
 
 const SAMPLE_SHARE_CACHE_KEY = "public:sample-share";
+const SAMPLE_JOBS_CACHE_KEY = "public:sample-jobs-listed";
 
 /**
  * The current share, or null when no sample job or profile is listed at all
@@ -37,4 +38,16 @@ export function getSampleShare(): Promise<SampleShare | null> {
 export async function getSampleDisclosure(): Promise<SampleShare | null> {
   if (!(await showDemoDisclosures())) return null;
   return getSampleShare();
+}
+
+/**
+ * Whether any sample job is listed while the disclosures are on (§17). Find
+ * work and the dashboard's recommended jobs then point a real freelancer with
+ * no real matches to the samples under Most recent. Once every sample job is
+ * retired they stop, even while sample profiles stay listed. Cached like the
+ * share.
+ */
+export async function hasListedSampleJobs(): Promise<boolean> {
+  if (!(await showDemoDisclosures())) return false;
+  return memoizeWithTtl(SAMPLE_JOBS_CACHE_KEY, PUBLIC_STATS_TTL_MS, async () => (await countListedJobsByRealm()).sample > 0);
 }

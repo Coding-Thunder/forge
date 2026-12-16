@@ -70,7 +70,7 @@ export default async function AboutPage() {
   return (
     <>
       <Container size="lg" className="py-8 md:py-12">
-        <PageHeader title="About FORGE" description={VALUE_PROPOSITION} />
+        <PageHeader size="marketing" title="About FORGE" description={VALUE_PROPOSITION} />
         <div className="space-y-12">
           <Section size="marketing" title="What FORGE is">
             <div className={PROSE_CLASS}>

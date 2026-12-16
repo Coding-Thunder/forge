@@ -8,7 +8,7 @@ import { toRoute } from "@/components/layout/nav";
 import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { firstSearchParam } from "@/lib/validation/common";
-import { isMembershipExemptPath, routeAccessFor } from "@/server/access/policy";
+import { isMarketplacePage } from "@/server/access/policy";
 import { postAuthRedirect, safeNextPath } from "@/server/auth/redirects";
 import { getViewer } from "@/server/auth/viewer";
 
@@ -18,17 +18,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/login" },
 };
 
-/**
- * Whether `next` is a members-only page (the Payment Shield, §18), such as
- * the marketplace a signed-out visitor was sent here from. Staff pages and
- * paths FORGE does not serve are not.
- */
-function isMembersOnlyPage(next: string | null): boolean {
-  if (!next || isMembershipExemptPath(next)) return false;
-  const audience = routeAccessFor(next)?.audience;
-  return audience !== undefined && audience !== "admin";
-}
-
 /** Sign-in (§24 `/login`). Signed-in visitors go straight to where they belong. */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
@@ -36,8 +25,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const viewer = await getViewer();
   if (viewer) redirect(postAuthRedirect(viewer, next));
   const passwordReset = firstSearchParam(params.reset) === "success";
-  // Visitors sent here from a members-only page learn why, and that they can create an account.
-  const description = isMembersOnlyPage(next)
+  // Visitors sent here from the members-only marketplace (§18) learn why, and that they can create an
+  // account. Returning members sent here from their own pages (often from an email) are welcomed back.
+  const description = next && isMarketplacePage(next)
     ? "Jobs and freelancer profiles are open to members. Sign in, or create an account to get started."
     : "Welcome back. Sign in with your email and password.";
 

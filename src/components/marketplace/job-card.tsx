@@ -71,16 +71,18 @@ export function JobCard({ job, action, className }: JobCardProps) {
 
       <SkillList skills={job.skills} max={5} />
 
-      <dl className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+      <dl className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
         <div>
           <dt className="sr-only">Budget</dt>
           <dd>
-            {/* Hourly rates in full, as on freelancer cards (₹1,850 – ₹2,600/hr); fixed budgets in short units. */}
+            {/* Hourly rates in full, as on freelancer cards (₹1,850 – ₹2,600/hr); fixed budgets in short
+                units, above the card link so the exact range shows on hover. */}
             <MoneyRange
               min={job.budgetMin}
               max={job.budgetMax}
               per={job.budgetType === "HOURLY" ? "hour" : undefined}
               compact={job.budgetType !== "HOURLY"}
+              className="relative z-10"
             />
           </dd>
         </div>
