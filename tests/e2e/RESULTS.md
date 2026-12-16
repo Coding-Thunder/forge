@@ -1,10 +1,73 @@
 # FORGE end-to-end results
 
-Recorded on 2026-12-15 (IST): first the final verification run, then the deployment-readiness run of release prep 3, then the release verification's runs. Every number below comes from Playwright's JSON report (`test-results/e2e-results.json`), Vitest's report or `pnpm demo:verify`'s output for that run; nothing is estimated.
+Recorded on 15 and 16 December 2026 (IST): first the launch-candidate run, then the verification run of `7bd7f4b`, the deployment-readiness run of release prep 3 and the release verification's runs. Every number below comes from Playwright's JSON report (`test-results/e2e-results.json`), Vitest's report or the output of the command named for that run; nothing is estimated. Every number below comes from Playwright's JSON report (`test-results/e2e-results.json`), Vitest's report or `pnpm demo:verify`'s output for that run; nothing is estimated.
 
-## Final verification run: 158 passed, 0 failed, 0 flaky, 0 skipped
+## Launch-candidate run: 158 passed, 0 failed, 0 flaky, 0 skipped
 
-Final verification of commit `7bd7f4b` (main, 15 December). App: a production build (`pnpm build`, Next.js 16.5.1 with Turbopack, `BUILD_ID` `0vtJP9K4k5ggobhziUa5I`, 88 routes, built at 09:24 IST from `7bd7f4b`), started by the harness as production starts it: `node scripts/start.mjs -p 3200 -H 127.0.0.1`. The run's log has no "Content Security Policy" or "Refused to" line and no "could not determine a client IP" warning. Payments: the Razorpay simulator on 127.0.0.1:4010 with the fixture test keys; Razorpay was never contacted and no real payment was made. Database: `forge_e2e`, reset through the section 27 guards. Browser: Playwright 1.66.0 driving Google Chrome 159.0.8154.59.
+Verification of commit `e045e06` (main, 16 December): the code that is pushed (the commit after it adds only this update to this file). It covers everything after `7bd7f4b`: the production seed command, sample labels and disclosures, genuine-first ranking, the genuine and sample analytics split, sample moderation, seed believability, the visual-QA fixes and their review fixes. App: a production build (`pnpm build`, Next.js 16.5.1 with Turbopack, `BUILD_ID` `qHyymSWDxhFILQx1JkD9Y`, 88 routes, built at 12:09 IST from `111f9d9`; `e045e06` changes only E2E specs), started by the harness as production starts it: `node scripts/start.mjs -p 3200 -H 127.0.0.1`. The run's log has no "Content Security Policy" or "Refused to" line and no "could not determine a client IP" warning. Payments: the Razorpay simulator on 127.0.0.1:4010 with the fixture test keys; Razorpay was never contacted and no real payment was made. Database: `forge_e2e`, reset through the section 27 guards. Browser: Playwright 1.66.0 driving Google Chrome 159.0.8154.107.
+
+`pnpm exec playwright test` (the default configuration: 2 workers, no retries), started 12:22 IST on 16 December, 10.8 minutes.
+
+| Spec file | Project | Passed | Failed | Flaky | Skipped |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `app.setup.ts` | app-server | 1 | 0 | 0 | 0 |
+| `harness/auth-flows.spec.ts` | desktop | 4 | 0 | 0 | 0 |
+| `harness/auth-flows.spec.ts` | mobile | 4 | 0 | 0 | 0 |
+| `harness/harness-support.spec.ts` | desktop | 3 | 0 | 0 | 0 |
+| `harness/harness-support.spec.ts` | mobile | 3 | 0 | 0 | 0 |
+| `harness/razorpay-checkout.spec.ts` | desktop | 9 | 0 | 0 | 0 |
+| `harness/razorpay-checkout.spec.ts` | mobile | 9 | 0 | 0 | 0 |
+| `journeys/admin.spec.ts` | desktop | 2 | 0 | 0 | 0 |
+| `journeys/admin.spec.ts` | mobile | 2 | 0 | 0 | 0 |
+| `journeys/client.spec.ts` | desktop | 2 | 0 | 0 | 0 |
+| `journeys/client.spec.ts` | mobile | 2 | 0 | 0 | 0 |
+| `journeys/freelancer.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `journeys/freelancer.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `journeys/super-admin.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `journeys/super-admin.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `journeys/wizard.spec.ts` | desktop | 12 | 0 | 0 | 0 |
+| `journeys/wizard.spec.ts` | mobile | 12 | 0 | 0 | 0 |
+| `payment-shield/activation.spec.ts` | desktop | 4 | 0 | 0 | 0 |
+| `payment-shield/activation.spec.ts` | mobile | 4 | 0 | 0 | 0 |
+| `payment-shield/lifecycle.spec.ts` | desktop | 5 | 0 | 0 | 0 |
+| `payment-shield/lifecycle.spec.ts` | mobile | 5 | 0 | 0 | 0 |
+| `payment-shield/unpaid-access.spec.ts` | desktop | 25 | 0 | 0 | 0 |
+| `payment-shield/unpaid-access.spec.ts` | mobile | 25 | 0 | 0 | 0 |
+| `smoke/crawler.spec.ts` | desktop | 3 | 0 | 0 | 0 |
+| `smoke/crawler.spec.ts` | mobile | 3 | 0 | 0 | 0 |
+| `smoke/demo-safety.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `smoke/demo-safety.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `smoke/responsive.spec.ts` | desktop | 4 | 0 | 0 | 0 |
+| `smoke/responsive.spec.ts` | mobile | 4 | 0 | 0 | 0 |
+| `smoke/security-headers.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `smoke/security-headers.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `smoke/showcase-sign-in.spec.ts` | desktop | 1 | 0 | 0 | 0 |
+| `smoke/showcase-sign-in.spec.ts` | mobile | 1 | 0 | 0 | 0 |
+| `staff.setup.ts` | app-server | 1 | 0 | 0 | 0 |
+| **Total** | | **158** | **0** | **0** | **0** |
+
+By project: app-server 2 passed, desktop 78 passed, mobile 78 passed.
+
+| Crawl | Desktop pages | Mobile pages |
+| --- | ---: | ---: |
+| Signed out | 32 | 36 |
+| Paid freelancer | 52 | 52 |
+| Paid client | 52 | 55 |
+| Super admin | 127 | 199 |
+
+Two full runs earlier that day led to it, and their failures were fixed before this run:
+
+- Run 1 on `3f4ff90` (build `d7N7JSd6gcAqz6Vho6UeD`, started 11:55 IST, 12.5 minutes): 155 passed, 3 failed. At 360 px a long email in the overview's "Recent registrations" widened the admin overview (`smoke/responsive.spec.ts`, desktop and mobile). This older layout bug showed only because this run registered a client with a long email before the check; `111f9d9` gives the overview's grids a zero-minimum column. The admin journey also assumed an off-platform record exists (`journeys/admin.spec.ts`, desktop), but the overview now leaves that clause out at zero; the same commit accepts both states.
+- Run 2 on `111f9d9` (started 12:09 IST, 10.8 minutes): 157 passed, 1 failed. On mobile the client journey's `getByText` matched a second, hidden copy of the payments section, which React keeps at the end of `<body>` while it streams the page (strict mode). `e045e06` scopes that check and two similar ones to the visible page.
+- 15 December, `753c4c4` (started 14:12 IST, 46.0 minutes under heavy machine load): 155 passed, 3 failed: a membership-lifecycle race between workers, fixed in `7fbe004` with a cross-worker lock, and two timeouts. A rerun of the payment-shield tests involved then passed: 18 tests, the two setup projects included, in 3.3 minutes.
+
+Vitest on the tree of `3f4ff90`, started 11:42 IST: `vitest run`, 199 files, 2,448 tests, all passed (0 failed, 0 skipped), 659.7 s. After it, `111f9d9` changed one grid class on the admin overview and `e045e06` changed only E2E specs; `tests/integration/admin` (10 files, 81 tests) passed again on the final tree.
+
+Production seed rehearsal after this run (16 December, 12:33 IST), on the local `forge_e2e` only, never production: `scripts/seed-production.ts` in rehearsal mode. The dry run wrote nothing, and a wrong `--confirm-database` was refused with exit code 2 and wrote nothing. The seed (`--yes`) inserted 17,547 sample records in 3.7 s and left every real record byte-identical; only `auditLogs` and `demoMetadata` gained the batch's entries. The repeat run printed "Already seeded" and wrote nothing, and `--verify-only` printed "All checks passed." Accounts, sessions, subscriptions, transactions, invoices, notifications, verified emails, showcase accounts and paid milestones stayed at 0.
+
+## Verification run of 7bd7f4b (before the sample marketplace and the visual-QA fixes): 158 passed, 0 failed, 0 flaky, 0 skipped
+
+Verification of commit `7bd7f4b` (main, 15 December), before the sample marketplace, sample moderation, the genuine and sample analytics split and the visual-QA fixes; the launch-candidate run above covers those. App: a production build (`pnpm build`, Next.js 16.5.1 with Turbopack, `BUILD_ID` `0vtJP9K4k5ggobhziUa5I`, 88 routes, built at 09:24 IST from `7bd7f4b`), started by the harness as production starts it: `node scripts/start.mjs -p 3200 -H 127.0.0.1`. The run's log has no "Content Security Policy" or "Refused to" line and no "could not determine a client IP" warning. Payments: the Razorpay simulator on 127.0.0.1:4010 with the fixture test keys; Razorpay was never contacted and no real payment was made. Database: `forge_e2e`, reset through the section 27 guards. Browser: Playwright 1.66.0 driving Google Chrome 159.0.8154.59.
 
 `pnpm exec playwright test` (the default configuration: 2 workers, no retries), started 09:26 IST on 15 December, 11.7 minutes.
 
