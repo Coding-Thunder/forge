@@ -67,7 +67,7 @@ function faqItems(pricing: PricingOverviewDTO): FaqItem[] {
             of a period; the new period then starts when the current one ends, so you never lose days.
           </p>
           <p>
-            We email you 3 days before your membership ends. Nothing is charged automatically: to continue, you renew yourself.
+            We remind you 3 days before your membership ends. Nothing is charged automatically: to continue, you renew yourself.
           </p>
         </>
       ),

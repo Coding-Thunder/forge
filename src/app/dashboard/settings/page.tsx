@@ -60,6 +60,7 @@ export default async function FreelancerSettingsPage() {
             role="FREELANCER"
             editable={editable}
             readOnly={Boolean(viewer.supportView)}
+            emailEnabled={viewer.emailVerificationAvailable}
           />
         </div>
       </div>

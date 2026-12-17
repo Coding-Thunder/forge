@@ -56,9 +56,9 @@ export function limitsText(limits: { freelancerProposalsPerMonth: number; client
 /** The renewal terms every checkout states (§18). */
 export const RENEWAL_TERMS = [
   "Prepaid: each payment adds 1 month or 12 months to your membership.",
-  "No automatic charges. We email you a reminder 3 days before your membership ends.",
+  "No automatic charges. You get a reminder 3 days before your membership ends.",
   "Cancel any time from your billing page. You keep access until the end of the period you paid for.",
-  "Every payment comes with an emailed receipt and an invoice in your account.",
+  "Every payment comes with an invoice in your account.",
 ] as const;
 
 export const PROCESSOR_NOTE =

@@ -36,6 +36,7 @@ function actor(role: Role, isDemo: boolean): Actor {
     username: null,
     email: "person@example.com",
     emailVerified: true,
+    emailVerificationAvailable: true,
     avatarUrl: null,
     status: "ACTIVE",
     isDemo,

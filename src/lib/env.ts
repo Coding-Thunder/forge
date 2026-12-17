@@ -35,7 +35,13 @@ const schema = z
     CRON_SECRET: z.string().min(24, "must be at least 24 characters").optional(),
 
     // Email
-    EMAIL_TRANSPORT: z.enum(["outbox", "resend", "smtp"]).default("outbox"),
+    /**
+     * `none`: FORGE sends no email; verification and password resets use the
+     * in-app alternatives (docs/ARCHITECTURE.md §19). The default in production.
+     * `outbox` (the default elsewhere) keeps messages in the database for
+     * /dev/outbox; `resend` and `smtp` deliver them.
+     */
+    EMAIL_TRANSPORT: z.enum(["none", "outbox", "resend", "smtp"]).optional(),
     /** Defaults to `FORGE <no-reply@<APP_URL host>>` (see `defaultEmailFrom`). */
     EMAIL_FROM: z.string().min(3).optional(),
     SUPPORT_EMAIL: z.email().optional(),
@@ -46,7 +52,9 @@ const schema = z
     SMTP_PASSWORD: z.string().min(1).optional(),
     SMTP_SECURE: z.stringbool().optional(),
 
-    // File storage
+    // File storage. `local` (the default) keeps files on this server's disk in
+    // LOCAL_STORAGE_DIR; on hosts with an ephemeral disk they are lost on every
+    // redeploy or restart (docs/DEPLOY-TELOSFORGE.md §4).
     STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
     LOCAL_STORAGE_DIR: z.string().min(1).default(".data/uploads"),
     S3_ENDPOINT: z.url().optional(),
@@ -96,9 +104,9 @@ const schema = z
       .optional(),
     /**
      * ONLY for running a production build on a developer machine (for example
-     * the Playwright suite against the standalone server). Allows the dev email outbox,
-     * local file storage and http APP_URL in production. Never set it in a
-     * real deployment.
+     * the Playwright suite against the standalone server). Allows the dev email
+     * outbox, http APP_URL and the Razorpay simulator in production, and skips
+     * the database marker check. Never set it in a real deployment.
      */
     FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: z.stringbool().default(false),
   })
@@ -146,13 +154,11 @@ const schema = z
       if (!value.S3_SECRET_KEY) issue("S3_SECRET_KEY", "required when STORAGE_DRIVER=s3");
     }
 
-    // Production hardening.
+    // Production hardening. Email and S3 are optional: without them FORGE
+    // sends no email and keeps files on local disk.
     if (value.NODE_ENV === "production" && !value.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION) {
       if (value.EMAIL_TRANSPORT === "outbox") {
-        issue("EMAIL_TRANSPORT", "must be resend or smtp in production");
-      }
-      if (value.STORAGE_DRIVER !== "s3") {
-        issue("STORAGE_DRIVER", "must be s3 in production");
+        issue("EMAIL_TRANSPORT", "must be none, resend or smtp in production (outbox is for development)");
       }
       if (!value.APP_URL.startsWith("https://")) {
         issue("APP_URL", "must use https in production");
@@ -182,7 +188,16 @@ const schema = z
       }
     }
   })
-  .transform((value) => ({ ...value, EMAIL_FROM: value.EMAIL_FROM ?? defaultEmailFrom(value.APP_URL) }));
+  .transform((value) => ({
+    ...value,
+    EMAIL_TRANSPORT: value.EMAIL_TRANSPORT ?? defaultEmailTransport(value),
+    EMAIL_FROM: value.EMAIL_FROM ?? defaultEmailFrom(value.APP_URL),
+  }));
+
+/** Unset EMAIL_TRANSPORT: no email in a real production deployment, the development outbox everywhere else. */
+function defaultEmailTransport(value: { NODE_ENV: string; FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: boolean }): "none" | "outbox" {
+  return value.NODE_ENV === "production" && !value.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION ? "none" : "outbox";
+}
 
 /**
  * True when a connection string names a database: `mongodb[+srv]://hosts/<name>[?options]`.
@@ -256,6 +271,15 @@ export function resetEnvCache(): void {
 export function validateEnv(): ServerEnv {
   resetEnvCache();
   return env();
+}
+
+/**
+ * Whether FORGE sends email (EMAIL_TRANSPORT is not `none`). When it does not,
+ * email verification is not required and password resets go through the
+ * FORGE team (docs/ARCHITECTURE.md §19).
+ */
+export function isEmailDeliveryEnabled(): boolean {
+  return env().EMAIL_TRANSPORT !== "none";
 }
 
 export function isProduction(): boolean {

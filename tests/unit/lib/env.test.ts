@@ -210,3 +210,63 @@ describe("Razorpay live mode (§21)", () => {
     expect(problemsOf({ ...productionBase, ...liveKeys, ...simulator })).not.toEqual([]);
   });
 });
+
+describe("production without an email provider or S3 (§19, DEPLOY-TELOSFORGE §4)", () => {
+  const minimalProduction = {
+    NODE_ENV: "production",
+    APP_URL: "https://forge.example.test",
+    MONGODB_URI: "mongodb+srv://forge-user:fixture@cluster0.example.test/?retryWrites=true",
+    MONGODB_DB_NAME: "forge",
+    BETTER_AUTH_SECRET: "forge-test-fixture-secret-not-for-production-48c",
+    CRON_SECRET: "forge-test-fixture-cron-secret-0001",
+  };
+
+  it("starts with only the core variables: no email, files on local disk", () => {
+    const env = parseEnv(minimalProduction);
+    expect(env.EMAIL_TRANSPORT).toBe("none");
+    expect(env.STORAGE_DRIVER).toBe("local");
+    expect(env.LOCAL_STORAGE_DIR).toBe(".data/uploads");
+    expect(env.S3_PUBLIC_URL).toBeUndefined();
+  });
+
+  it("still requires CRON_SECRET, an https APP_URL and a database name", () => {
+    const problems = (source: Record<string, string | undefined>) => {
+      try {
+        parseEnv(source);
+        return [];
+      } catch (error) {
+        return (error as EnvValidationError).problems;
+      }
+    };
+    expect(problems({ ...minimalProduction, CRON_SECRET: undefined })).toEqual(["CRON_SECRET: required in production"]);
+    expect(problems({ ...minimalProduction, APP_URL: "http://forge.example.test" })).toEqual(["APP_URL: must use https in production"]);
+    expect(problems({ ...minimalProduction, MONGODB_DB_NAME: undefined })).toEqual([
+      "MONGODB_DB_NAME: required in production unless MONGODB_URI names the database",
+    ]);
+  });
+
+  it("refuses the development outbox in a real production deployment", () => {
+    expect(() => parseEnv({ ...minimalProduction, EMAIL_TRANSPORT: "outbox" })).toThrow(/EMAIL_TRANSPORT: must be none, resend or smtp in production/);
+  });
+
+  it("accepts an explicit EMAIL_TRANSPORT=none and still accepts resend with its key", () => {
+    expect(parseEnv({ ...minimalProduction, EMAIL_TRANSPORT: "none" }).EMAIL_TRANSPORT).toBe("none");
+    expect(parseEnv({ ...productionBase, MONGODB_DB_NAME: "forge" }).EMAIL_TRANSPORT).toBe("resend");
+    expect(() => parseEnv({ ...minimalProduction, EMAIL_TRANSPORT: "resend" })).toThrow(/RESEND_API_KEY: required when EMAIL_TRANSPORT=resend/);
+  });
+
+  it("keeps S3 optional but complete: S3 storage still needs its bucket, keys and an https public URL", () => {
+    expect(() => parseEnv({ ...minimalProduction, STORAGE_DRIVER: "s3" })).toThrow(/S3_BUCKET: required when STORAGE_DRIVER=s3/);
+    expect(() => parseEnv({ ...minimalProduction, STORAGE_DRIVER: "local", S3_PUBLIC_URL: "http://cdn.example.test" })).toThrow(
+      /S3_PUBLIC_URL: must use https in production/,
+    );
+  });
+
+  it("defaults to the development outbox outside a real production deployment", () => {
+    expect(parseEnv(base).EMAIL_TRANSPORT).toBe("outbox");
+    expect(parseEnv({ ...base, NODE_ENV: "test" }).EMAIL_TRANSPORT).toBe("outbox");
+    expect(parseEnv({ ...minimalProduction, APP_URL: "http://127.0.0.1:3200", FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION: "true" }).EMAIL_TRANSPORT).toBe(
+      "outbox",
+    );
+  });
+});

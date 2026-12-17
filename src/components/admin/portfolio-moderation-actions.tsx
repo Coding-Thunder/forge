@@ -50,7 +50,7 @@ export function PortfolioModerationActions({
           description={
             project.isDemo
               ? `"${project.title}" is a sample project. It disappears from the profile and from proposals that included it. You can restore it later.`
-              : `"${project.title}" disappears from the profile and from proposals that included it, and the freelancer gets an email with the reason. You can restore it later.`
+              : `"${project.title}" disappears from the profile and from proposals that included it, and the freelancer gets a notification with the reason. You can restore it later.`
           }
           confirmLabel="Remove project"
           destructive

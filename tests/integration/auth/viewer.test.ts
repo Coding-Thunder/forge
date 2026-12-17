@@ -44,6 +44,7 @@ describe("getViewer", () => {
       username: user.username,
       email: user.email,
       emailVerified: true,
+      emailVerificationAvailable: true,
       avatarUrl: null,
       status: "ACTIVE",
       isDemo: false,

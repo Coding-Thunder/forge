@@ -4,7 +4,7 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import type { MongoClient } from "mongodb";
-import { absoluteUrl, env } from "@/lib/env";
+import { absoluteUrl, env, isEmailDeliveryEnabled } from "@/lib/env";
 import { ROLES } from "@/lib/domain/enums";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/validation/auth";
 import { recordAuditBestEffort } from "@/server/audit";
@@ -186,7 +186,9 @@ function createAuth(client: MongoClient) {
       },
     },
     emailVerification: {
-      sendOnSignUp: true,
+      // Without email (EMAIL_TRANSPORT=none) no link is created at sign-up;
+      // verification is then not required (viewer.ts, docs/ARCHITECTURE.md §19).
+      sendOnSignUp: isEmailDeliveryEnabled(),
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60 * 24,
       sendVerificationEmail: async ({ user, url }) => {

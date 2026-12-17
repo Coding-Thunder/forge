@@ -51,7 +51,7 @@ export function JobModerationActions({
           description={
             job.isDemo
               ? `"${job.title}" is a sample listing. It disappears from search and public pages. You can restore it later.`
-              : `"${job.title}" disappears from search and public pages, and the client gets an email with the reason. You can restore it later.`
+              : `"${job.title}" disappears from search and public pages, and the client gets a notification with the reason. You can restore it later.`
           }
           confirmLabel="Remove job"
           destructive

@@ -4,6 +4,7 @@ import type { Route } from "next";
 import { headers } from "next/headers";
 import { isAPIError } from "better-auth/api";
 import { z } from "zod";
+import { isEmailDeliveryEnabled } from "@/lib/env";
 import {
   changePasswordSchema,
   forgotPasswordSchema,
@@ -38,6 +39,10 @@ import { createAction, createPublicAction } from "./_lib/action";
 
 const GENERIC_RESET_MESSAGE = "If an account exists for that email, we have sent a link to reset the password. It expires in 1 hour.";
 const GENERIC_VERIFY_MESSAGE = "If that account still needs verifying, we have sent a new verification link.";
+/** EMAIL_TRANSPORT=none (§19): no link is created, and nothing claims an email was sent. */
+const NO_EMAIL_RESET_MESSAGE =
+  "FORGE doesn't send email yet, so passwords are reset by the FORGE team. Send us a message from the contact page with the email address on your account, and we'll give you a one-time reset link.";
+const NO_EMAIL_VERIFY_MESSAGE = "FORGE doesn't send email yet, so there is no verification link to send. Your account works without one.";
 /** Minimum duration of the reset request, so response time does not reveal whether an email exists. */
 const RESET_REQUEST_MIN_MS = 700;
 
@@ -177,6 +182,7 @@ export const requestPasswordResetAction = createPublicAction({
   rateLimit: { limit: 5, windowSec: 3600 },
   successMessage: GENERIC_RESET_MESSAGE,
   handler: async (input): Promise<{ sent: true }> => {
+    if (!isEmailDeliveryEnabled()) throw new ConflictError(NO_EMAIL_RESET_MESSAGE);
     await assertRateLimit(`auth.password_reset:email:${input.email}`, { limit: 3, windowSec: 3600 });
     await withMinimumDuration(RESET_REQUEST_MIN_MS, async () => {
       await (await getAuth()).api.requestPasswordReset({
@@ -234,6 +240,7 @@ export const resendVerificationAction = createPublicAction({
   successMessage: GENERIC_VERIFY_MESSAGE,
   handler: async (input, { viewer }): Promise<{ sent: true }> => {
     if (viewer?.supportView) throw new ReadOnlyError();
+    if (!isEmailDeliveryEnabled()) throw new ConflictError(NO_EMAIL_VERIFY_MESSAGE);
     if (viewer?.emailVerified) throw new ConflictError("Your email address is already verified.");
     const email = viewer?.email ?? input.email;
     if (!email) throw new ValidationError(undefined, { email: ["Enter the email address you signed up with."] });

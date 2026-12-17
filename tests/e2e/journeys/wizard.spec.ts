@@ -345,9 +345,9 @@ test.describe("setup wizard", { tag: "@wizard" }, () => {
           const terms = page.getByRole("heading", { name: "How renewal works" }).locator("xpath=following-sibling::ul[1]");
           await expect(terms.getByRole("listitem")).toHaveText([
             "Prepaid: each payment adds 1 month or 12 months to your membership.",
-            "No automatic charges. We email you a reminder 3 days before your membership ends.",
+            "No automatic charges. You get a reminder 3 days before your membership ends.",
             "Cancel any time from your billing page. You keep access until the end of the period you paid for.",
-            "Every payment comes with an emailed receipt and an invoice in your account.",
+            "Every payment comes with an invoice in your account.",
           ]);
           // No test-mode wording for members (§21).
           await expect(page.getByText(/test mode/i)).toHaveCount(0);

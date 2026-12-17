@@ -47,7 +47,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
       title: "Receipts and invoices",
       body: (
         <p>
-          Every payment comes with a receipt by email and an invoice you can open and print from your account: freelancers find it on
+          Every payment comes with an invoice you can open and print from your account: freelancers find it on
           their subscription page and clients on their payments page.
         </p>
       ),

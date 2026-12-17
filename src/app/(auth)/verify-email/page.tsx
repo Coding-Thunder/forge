@@ -8,6 +8,7 @@ import { ResendVerificationButton } from "@/components/layout/resend-verificatio
 import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { isEmailDeliveryEnabled } from "@/lib/env";
 import { firstSearchParam } from "@/lib/validation/common";
 import { postAuthRedirect } from "@/server/auth/redirects";
 import { getViewer, type Viewer } from "@/server/auth/viewer";
@@ -44,6 +45,24 @@ function ResendControls({ viewer }: { viewer: Viewer | null }) {
 export default async function VerifyEmailPage({ searchParams }: PageProps<"/verify-email">) {
   const params = await searchParams;
   const viewer = await getViewer();
+
+  // Without email (EMAIL_TRANSPORT=none, §19) there is no link to open and nothing is required.
+  if (!isEmailDeliveryEnabled()) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Email verification" className="pb-0" />
+        <Alert variant="info">
+          <MailIcon aria-hidden />
+          <AlertTitle>No verification needed for now</AlertTitle>
+          <AlertDescription>FORGE doesn&apos;t send email yet, so addresses aren&apos;t verified. Your account works without it.</AlertDescription>
+        </Alert>
+        <Button asChild className="w-full">
+          <Link href={viewer ? postAuthRedirect(viewer) : toRoute("/login")}>{viewer ? "Continue" : "Sign in"}</Link>
+        </Button>
+      </div>
+    );
+  }
+
   const state = verifyState({ status: firstSearchParam(params.status), error: firstSearchParam(params.error) }, viewer);
 
   if (state === "verified") {

@@ -18,6 +18,9 @@ export { emailTemplates, escapeHtml, type RenderedEmail } from "./templates";
  *
  * - SKIPPED: addresses on the reserved `.invalid` domain (all demo accounts)
  *   and any address that belongs to a demo user.
+ * - EMAIL_TRANSPORT=none (the production default): nothing is sent and
+ *   nothing is recorded; every call returns SKIPPED with no outbox record.
+ *   Callers never report an email as delivered unless the status is SENT.
  * - Bodies are kept for the development `outbox` transport. For `resend` and
  *   `smtp` in production the body is removed once the attempt finishes.
  *
@@ -89,10 +92,18 @@ function replyToFor(input: { replyTo?: string | null }): string | null {
   return input.replyTo ?? env().SUPPORT_EMAIL ?? null;
 }
 
+function logNotSent(category: EmailCategory): void {
+  logger.info("email.not_sent", { category, reason: "EMAIL_TRANSPORT=none" });
+}
+
 /** Send now and record the attempt. Never throws. */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const to = normaliseAddress(input.to);
   const transport = currentTransport();
+  if (!transport) {
+    logNotSent(input.category);
+    return { status: "SKIPPED", outboxId: null };
+  }
   try {
     await connectDB();
     const skipReason = await skipReasonFor(to);
@@ -215,6 +226,10 @@ export async function queueEmail(input: SendEmailInput, session: ClientSession |
   if (!session || !session.inTransaction()) return (await sendEmail(input)).status;
   const to = normaliseAddress(input.to);
   const transport = currentTransport();
+  if (!transport) {
+    logNotSent(input.category);
+    return "SKIPPED";
+  }
   await connectDB();
   const skipReason = await skipReasonFor(to);
   const [record] = await EmailOutboxModel.create(

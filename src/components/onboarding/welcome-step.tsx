@@ -102,7 +102,7 @@ export function WelcomeStep({ role, periodEnd }: { role: OnboardingRole; periodE
       <Alert variant="success">
         <CircleCheckIcon aria-hidden />
         <AlertTitle>{periodEnd ? `Your membership is active until ${formatDate(periodEnd)}` : "Your membership is active"}</AlertTitle>
-        <AlertDescription>We will email you a reminder 3 days before it ends. Nothing renews automatically.</AlertDescription>
+        <AlertDescription>You get a reminder 3 days before it ends. Nothing renews automatically.</AlertDescription>
       </Alert>
 
       <section aria-labelledby="welcome-next" className="space-y-3">

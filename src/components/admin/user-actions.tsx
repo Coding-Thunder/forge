@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BanIcon, EyeIcon, GiftIcon, LogOutIcon, PauseCircleIcon, PlayCircleIcon, ShieldIcon, XCircleIcon } from "lucide-react";
+import { BanIcon, EyeIcon, GiftIcon, KeyRoundIcon, LogOutIcon, PauseCircleIcon, PlayCircleIcon, ShieldIcon, XCircleIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { handleActionResult } from "@/components/forms/action-feedback";
@@ -11,6 +11,7 @@ import { SelectField, TextField, TextareaField } from "@/components/forms/fields
 import { FormRootError } from "@/components/forms/form-root-error";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { ReasonDialog } from "@/components/admin/reason-dialog";
+import { CopyButton } from "@/components/shared/copy-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +22,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { ROLE_LABELS, ROLES, type AccountStatus, type Role } from "@/lib/domain/enums";
+import { formatDateTime } from "@/lib/format";
 import {
   ADMIN_REASON_MAX,
   ADMIN_REASON_MIN,
@@ -41,6 +44,7 @@ import { objectIdSchema } from "@/lib/validation/common";
 import {
   changeUserRoleAction,
   changeUserStatusAction,
+  createPasswordResetLinkAction,
   grantMembershipAction,
   revokeMembershipAction,
   signOutUserAction,
@@ -62,13 +66,14 @@ export interface AdminUserSubject {
 }
 
 const signOutSchema = z.object({ userId: objectIdSchema, reason: adminReasonSchema });
+const resetLinkSchema = z.object({ userId: objectIdSchema, reason: adminReasonSchema });
 
 /** What each status change does to a real member, and to a sample account (hidden or shown, never emailed or signed out). */
 const STATUS_CHANGE_COPY: Record<"real" | "sample", Record<UserStatusAction, string>> = {
   real: {
     REACTIVATE: "They can sign in again. Jobs paused or closed earlier stay that way until they reopen them.",
-    SUSPEND: "They are signed out everywhere and cannot sign in. Their open jobs are paused. They get an email with the reason.",
-    BAN: "They are signed out everywhere and cannot sign in. Their jobs close, open proposals are withdrawn and invitations end. They get an email with the reason.",
+    SUSPEND: "They are signed out everywhere and cannot sign in. Their open jobs are paused. They get a notification with the reason.",
+    BAN: "They are signed out everywhere and cannot sign in. Their jobs close, open proposals are withdrawn and invitations end. They get a notification with the reason.",
   },
   sample: {
     REACTIVATE: "The sample account appears in the marketplace again. Jobs paused or closed earlier stay that way.",
@@ -158,7 +163,58 @@ export function UserStatusActions({ user }: { user: AdminUserSubject }) {
           action={signOutUserAction}
         />
       )}
+      {user.isDemo || user.status !== "ACTIVE" ? null : <PasswordResetLinkAction user={user} />}
     </div>
+  );
+}
+
+/**
+ * A one-time password reset link for the account's owner (§19): how
+ * passwords are reset when FORGE sends no email. The link is shown once.
+ */
+function PasswordResetLinkAction({ user }: { user: AdminUserSubject }) {
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  return (
+    <>
+      <ReasonDialog
+        trigger={
+          <Button variant="ghost" size="sm">
+            <KeyRoundIcon data-icon="inline-start" aria-hidden />
+            Password reset link
+          </Button>
+        }
+        title={`Create a password reset link for ${user.fullName}?`}
+        description="Give the link only to the account's owner, after checking that the request came from the email address on the account. It works once and expires after an hour. Setting a new password signs them out everywhere."
+        confirmLabel="Create link"
+        reasonHint="For example: asked through the contact form, confirmed by phone."
+        minLength={ADMIN_REASON_MIN}
+        maxLength={ADMIN_REASON_MAX}
+        schema={resetLinkSchema}
+        buildInput={(reason) => ({ userId: user.id, reason })}
+        action={createPasswordResetLinkAction}
+        onSuccess={(data) => setLink(data)}
+      />
+      <Dialog open={link !== null} onOpenChange={(open) => (open ? undefined : setLink(null))}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Password reset link for {user.fullName}</DialogTitle>
+            <DialogDescription>
+              Copy it now: it is not shown again. It works once and expires at {link ? formatDateTime(link.expiresAt) : ""}. FORGE does not
+              send it; give it to the account&apos;s owner yourself.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2">
+            <Input readOnly value={link?.url ?? ""} aria-label="Password reset link" onFocus={(event) => event.currentTarget.select()} />
+            {link ? <CopyButton value={link.url} label="Copy link" showLabel variant="outline" /> : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLink(null)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -216,7 +272,7 @@ export function ChangeRoleDialog({
               ? "This is the only active super admin. Make someone else a super admin before changing this role."
               : memberRole && hasMarketplaceActivity
                 ? "This account has jobs, proposals or contracts, so it cannot switch between client and freelancer."
-                : "The person is told by email. Removing staff access signs them out everywhere."}
+                : "The person gets a notification. Removing staff access signs them out everywhere."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onValid)} noValidate className="space-y-4">

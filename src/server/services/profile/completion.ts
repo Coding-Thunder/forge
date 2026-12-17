@@ -2,6 +2,7 @@ import "server-only";
 import type { Route } from "next";
 import type { ClientSession, Types } from "mongoose";
 import type { Role } from "@/lib/domain/enums";
+import { isEmailDeliveryEnabled } from "@/lib/env";
 import { asRoute } from "@/server/auth/redirects";
 import { connectDB } from "@/server/db/connect";
 import { isObjectIdString, toObjectId } from "@/server/db/dto";
@@ -170,20 +171,32 @@ export function clientChecklistItems(input: ClientCompletionInput): WeightedItem
   ];
 }
 
-function toChecklist<K extends string>(items: WeightedItem<K>[]): ProfileChecklist {
-  const percent = items.reduce((sum, item) => sum + (item.done ? item.weight : 0), 0);
+export interface ChecklistOptions {
+  /**
+   * False when FORGE sends no email (EMAIL_TRANSPORT=none, §19): the "verify
+   * your email" item is left out, because nothing can complete it. Default true.
+   */
+  emailVerification?: boolean;
+}
+
+/** Percent of the item weights done. Both checklists weigh 100 in full, so leaving an item out rescales the rest. */
+function toChecklist<K extends string>(all: WeightedItem<K>[], options: ChecklistOptions = {}): ProfileChecklist {
+  const items = options.emailVerification === false ? all.filter((item) => item.key !== "emailVerified") : all;
+  const total = items.reduce((sum, item) => sum + item.weight, 0);
+  const done = items.reduce((sum, item) => sum + (item.done ? item.weight : 0), 0);
+  const percent = total > 0 ? (done / total) * 100 : 0;
   return {
     percent: Math.max(0, Math.min(100, Math.round(percent))),
-    items: items.map(({ key, label, done, href }) => ({ key, label, done, href })),
+    items: items.map(({ key, label, done: itemDone, href }) => ({ key, label, done: itemDone, href })),
   };
 }
 
-export function scoreFreelancerProfile(input: FreelancerCompletionInput): ProfileChecklist {
-  return toChecklist(freelancerChecklistItems(input));
+export function scoreFreelancerProfile(input: FreelancerCompletionInput, options?: ChecklistOptions): ProfileChecklist {
+  return toChecklist(freelancerChecklistItems(input), options);
 }
 
-export function scoreClientProfile(input: ClientCompletionInput): ProfileChecklist {
-  return toChecklist(clientChecklistItems(input));
+export function scoreClientProfile(input: ClientCompletionInput, options?: ChecklistOptions): ProfileChecklist {
+  return toChecklist(clientChecklistItems(input), options);
 }
 
 const EMPTY_CHECKLIST: ProfileChecklist = { percent: 0, items: [] };
@@ -240,8 +253,9 @@ async function clientInput(user: CompletionUser, session: ClientSession | null):
 }
 
 async function checklistFor(user: CompletionUser, session: ClientSession | null): Promise<ProfileChecklist> {
-  if (user.role === "FREELANCER") return scoreFreelancerProfile(await freelancerInput(user, session));
-  if (user.role === "CLIENT") return scoreClientProfile(await clientInput(user, session));
+  const options: ChecklistOptions = { emailVerification: isEmailDeliveryEnabled() };
+  if (user.role === "FREELANCER") return scoreFreelancerProfile(await freelancerInput(user, session), options);
+  if (user.role === "CLIENT") return scoreClientProfile(await clientInput(user, session), options);
   return EMPTY_CHECKLIST;
 }
 

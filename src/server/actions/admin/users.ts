@@ -7,7 +7,13 @@ import { grantComplimentarySchema, revokeMembershipSchema } from "@/lib/validati
 import { objectIdSchema } from "@/lib/validation/common";
 import { createAction } from "@/server/actions/_lib/action";
 import { grantComplimentaryMembership, revokeMembership } from "@/server/services/billing/membership";
-import { changeUserRole, changeUserStatus, signOutUserEverywhere } from "@/server/services/admin/users";
+import {
+  changeUserRole,
+  changeUserStatus,
+  createPasswordResetLink,
+  signOutUserEverywhere,
+  type PasswordResetLinkDTO,
+} from "@/server/services/admin/users";
 
 /**
  * Admin user actions (F8). Permissions are checked again in the services;
@@ -75,6 +81,16 @@ export const signOutUserAction = createAction({
     revalidateUser(input.userId);
     return { signedOut: true };
   },
+});
+
+/** A one-time password reset link for the account's owner (§19). Not revalidated: the dialog shows the link once. */
+export const createPasswordResetLinkAction = createAction({
+  name: "admin.create_password_reset_link",
+  schema: z.object({ userId: objectIdSchema, reason: adminReasonSchema }),
+  permission: "admin.users.manage",
+  rateLimit: { limit: 20, windowSec: 600 },
+  successMessage: "Reset link created. Copy it now: it is shown once.",
+  handler: async (input, { actor }): Promise<PasswordResetLinkDTO> => createPasswordResetLink(actor, input.userId, input.reason),
 });
 
 export const grantMembershipAction = createAction({

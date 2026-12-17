@@ -104,7 +104,7 @@ The README's [payments section](../README.md#payments) states the position in fu
 
 | Variable | Required | Default | Purpose | Production |
 | --- | --- | --- | --- | --- |
-| `EMAIL_TRANSPORT` | no | `outbox` | `outbox` (development: stored in MongoDB, shown at `/dev/outbox`, never sent), `resend` or `smtp`. | `resend` or `smtp`; `outbox` is refused. |
+| `EMAIL_TRANSPORT` | no | `outbox`; `none` in production | `none` (no email: nothing sent or recorded; verification is not required and admins issue password reset links, ARCHITECTURE §19), `outbox` (development: stored in MongoDB, shown at `/dev/outbox`, never sent), `resend` or `smtp`. | Unset or `none` (telosforge.in, 2026-12-17), or `resend`/`smtp` with their variables; `outbox` is refused. |
 | `EMAIL_FROM` | no | `FORGE <no-reply@<host of APP_URL>>` | Sender address and name. Unset, it is derived from `APP_URL` (`FORGE <no-reply@telosforge.in>` in production, `FORGE <no-reply@localhost>` with the development setup). | An address on a domain verified with your provider (SPF, DKIM); the default qualifies once `telosforge.in` is verified. |
 | `SUPPORT_EMAIL` | no | none | Named in email footers ("Questions? Reply to this email or write to …"). Contact-form submissions are copied to it; without it they go to the support email in the platform settings, if one is set. | Recommended. |
 | `RESEND_API_KEY` | when `EMAIL_TRANSPORT=resend` | none | Resend API key. | Secret. |
@@ -118,14 +118,14 @@ The README's [payments section](../README.md#payments) states the position in fu
 
 | Variable | Required | Default | Purpose | Production |
 | --- | --- | --- | --- | --- |
-| `STORAGE_DRIVER` | no | `local` | `local` (files on disk, served through `/api/files`) or `s3` (any S3-compatible bucket). | `s3`; `local` is refused. |
-| `LOCAL_STORAGE_DIR` | no | `.data/uploads` | Directory for the `local` driver, relative to the project folder (`pnpm start` resolves it against the project folder too, although the standalone server runs inside `.next/standalone`). | Not used. |
+| `STORAGE_DRIVER` | no | `local` | `local` (files on disk, served through `/api/files`) or `s3` (any S3-compatible bucket). | `local` (telosforge.in, 2026-12-17): on an ephemeral disk such as App Platform's, every redeploy or restart deletes the files (DEPLOY-TELOSFORGE §4). `s3` keeps them. |
+| `LOCAL_STORAGE_DIR` | no | `.data/uploads` | Directory for the `local` driver, relative to the project folder (`pnpm start` resolves it against the project folder too, although the standalone server runs inside `.next/standalone`). | Optional with `local`; any writable folder. |
 | `S3_ENDPOINT` | no | none (AWS S3) | Endpoint for S3-compatible providers that are not AWS (for example Cloudflare R2 or MinIO). | Only for non-AWS providers. |
 | `S3_BUCKET` | when `STORAGE_DRIVER=s3` | none | Bucket name. | |
 | `S3_ACCESS_KEY` | when `STORAGE_DRIVER=s3` | none | Access key id. | Secret. |
 | `S3_SECRET_KEY` | when `STORAGE_DRIVER=s3` | none | Secret access key. | Secret. |
 | `S3_REGION` | no | `auto` | Bucket region. `auto` suits R2; for AWS set the bucket's region (for example `ap-south-1`). | |
-| `S3_PUBLIC_URL` | in production with `s3` (https) | none | Base URL for public files (avatars, logos, portfolio images): the bucket's public URL or a CDN. **Also read at build time**: `next.config.ts` derives the `next/image` remote pattern from it, so rebuild after changing it. Public file URLs are stored with the origin they had at upload time, so changing the origin later needs a migration of the stored URLs. | Required: the server refuses to start without it, or with an http URL. Set it, at build time and at run time, before the first upload. The page Content-Security-Policy allows images only from its origin (and the app's). |
+| `S3_PUBLIC_URL` | in production with `s3` (https) | none | Base URL for public files (avatars, logos, portfolio images): the bucket's public URL or a CDN. **Also read at build time**: `next.config.ts` derives the `next/image` remote pattern from it, so rebuild after changing it. Public file URLs are stored with the origin they had at upload time, so changing the origin later needs a migration of the stored URLs. | Required with `s3`: the server refuses to start without it, or with an http URL. Set it, at build time and at run time, before the first upload. The page Content-Security-Policy allows images only from its origin (and the app's). Not used with `local`. |
 | `S3_FORCE_PATH_STYLE` | no | `true` when `S3_ENDPOINT` is set, otherwise `false` | Path-style bucket addressing. | As your provider requires. |
 
 ### Payments (Razorpay)
@@ -165,7 +165,7 @@ Live keys are honoured only by a real production deployment. Development, tests 
 - Razorpay: the three keys together or none; the key id starts with `rzp_test_` or `rzp_live_`; `RAZORPAY_API_BASE_URL` and `RAZORPAY_CHECKOUT_URL` are refused in a real production process and with live keys.
 - `EMAIL_TRANSPORT=resend` needs `RESEND_API_KEY`. `EMAIL_TRANSPORT=smtp` needs `SMTP_HOST` and `SMTP_PORT`.
 - `STORAGE_DRIVER=s3` needs `S3_BUCKET`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`.
-- With `NODE_ENV=production`, unless `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true`: `EMAIL_TRANSPORT` must be `resend` or `smtp`, `STORAGE_DRIVER` must be `s3`, `APP_URL` must use https, `CRON_SECRET` is required, `MONGODB_URI` must not be malformed (an `@` in the user name or password that is not percent-encoded as `%40`, or a missing host, is refused; the driver also needs `: / ? # [ ]` there percent-encoded, which the server reports only when it connects), `MONGODB_DB_NAME` is required unless `MONGODB_URI` names the database, and `S3_PUBLIC_URL` is required with `STORAGE_DRIVER=s3` and must use https.
+- With `NODE_ENV=production`, unless `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION=true`: `EMAIL_TRANSPORT` must not be `outbox` (unset means `none`), `APP_URL` must use https, `CRON_SECRET` is required, `MONGODB_URI` must not be malformed (an `@` in the user name or password that is not percent-encoded as `%40`, or a missing host, is refused; the driver also needs `: / ? # [ ]` there percent-encoded, which the server reports only when it connects), `MONGODB_DB_NAME` is required unless `MONGODB_URI` names the database, and `S3_PUBLIC_URL` is required with `STORAGE_DRIVER=s3` and must use https.
 
 ## Build-time variables
 

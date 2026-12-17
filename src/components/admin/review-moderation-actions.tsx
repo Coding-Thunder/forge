@@ -45,7 +45,7 @@ export function ReviewModerationActions({ review }: { review: { id: string; remo
           description={
             review.isDemo
               ? "This is a sample review. It disappears from the profile and the contract, and the rating is recalculated. You can restore it later."
-              : "The review disappears from the profile and the contract, the rating is recalculated, and the reviewer gets an email with the reason. You can restore it later."
+              : "The review disappears from the profile and the contract, the rating is recalculated, and the reviewer gets a notification with the reason. You can restore it later."
           }
           confirmLabel="Remove review"
           destructive

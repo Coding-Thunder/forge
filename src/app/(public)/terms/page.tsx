@@ -139,8 +139,8 @@ function sections(facts: SiteFactsDTO | null, sample: SampleShare | null): Legal
           </p>
           <ul>
             <li>
-              A membership is a prepaid period of 1 or 12 calendar months. Nothing renews or is charged automatically; we email you a
-              reminder 3 days before your membership ends.
+              A membership is a prepaid period of 1 or 12 calendar months. Nothing renews or is charged automatically; we send you a
+              reminder in FORGE 3 days before your membership ends.
             </li>
             <li>
               You can cancel at any time. Cancelling stops the reminders and you keep access until the end of the period you paid for.
@@ -159,7 +159,7 @@ function sections(facts: SiteFactsDTO | null, sample: SampleShare | null): Legal
             </li>
             <li>
               Payments are processed by Razorpay. A membership starts only after our server has verified the payment, and every
-              payment comes with an emailed receipt and an invoice in your account.
+              payment comes with an invoice in your account.
             </li>
             {limits ? (
               <li>

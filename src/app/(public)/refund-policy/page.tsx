@@ -40,7 +40,7 @@ function sections(facts: SiteFactsDTO | null): LegalSection[] {
       body: (
         <p>
           Each payment buys 1 or 12 calendar months of membership
-          {facts ? `, currently ${priceSentence(facts.pricing)}` : ""}. Nothing renews or is charged automatically: we email you 3 days
+          {facts ? `, currently ${priceSentence(facts.pricing)}` : ""}. Nothing renews or is charged automatically: we remind you 3 days
           before your membership ends, and you decide whether to renew. Prices are on the <Link href="/pricing">pricing page</Link>.
         </p>
       ),

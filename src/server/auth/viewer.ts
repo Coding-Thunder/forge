@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { AccountStatus } from "@/lib/domain/enums";
+import { isEmailDeliveryEnabled } from "@/lib/env";
 import { getMembership, type Membership } from "@/server/billing/entitlements";
 import {
   EmailNotVerifiedError,
@@ -56,7 +57,14 @@ export interface Viewer {
   fullName: string;
   username: string | null;
   email: string;
+  /**
+   * The verified-email requirement is met: the address is verified, or FORGE
+   * sends no email (EMAIL_TRANSPORT=none), so verification is not required
+   * (§19). The stored `user.emailVerified` is unchanged; admin pages show it.
+   */
   emailVerified: boolean;
+  /** Whether FORGE sends email, so an address can be verified at all. */
+  emailVerificationAvailable: boolean;
   avatarUrl: string | null;
   status: AccountStatus;
   isDemo: boolean;
@@ -81,7 +89,8 @@ export async function buildViewer(user: ViewerUserDoc, supportView: SupportViewI
     fullName: user.fullName,
     username: user.username ?? null,
     email: user.email,
-    emailVerified: Boolean(user.emailVerified),
+    emailVerified: Boolean(user.emailVerified) || !isEmailDeliveryEnabled(),
+    emailVerificationAvailable: isEmailDeliveryEnabled(),
     avatarUrl: user.avatar ?? null,
     status: user.status,
     isDemo,

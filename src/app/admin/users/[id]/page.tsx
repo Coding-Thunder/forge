@@ -355,7 +355,7 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
                     <p className="text-sm text-muted-foreground">
                       {user.isDemo
                         ? "Suspending pauses its open jobs; banning closes them. Either one hides the sample account from the marketplace. No email is sent."
-                        : "Suspending pauses their open jobs; banning closes them. Both sign them out everywhere, and they are told by email."}
+                        : "Suspending pauses their open jobs; banning closes them. Both sign them out everywhere, and they get a notification with the reason."}
                     </p>
                     <UserStatusActions user={subject} />
                   </>

@@ -116,8 +116,10 @@ async function deliverWithSmtp(message: OutgoingEmail): Promise<DeliveryResult> 
   }
 }
 
-export function currentTransport(): EmailTransport {
-  return env().EMAIL_TRANSPORT;
+/** The configured transport, or null when FORGE sends no email (EMAIL_TRANSPORT=none). */
+export function currentTransport(): EmailTransport | null {
+  const transport = env().EMAIL_TRANSPORT;
+  return transport === "none" ? null : transport;
 }
 
 /** Delivers through the configured transport. The outbox transport delivers nothing. */

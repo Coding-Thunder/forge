@@ -117,6 +117,7 @@ export default async function ClientSettingsPage() {
             role="CLIENT"
             editable={editable}
             readOnly={Boolean(viewer.supportView)}
+            emailEnabled={viewer.emailVerificationAvailable}
           />
         </div>
       </div>

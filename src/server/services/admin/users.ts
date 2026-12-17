@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import type { ClientSession, QueryFilter } from "mongoose";
 import {
   ACCOUNT_STATUSES,
@@ -24,8 +25,10 @@ import {
   type UserStatusAction,
 } from "@/lib/validation/admin";
 import { searchParamEnum, searchParamText, type SearchParamsRecord } from "@/lib/validation/common";
+import { absoluteUrl } from "@/lib/env";
 import { recordAudit } from "@/server/audit";
 import { revokeUserSessions } from "@/server/auth/admin-users";
+import { getAuth } from "@/server/auth/auth";
 import { can } from "@/server/auth/rbac";
 import type { Actor } from "@/server/auth/viewer";
 import { getMembership, type Membership } from "@/server/billing/entitlements";
@@ -585,6 +588,51 @@ export async function signOutUserEverywhere(actor: Actor, userId: string, reason
     metadata: { reason: reason.trim() },
   });
   await revokeUserSessions(user._id.toHexString());
+}
+
+// Password reset links ---------------------------------------------------------------------------
+
+/** How long an admin-issued reset link works: the same hour as an emailed one (auth.ts). */
+export const PASSWORD_RESET_LINK_TTL_SEC = 60 * 60;
+
+export interface PasswordResetLinkDTO {
+  /** The one-time link to give the account's owner. Shown once; never stored or logged by FORGE. */
+  url: string;
+  expiresAt: string;
+}
+
+/**
+ * Creates a one-time password reset link for an active account
+ * (admin.users.manage, staff accounts need manage_admins; audited without the
+ * link). This is how passwords are reset when FORGE sends no email
+ * (EMAIL_TRANSPORT=none, docs/ARCHITECTURE.md §19): the person asks through
+ * the contact form, and the admin gives the link to the account's owner only.
+ *
+ * The token is a Better Auth password-reset token, stored the way Better Auth
+ * stores its own: it works once, expires after an hour, and setting the new
+ * password signs the person out everywhere (`revokeSessionsOnPasswordReset`).
+ */
+export async function createPasswordResetLink(actor: Actor, userId: string, reason: string): Promise<PasswordResetLinkDTO> {
+  if (!can(actor.role, "admin.users.manage")) throw new ForbiddenError();
+  const user = await loadUser(userId);
+  assertCanManageUser(actor, user, "create a password reset link for");
+  if (user.isDemo) throw new ConflictError("Sample accounts have no password to reset.");
+  if (user.status !== "ACTIVE") throw new ConflictError("Only active accounts can sign in. Reactivate the account first.");
+
+  const id = user._id.toHexString();
+  const token = randomBytes(24).toString("base64url");
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_LINK_TTL_SEC * 1000);
+  const context = await (await getAuth()).$context;
+  await context.internalAdapter.createVerificationValue({ value: id, identifier: `reset-password:${token}`, expiresAt });
+  await recordAudit({
+    actor,
+    action: "user.password_reset_link_created",
+    targetType: "user",
+    targetId: id,
+    targetUserId: id,
+    metadata: { reason: reason.trim(), expiresAt: expiresAt.toISOString() },
+  });
+  return { url: absoluteUrl(`/reset-password?token=${encodeURIComponent(token)}`), expiresAt: expiresAt.toISOString() };
 }
 
 // Roles ------------------------------------------------------------------------------------------

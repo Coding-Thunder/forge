@@ -128,7 +128,7 @@ describe("admin user page", () => {
     for (const control of ["Suspend", "Sign out everywhere", "Change role", "Grant complimentary months", "Start support view"]) {
       expect(text).toContain(control);
     }
-    expect(text).toContain("Both sign them out everywhere, and they are told by email.");
+    expect(text).toContain("Both sign them out everywhere, and they get a notification with the reason.");
     expect(text).toContain("Reviews received");
     expect(text).not.toContain("Portfolio");
   });

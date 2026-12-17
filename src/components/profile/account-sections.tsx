@@ -133,6 +133,7 @@ export function AccountSettingsSections({
   role,
   editable,
   readOnly,
+  emailEnabled,
 }: {
   user: ProfileUserDTO;
   prefs: NotificationPrefsDTO;
@@ -143,6 +144,8 @@ export function AccountSettingsSections({
   editable: boolean;
   /** True in support view. */
   readOnly: boolean;
+  /** False when FORGE sends no email (EMAIL_TRANSPORT=none, §19): no verification and no email preferences. */
+  emailEnabled: boolean;
 }) {
   const photoInputId = "account-photo-upload";
   const reportsSection = (
@@ -189,8 +192,16 @@ export function AccountSettingsSections({
         )}
       </SettingsSection>
 
-      <SettingsSection id="email" title="Email" description="Where we send verification links, receipts, reminders and notifications.">
-        <EmailCard email={user.email} verified={user.emailVerified} readOnly={readOnly || !editable} />
+      <SettingsSection
+        id="email"
+        title="Email"
+        description={
+          emailEnabled
+            ? "Where we send verification links, receipts, reminders and notifications."
+            : "The address you sign in with. FORGE doesn't send email yet."
+        }
+      >
+        <EmailCard email={user.email} verified={user.emailVerified} verificationAvailable={emailEnabled} readOnly={readOnly || !editable} />
       </SettingsSection>
 
       {editable ? (
@@ -199,8 +210,22 @@ export function AccountSettingsSections({
             <PasswordForm />
           </SettingsSection>
 
-          <SettingsSection id="notifications" title="Email preferences" description="Choose which activity emails you receive. Your notifications inside FORGE are not affected.">
-            <NotificationPrefsForm prefs={prefs} />
+          <SettingsSection
+            id="notifications"
+            title="Email preferences"
+            description={
+              emailEnabled
+                ? "Choose which activity emails you receive. Your notifications inside FORGE are not affected."
+                : "FORGE doesn't send email yet."
+            }
+          >
+            {emailEnabled ? (
+              <NotificationPrefsForm prefs={prefs} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Every notification appears in FORGE under the bell icon. These settings come back when FORGE starts sending email.
+              </p>
+            )}
           </SettingsSection>
 
           {reportsSection}

@@ -85,6 +85,7 @@ export function actorFromUser(user: UserDocument, options: { membership?: Member
     username: user.username ?? null,
     email: user.email,
     emailVerified: Boolean(user.emailVerified),
+    emailVerificationAvailable: true,
     avatarUrl: user.avatar ?? null,
     status: user.status,
     isDemo: Boolean(user.isDemo),
