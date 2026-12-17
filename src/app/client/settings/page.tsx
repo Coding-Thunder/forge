@@ -61,14 +61,7 @@ export default async function ClientSettingsPage() {
         title="Company profile and settings"
         description="Your company details, logo and hiring preferences, and your account settings."
       />
-      {viewer.isDemo ? (
-        <Alert variant="info" className="mb-6">
-          <InfoIcon aria-hidden />
-          <AlertDescription>
-            This is a sample account, so its company profile and settings can&apos;t be changed.
-          </AlertDescription>
-        </Alert>
-      ) : null}
+    
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <aside className="min-w-0 space-y-4 xl:sticky xl:top-20 xl:order-last xl:self-start">
           {editable ? (

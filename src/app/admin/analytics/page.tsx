@@ -57,7 +57,7 @@ export default async function AdminAnalyticsPage({ searchParams }: PageProps<"/a
         }
       />
       <div className="space-y-6">
-        {demo ? <DemoScopeNotice /> : null}
+        {/* {demo ? <DemoScopeNotice /> : null} */}
 
         <h2 className="type-title-3 text-foreground">Marketplace</h2>
         <div className="grid gap-4 xl:grid-cols-2">

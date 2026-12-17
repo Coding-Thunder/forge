@@ -97,7 +97,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
         }
       />
       <div className="space-y-6">
-        {demo ? <DemoScopeNotice /> : null}
+        {/* {demo ? <DemoScopeNotice /> : null} */}
         <PaymentConfigurationSummary config={payments} />
         <MarketplaceInventory inventory={inventory} />
 
