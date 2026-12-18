@@ -70,22 +70,17 @@ const schema = z
     RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
     /**
-     * Live mode (§21): with live keys (rzp_live_) new checkouts open only when
-     * this is true, in a real production deployment. Set it after the domain,
-     * merchant activation and the webhook are confirmed. Live keys are ignored
-     * by every other process (development, tests, local production builds), so
-     * no real payment can start outside production.
+     * The checkout switch of a real production deployment (§21): new checkouts
+     * open only when this is true. One switch for both key types (owner
+     * decision 2026-12-18): with live keys (rzp_live_) members pay for real, so
+     * set it after the domain, merchant activation and the webhook are
+     * confirmed; with test keys (rzp_test_) the live site runs Razorpay test
+     * mode to try the payment flow, and anyone can get a membership with a test
+     * payment (no money moves). Without it a real production deployment ignores
+     * test keys. Other processes (development, tests, local production builds)
+     * never use live keys and need no switch for test keys.
      */
     RAZORPAY_LIVE_CHECKOUT_ENABLED: z.stringbool().default(false),
-    /**
-     * Test mode in production (§21, owner decision 2026-12-18): true lets a
-     * real production deployment use Razorpay test keys (rzp_test_), so the
-     * payment flow can be tried on the live site with Razorpay's test cards
-     * and UPI ids before live keys exist. While it is on, anyone can get a
-     * membership with a test payment (no money moves), so it is off by default.
-     * No effect with live keys: test payments never count next to them.
-     */
-    RAZORPAY_TEST_MODE_IN_PRODUCTION: z.stringbool().default(false),
     // Test-harness overrides (Playwright Razorpay simulator). Refused in real
     // production and with live keys; see docs/ARCHITECTURE.md §21.
     RAZORPAY_API_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -323,10 +318,11 @@ export interface RazorpayConfig {
  * - "live-keys-ignored": live keys outside a real production deployment
  *   (development, tests, local production builds never use live keys);
  * - "test-keys-ignored": test keys in a real production deployment without
- *   RAZORPAY_TEST_MODE_IN_PRODUCTION (production uses live keys only, so a
- *   test card can never buy real access there);
+ *   RAZORPAY_LIVE_CHECKOUT_ENABLED (so a test card never buys access there
+ *   unless the owner opens test mode on purpose);
  * - "checkout-closed": live keys in production, RAZORPAY_LIVE_CHECKOUT_ENABLED not set;
- * - "ready": checkout can open.
+ * - "ready": checkout can open (with test keys in a real production deployment
+ *   that is Razorpay test mode, owner decision 2026-12-18).
  */
 export type RazorpayState = "not-configured" | "live-keys-ignored" | "test-keys-ignored" | "checkout-closed" | "ready";
 
@@ -337,12 +333,13 @@ export function isRealProductionEnv(e: ServerEnv): boolean {
 
 /**
  * Whether this process may use Razorpay test keys: always outside a real
- * production deployment; in one, only with RAZORPAY_TEST_MODE_IN_PRODUCTION.
- * Shared by `razorpayStateFor` and `currentPaymentEnvironment`, so checkout and
- * access always agree.
+ * production deployment; in one, only while RAZORPAY_LIVE_CHECKOUT_ENABLED is on
+ * (one checkout switch for both key types, owner decision 2026-12-18). Shared
+ * by `razorpayStateFor` and `currentPaymentEnvironment`, so checkout and access
+ * always agree.
  */
 export function testKeysAllowedFor(e: ServerEnv): boolean {
-  return !isRealProductionEnv(e) || e.RAZORPAY_TEST_MODE_IN_PRODUCTION;
+  return !isRealProductionEnv(e) || e.RAZORPAY_LIVE_CHECKOUT_ENABLED;
 }
 
 function hasRazorpayKeys(e: ServerEnv): boolean {

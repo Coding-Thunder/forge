@@ -91,17 +91,18 @@ describe("razorpayConfigurationFor", () => {
     expect(open).toMatchObject({ state: "ready", keyMode: "live" });
   });
 
-  it("says plainly when production runs in test mode (RAZORPAY_TEST_MODE_IN_PRODUCTION)", () => {
+  it("says plainly when production runs in test mode (test keys with RAZORPAY_LIVE_CHECKOUT_ENABLED)", () => {
     const ignored = razorpayConfigurationFor(envWith({ ...PRODUCTION, ...keys(TEST_KEY) }), WEBHOOK_URL);
     expect(ignored).toMatchObject({ state: "test-keys-ignored", title: "Test keys are ignored here", keyMode: "test" });
+    expect(ignored.nextStep).toContain("set RAZORPAY_LIVE_CHECKOUT_ENABLED=true");
 
     const open = razorpayConfigurationFor(
-      envWith({ ...PRODUCTION, ...keys(TEST_KEY), RAZORPAY_TEST_MODE_IN_PRODUCTION: "true" }),
+      envWith({ ...PRODUCTION, ...keys(TEST_KEY), RAZORPAY_LIVE_CHECKOUT_ENABLED: "true" }),
       WEBHOOK_URL,
     );
     expect(open).toMatchObject({ state: "ready", title: "Checkout is open in test mode", keyMode: "test", webhookSecretSet: true });
     expect(open.explanation).toContain("anyone can get a membership");
-    expect(open.nextStep).toContain("remove RAZORPAY_TEST_MODE_IN_PRODUCTION");
+    expect(open.nextStep).toContain("replace the test keys with the live keys");
     expect(formatRazorpayConfiguration(open)).toContain("State: ready (Checkout is open in test mode)");
     expect(JSON.stringify(open)).not.toMatch(/rzp_test_UNITconfig|unit_config_secret|unit_config_webhook/);
 

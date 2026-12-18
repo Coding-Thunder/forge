@@ -172,7 +172,7 @@ describe("getMembership", () => {
         webhookUrl: "https://forge.example.test/api/webhooks/razorpay",
       });
       expect(panel.explanation).toContain("test payments never give anyone access");
-      expect(panel.nextStep).toContain("Remove the test keys");
+      expect(panel.nextStep).toContain("set RAZORPAY_LIVE_CHECKOUT_ENABLED=true");
       expect(JSON.stringify(panel)).not.toMatch(/rzp_test_entitlements|secret-for-tests/);
       const report = formatRazorpayConfiguration(razorpayConfigurationFor(env(), absoluteUrl(RAZORPAY_WEBHOOK_PATH)));
       expect(report).toContain("State: test-keys-ignored (Test keys are ignored here)");
@@ -186,11 +186,12 @@ describe("getMembership", () => {
     expect(countedMembershipEnvironments()).toEqual(["TEST", "LIVE", "NONE"]);
   });
 
-  it("opens test-mode checkout and counts test payments in production only with RAZORPAY_TEST_MODE_IN_PRODUCTION", async () => {
-    // Owner decision 2026-12-18 (§21): the live site may run Razorpay test mode
-    // to try the payment flow before live keys exist. Checkout and access agree.
+  it("opens test-mode checkout and counts test payments in production with RAZORPAY_LIVE_CHECKOUT_ENABLED", async () => {
+    // Owner decision 2026-12-18 (§21): one checkout switch for both key types,
+    // so the live site may run Razorpay test mode to try the payment flow before
+    // live keys exist. Checkout and access agree.
     stubRealProduction("test");
-    vi.stubEnv("RAZORPAY_TEST_MODE_IN_PRODUCTION", "true");
+    vi.stubEnv("RAZORPAY_LIVE_CHECKOUT_ENABLED", "true");
     resetEnvCache();
     try {
       expect(razorpayState()).toBe("ready");

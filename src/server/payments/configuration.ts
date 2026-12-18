@@ -42,9 +42,9 @@ export const RAZORPAY_STATE_COPY: Record<RazorpayState, RazorpayStateCopy> = {
   "test-keys-ignored": {
     title: "Test keys are ignored here",
     explanation:
-      "This production deployment holds Razorpay test keys. Production uses live keys only, so these keys are ignored: no checkout can open and test payments never give anyone access.",
+      "This production deployment holds Razorpay test keys and RAZORPAY_LIVE_CHECKOUT_ENABLED is not set, so these keys are ignored: no checkout can open and test payments never give anyone access.",
     nextStep:
-      "Remove the test keys from the hosting platform. Once Razorpay approves the merchant account, add the live keys and the webhook secret, then redeploy.",
+      "To try the payment flow in test mode, set RAZORPAY_LIVE_CHECKOUT_ENABLED=true and redeploy. To take real payments, replace the test keys with the live keys and the webhook secret once Razorpay approves the merchant account.",
   },
   "checkout-closed": {
     title: "Checkout is not open yet",
@@ -62,15 +62,15 @@ export const RAZORPAY_STATE_COPY: Record<RazorpayState, RazorpayStateCopy> = {
 
 /**
  * The "ready" copy for test keys in a real production deployment
- * (RAZORPAY_TEST_MODE_IN_PRODUCTION, owner decision 2026-12-18): checkout is
- * open, but only for test payments, and anyone can use them.
+ * (RAZORPAY_LIVE_CHECKOUT_ENABLED with test keys, owner decision 2026-12-18):
+ * checkout is open, but only for test payments, and anyone can use them.
  */
 export const TEST_MODE_IN_PRODUCTION_COPY: RazorpayStateCopy = {
   title: "Checkout is open in test mode",
   explanation:
-    "This production deployment uses Razorpay test keys because RAZORPAY_TEST_MODE_IN_PRODUCTION is on. Payments use Razorpay's test cards and UPI ids, no money moves, and anyone can get a membership this way.",
+    "This production deployment holds Razorpay test keys and RAZORPAY_LIVE_CHECKOUT_ENABLED is on, so it runs Razorpay test mode. Payments use Razorpay's test cards and UPI ids, no money moves, and anyone can get a membership this way.",
   nextStep:
-    "Before taking real payments, remove RAZORPAY_TEST_MODE_IN_PRODUCTION and the test keys, add the live keys and the Live Mode webhook secret, set RAZORPAY_LIVE_CHECKOUT_ENABLED=true and redeploy. Test memberships stop giving access once live keys are set.",
+    "To take real payments, replace the test keys with the live keys and the Live Mode webhook secret, then redeploy (the switch stays on). Test memberships stop giving access once live keys are set.",
 };
 
 export type RazorpayKeyMode = "test" | "live";

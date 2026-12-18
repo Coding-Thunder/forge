@@ -139,7 +139,7 @@ export function currentPaymentEnvironment(): Extract<PaymentEnvironment, "TEST" 
   const keyId = settings.RAZORPAY_KEY_ID;
   if (keyId?.startsWith("rzp_live_")) return "LIVE";
   // A real production deployment ignores test keys (razorpayState() "test-keys-ignored"), so test payments never count
-  // there, unless RAZORPAY_TEST_MODE_IN_PRODUCTION is on (owner decision 2026-12-18, §21).
+  // there, unless RAZORPAY_LIVE_CHECKOUT_ENABLED is on (one switch for both key types, owner decision 2026-12-18, §21).
   if (keyId?.startsWith("rzp_test_")) return testKeysAllowedFor(settings) ? "TEST" : null;
   return null;
 }

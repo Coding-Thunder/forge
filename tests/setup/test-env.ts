@@ -78,7 +78,6 @@ const testEnv: Record<string, string | undefined> = {
   RAZORPAY_KEY_SECRET: undefined,
   RAZORPAY_WEBHOOK_SECRET: undefined,
   RAZORPAY_LIVE_CHECKOUT_ENABLED: undefined,
-  RAZORPAY_TEST_MODE_IN_PRODUCTION: undefined,
   RAZORPAY_API_BASE_URL: undefined,
   RAZORPAY_CHECKOUT_URL: undefined,
   DEMO_SEED: undefined,
