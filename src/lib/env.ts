@@ -77,6 +77,15 @@ const schema = z
      * no real payment can start outside production.
      */
     RAZORPAY_LIVE_CHECKOUT_ENABLED: z.stringbool().default(false),
+    /**
+     * Test mode in production (§21, owner decision 2026-12-18): true lets a
+     * real production deployment use Razorpay test keys (rzp_test_), so the
+     * payment flow can be tried on the live site with Razorpay's test cards
+     * and UPI ids before live keys exist. While it is on, anyone can get a
+     * membership with a test payment (no money moves), so it is off by default.
+     * No effect with live keys: test payments never count next to them.
+     */
+    RAZORPAY_TEST_MODE_IN_PRODUCTION: z.stringbool().default(false),
     // Test-harness overrides (Playwright Razorpay simulator). Refused in real
     // production and with live keys; see docs/ARCHITECTURE.md §21.
     RAZORPAY_API_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -313,8 +322,9 @@ export interface RazorpayConfig {
  * - "not-configured": no keys;
  * - "live-keys-ignored": live keys outside a real production deployment
  *   (development, tests, local production builds never use live keys);
- * - "test-keys-ignored": test keys in a real production deployment (production
- *   uses live keys only, so a test card can never buy real access there);
+ * - "test-keys-ignored": test keys in a real production deployment without
+ *   RAZORPAY_TEST_MODE_IN_PRODUCTION (production uses live keys only, so a
+ *   test card can never buy real access there);
  * - "checkout-closed": live keys in production, RAZORPAY_LIVE_CHECKOUT_ENABLED not set;
  * - "ready": checkout can open.
  */
@@ -325,6 +335,16 @@ export function isRealProductionEnv(e: ServerEnv): boolean {
   return e.NODE_ENV === "production" && !e.FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION;
 }
 
+/**
+ * Whether this process may use Razorpay test keys: always outside a real
+ * production deployment; in one, only with RAZORPAY_TEST_MODE_IN_PRODUCTION.
+ * Shared by `razorpayStateFor` and `currentPaymentEnvironment`, so checkout and
+ * access always agree.
+ */
+export function testKeysAllowedFor(e: ServerEnv): boolean {
+  return !isRealProductionEnv(e) || e.RAZORPAY_TEST_MODE_IN_PRODUCTION;
+}
+
 function hasRazorpayKeys(e: ServerEnv): boolean {
   return Boolean(e.RAZORPAY_KEY_ID && e.RAZORPAY_KEY_SECRET && e.RAZORPAY_WEBHOOK_SECRET);
 }
@@ -333,7 +353,7 @@ function hasRazorpayKeys(e: ServerEnv): boolean {
 export function razorpayStateFor(e: ServerEnv): RazorpayState {
   if (!hasRazorpayKeys(e)) return "not-configured";
   const live = e.RAZORPAY_KEY_ID?.startsWith("rzp_live_") ?? false;
-  if (!live) return isRealProductionEnv(e) ? "test-keys-ignored" : "ready";
+  if (!live) return testKeysAllowedFor(e) ? "ready" : "test-keys-ignored";
   if (!isRealProductionEnv(e)) return "live-keys-ignored";
   return e.RAZORPAY_LIVE_CHECKOUT_ENABLED ? "ready" : "checkout-closed";
 }

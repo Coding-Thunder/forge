@@ -1,6 +1,6 @@
 import "server-only";
 import { Types, type QueryFilter } from "mongoose";
-import { env, isRealProductionEnv } from "@/lib/env";
+import { env, testKeysAllowedFor } from "@/lib/env";
 import type { PlanLimits } from "@/lib/domain/platform-settings";
 import {
   MEMBERSHIP_STATUSES,
@@ -138,8 +138,9 @@ export function currentPaymentEnvironment(): Extract<PaymentEnvironment, "TEST" 
   const settings = env();
   const keyId = settings.RAZORPAY_KEY_ID;
   if (keyId?.startsWith("rzp_live_")) return "LIVE";
-  // A real production deployment ignores test keys (razorpayState() "test-keys-ignored"), so test payments never count there.
-  if (keyId?.startsWith("rzp_test_")) return isRealProductionEnv(settings) ? null : "TEST";
+  // A real production deployment ignores test keys (razorpayState() "test-keys-ignored"), so test payments never count
+  // there, unless RAZORPAY_TEST_MODE_IN_PRODUCTION is on (owner decision 2026-12-18, §21).
+  if (keyId?.startsWith("rzp_test_")) return testKeysAllowedFor(settings) ? "TEST" : null;
   return null;
 }
 

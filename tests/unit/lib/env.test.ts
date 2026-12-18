@@ -6,6 +6,7 @@ import {
   RAZORPAY_DEFAULT_CHECKOUT_URL,
   razorpayConfigFor,
   razorpayStateFor,
+  testKeysAllowedFor,
   uriNamesDatabase,
 } from "@/lib/env";
 
@@ -124,6 +125,23 @@ describe("Razorpay live mode (§21)", () => {
     const e = parseEnv({ ...productionBase, ...testKeys, RAZORPAY_LIVE_CHECKOUT_ENABLED: "true" });
     expect(razorpayStateFor(e)).toBe("test-keys-ignored");
     expect(razorpayConfigFor(e)).toBeNull();
+  });
+
+  it("opens test-mode checkout in a real production deployment only with RAZORPAY_TEST_MODE_IN_PRODUCTION", () => {
+    const off = parseEnv({ ...productionBase, ...testKeys });
+    expect(off.RAZORPAY_TEST_MODE_IN_PRODUCTION).toBe(false);
+    expect(testKeysAllowedFor(off)).toBe(false);
+
+    const on = parseEnv({ ...productionBase, ...testKeys, RAZORPAY_TEST_MODE_IN_PRODUCTION: "true" });
+    expect(testKeysAllowedFor(on)).toBe(true);
+    expect(razorpayStateFor(on)).toBe("ready");
+    expect(razorpayConfigFor(on)).toMatchObject({ mode: "test", checkoutOpen: true });
+  });
+
+  it("gives RAZORPAY_TEST_MODE_IN_PRODUCTION no effect with live keys", () => {
+    const e = parseEnv({ ...productionBase, ...liveKeys, RAZORPAY_TEST_MODE_IN_PRODUCTION: "true" });
+    expect(razorpayStateFor(e)).toBe("checkout-closed");
+    expect(razorpayConfigFor(e)).toMatchObject({ mode: "live", checkoutOpen: false });
   });
 
   it("still opens checkout with test keys in a local production build used for testing", () => {

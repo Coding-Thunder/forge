@@ -186,6 +186,35 @@ describe("getMembership", () => {
     expect(countedMembershipEnvironments()).toEqual(["TEST", "LIVE", "NONE"]);
   });
 
+  it("opens test-mode checkout and counts test payments in production only with RAZORPAY_TEST_MODE_IN_PRODUCTION", async () => {
+    // Owner decision 2026-12-18 (§21): the live site may run Razorpay test mode
+    // to try the payment flow before live keys exist. Checkout and access agree.
+    stubRealProduction("test");
+    vi.stubEnv("RAZORPAY_TEST_MODE_IN_PRODUCTION", "true");
+    resetEnvCache();
+    try {
+      expect(razorpayState()).toBe("ready");
+      expect(isPaymentsConfigured()).toBe(true);
+      expect(razorpayConfig()).toMatchObject({ mode: "test", checkoutOpen: true });
+      expect(currentPaymentEnvironment()).toBe("TEST");
+      expect(countedMembershipEnvironments()).toEqual(["TEST", "LIVE", "NONE"]);
+
+      const tested = await createFreelancerUser({ membership: "none" });
+      await grantMembership(tested._id);
+      expect((await SubscriptionModel.findOne({ user: tested._id }).lean())?.environment).toBe("TEST");
+      expect(await getMembership(subjectOf(tested))).toMatchObject({ status: "ACTIVE", hasAccess: true });
+
+      const panel = await getPaymentConfiguration(actorFromUser(await createAdminUser()));
+      expect(panel).toMatchObject({ state: "ready", title: "Checkout is open in test mode", keyMode: "test" });
+      expect(panel.explanation).toContain("anyone can get a membership");
+      expect(JSON.stringify(panel)).not.toMatch(/rzp_test_entitlements|secret-for-tests/);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+    }
+    expect(currentPaymentEnvironment()).toBeNull();
+  });
+
   it("reports EXPIRED once the period ends or the membership is revoked", async () => {
     const lapsed = await createFreelancerUser();
     const periodEnd = daysFromNow(-1);

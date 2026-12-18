@@ -32,7 +32,7 @@ How FORGE takes membership payments and (optionally) milestone payments through 
 
 All Razorpay settings are environment variables read through `env()` (`src/lib/env.ts`).
 
-**Payment position (owner decision, 2026-12-14):** production uses Razorpay **live mode**, and the keys live only in the hosting platform's environment variables (encrypted; never a file). The owner has no live keys yet. New checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, which is set after merchant activation and the webhook setup (section 19). Development runs without Razorpay keys. The local Razorpay simulator and its fixture `rzp_test_` keys exist only for the automated tests (sections 15 and 16); Razorpay test mode is not part of development, deployment or go-live.
+**Payment position (owner decision, 2026-12-14):** production uses Razorpay **live mode**, and the keys live only in the hosting platform's environment variables (encrypted; never a file). The owner has no live keys yet. New checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, which is set after merchant activation and the webhook setup (section 19). Development runs without Razorpay keys. The local Razorpay simulator and its fixture `rzp_test_` keys exist only for the automated tests (sections 15 and 16); Razorpay test mode is not part of development, deployment or go-live. **Update (owner decision, 2026-12-18):** until the live keys exist, the owner may run the production deployment in Razorpay test mode to try the payment flow: the test keys plus `RAZORPAY_TEST_MODE_IN_PRODUCTION=true` (the owner's development copy may use the same test keys). Anyone can then get a membership with a test payment (no money moves), so the switch is off by default; remove it and the test keys when the live keys go in. Test memberships stop giving access next to live keys (section 13).
 
 | Variable | Purpose |
 | --- | --- |
@@ -40,6 +40,7 @@ All Razorpay settings are environment variables read through `env()` (`src/lib/e
 | `RAZORPAY_KEY_SECRET` | Key secret. Used for Basic auth and payment signatures. |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret entered when the Live Mode webhook was created in the Dashboard (section 8). |
 | `RAZORPAY_LIVE_CHECKOUT_ENABLED` | `true` opens new checkouts with live keys in a real production deployment. Leave unset until the merchant account, domain and webhook are confirmed. |
+| `RAZORPAY_TEST_MODE_IN_PRODUCTION` | `true` lets a real production deployment use test keys (`rzp_test_…`), so the payment flow can be tried on the live site with Razorpay's test cards and UPI ids before the live keys exist (owner decision 2026-12-18). Anyone can then get a membership with a test payment. No effect with live keys. Default `false`. |
 | `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL` | Overrides for the local Razorpay simulator only. Refused in production and with live keys. |
 | `CRON_SECRET` | Bearer token for `/api/cron/maintenance` (at least 24 characters; required in production). |
 
@@ -59,9 +60,9 @@ The three Razorpay keys are set together or not at all; env validation names the
 | --- | --- | --- |
 | `not-configured` | No keys: development, and production until the live keys are set. | The membership pages show the same "Checkout is not open yet" notice as `checkout-closed` below; a milestone payment says "Payments are not configured yet." Pay buttons are disabled; prices and terms still show. |
 | `live-keys-ignored` | Live keys outside a real production deployment (development, tests, local production builds). | Same as not configured. No real payment can start outside production. |
-| `test-keys-ignored` | Test keys (`rzp_test_…`) in a real production deployment. | Same as not configured: no checkout opens, and test payments never count toward access, so a test card can never buy real access. Remove the test keys; add the live keys after merchant approval. |
+| `test-keys-ignored` | Test keys (`rzp_test_…`) in a real production deployment without `RAZORPAY_TEST_MODE_IN_PRODUCTION=true`. | Same as not configured: no checkout opens, and test payments never count toward access, so a test card can never buy real access. Remove the test keys; add the live keys after merchant approval. |
 | `checkout-closed` | Live keys in production, `RAZORPAY_LIVE_CHECKOUT_ENABLED` not set. | "Checkout is not open yet" with "Membership checkout is not open yet. Your account is saved, so you can come back here once payments open." (signed-out visitors on /pricing read "Membership checkout is not open yet. You can create an account and set up your profile now, and buy a membership once payments open."). Pay buttons are disabled; prices and terms still show. No link, banner or card says "Become a member", "Choose a plan" or "Renew membership" (the header link reads "About membership"). Existing payments are still verified, webhooks still processed and unfinished checkouts still reconciled. |
-| `ready` | Live keys in production with `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, or the automated tests' fixture test keys (with test keys the flag is not needed). | Checkout opens. |
+| `ready` | Live keys in production with `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`; test keys outside a real production deployment (the automated tests' fixtures, or the owner's own test keys in development; the flag is not needed); or test keys in production with `RAZORPAY_TEST_MODE_IN_PRODUCTION=true`. | Checkout opens. In production test mode Admin → Payments says "Checkout is open in test mode" and warns that anyone can get a membership with a test payment. |
 
 Every order-creating path (`createMembershipOrder`, `createMilestonePaymentOrder`) checks this on the server (`requireOpenCheckout()`), whatever the browser shows.
 
@@ -188,6 +189,7 @@ The maintenance run, in this order: expires ended memberships, sends one renewal
 - Fulfilment ignores a transaction from the other environment (`environment_mismatch`), and refunds refuse one.
 - Introductory payments are counted per environment.
 - With live keys, only `LIVE` and complimentary memberships grant access; test payments never count next to live keys.
+- A real production deployment uses test keys only with `RAZORPAY_TEST_MODE_IN_PRODUCTION=true` (`testKeysAllowedFor()` in `src/lib/env.ts`, shared by the checkout state and the access rules): checkout then opens in test mode and `TEST` memberships give access until live keys replace the test keys.
 - Live keys are never used outside a real production deployment, and the simulator overrides are refused with live keys.
 
 ## 14. Checking the configuration
@@ -259,7 +261,7 @@ When a checkout has not finished in FORGE (the webhook never arrived, for exampl
 | Symptom | Likely cause and fix |
 | --- | --- |
 | "Checkout is not open yet" in development | Expected: development has no Razorpay keys, and live keys are ignored outside production. Grant complimentary months to try member features; checkout itself is tested against the simulator (section 15). |
-| "Checkout is not open yet" in production | No live keys yet (Admin → Payments says "Payments are not configured"); test keys on the production host (Admin → Payments says "Test keys are ignored here": production uses live keys only, so remove them); or `RAZORPAY_LIVE_CHECKOUT_ENABLED` is not `true`. Set the live keys, then the flag once the merchant account and webhook are confirmed, and redeploy. |
+| "Checkout is not open yet" in production | No live keys yet (Admin → Payments says "Payments are not configured"); test keys on the production host (Admin → Payments says "Test keys are ignored here": production uses live keys only, so remove them, or set `RAZORPAY_TEST_MODE_IN_PRODUCTION=true` to try the flow in test mode); or `RAZORPAY_LIVE_CHECKOUT_ENABLED` is not `true`. Set the live keys, then the flag once the merchant account and webhook are confirmed, and redeploy. |
 | "Content Security Policy" errors in the browser console on the checkout | The page policy (`src/server/security/csp.ts`) blocks an address Razorpay Checkout uses. Set `RAZORPAY_LIVE_CHECKOUT_ENABLED` back to false and redeploy, then have the policy updated for the blocked address (`docs/DEPLOY-TELOSFORGE.md` §8 step 7). |
 | Startup fails naming a `RAZORPAY_*` variable | Keys set partly, a malformed key id, or a simulator override in production or with live keys. Fix the named variable. |
 | Payments stay "being confirmed" | The webhook is not reaching FORGE. Reconciliation settles such checkouts within the hour (or at once with "Check again"), but fix the cause: check the URL, the secret and the enabled events in the Dashboard, and the last webhook time in Admin → Payments. |

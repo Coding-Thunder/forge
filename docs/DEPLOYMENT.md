@@ -118,6 +118,7 @@ Production values live only in the hosting platform's environment settings and s
 | `S3_PUBLIC_URL` | Public base URL for public files, an https URL (required); set at build time too |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Unset until Razorpay issues live keys; then the live values (`rzp_live_…`; secret and webhook secret are **secret**). Never test keys. |
 | `RAZORPAY_LIVE_CHECKOUT_ENABLED` | Unset (default `false`) until the merchant account is activated and the webhook is set up (section 7); then `true` |
+| `RAZORPAY_TEST_MODE_IN_PRODUCTION` | unset; `true` only while trying the payment flow with the test keys before the live keys exist (anyone can then get a membership with a test payment). Remove it with the test keys when the live keys go in |
 | `CLIENT_IP_HEADER` | `do-connecting-ip` on DigitalOcean App Platform; unset behind your own proxy (or a header that proxy overwrites on every request) and on Vercel ([client addresses](#client-addresses-and-rate-limits)) |
 | `LOG_LEVEL` | `info` |
 | **Never set** | `FORGE_ALLOW_DEV_SERVICES_IN_PRODUCTION`, `RAZORPAY_API_BASE_URL`, `RAZORPAY_CHECKOUT_URL`, `DEMO_SHOWCASE_PASSWORD` |
@@ -167,7 +168,7 @@ To add staff, a Super Admin changes the role of an existing account on its page 
 
 ## 7. Razorpay live mode
 
-**Payment position (owner decision, 2026-12-14):** production takes payments in Razorpay live mode, with the keys only in the hosting platform's environment variables. The owner has no live keys yet. New checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, set after the merchant account is activated and the webhook is set up. Test keys are not part of a deployment: the local Razorpay simulator and its fixture `rzp_test_` keys exist only for the automated tests.
+**Payment position (owner decision, 2026-12-14):** production takes payments in Razorpay live mode, with the keys only in the hosting platform's environment variables. The owner has no live keys yet. New checkouts stay closed until `RAZORPAY_LIVE_CHECKOUT_ENABLED=true`, set after the merchant account is activated and the webhook is set up. Test keys are not part of a deployment: the local Razorpay simulator and its fixture `rzp_test_` keys exist only for the automated tests. **Update (owner decision, 2026-12-18):** until the live keys exist, you may run this deployment in Razorpay test mode to try the payment flow: set the test keys, the webhook secret and `RAZORPAY_TEST_MODE_IN_PRODUCTION=true`. Anyone can then get a membership with a test payment (no money moves); remove the switch and the test keys when the live keys go in.
 
 [RAZORPAY.md](RAZORPAY.md) explains the integration (states, fulfilment, webhooks, refunds, reconciliation), and DEPLOY-TELOSFORGE.md §8 has the step list for telosforge.in. In short, **(owner)**:
 

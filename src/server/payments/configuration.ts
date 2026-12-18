@@ -1,5 +1,5 @@
 import "server-only";
-import { razorpayStateFor, type RazorpayState, type ServerEnv } from "@/lib/env";
+import { isRealProductionEnv, razorpayStateFor, type RazorpayState, type ServerEnv } from "@/lib/env";
 
 /**
  * What this process's Razorpay configuration means (§21), shared by the admin
@@ -60,6 +60,19 @@ export const RAZORPAY_STATE_COPY: Record<RazorpayState, RazorpayStateCopy> = {
   },
 };
 
+/**
+ * The "ready" copy for test keys in a real production deployment
+ * (RAZORPAY_TEST_MODE_IN_PRODUCTION, owner decision 2026-12-18): checkout is
+ * open, but only for test payments, and anyone can use them.
+ */
+export const TEST_MODE_IN_PRODUCTION_COPY: RazorpayStateCopy = {
+  title: "Checkout is open in test mode",
+  explanation:
+    "This production deployment uses Razorpay test keys because RAZORPAY_TEST_MODE_IN_PRODUCTION is on. Payments use Razorpay's test cards and UPI ids, no money moves, and anyone can get a membership this way.",
+  nextStep:
+    "Before taking real payments, remove RAZORPAY_TEST_MODE_IN_PRODUCTION and the test keys, add the live keys and the Live Mode webhook secret, set RAZORPAY_LIVE_CHECKOUT_ENABLED=true and redeploy. Test memberships stop giving access once live keys are set.",
+};
+
 export type RazorpayKeyMode = "test" | "live";
 
 /** The mode of the configured key id (`rzp_test_` or `rzp_live_`), or null without one. Never the key itself. */
@@ -82,10 +95,12 @@ export interface RazorpayConfigurationSummary extends RazorpayStateCopy {
 /** The configuration summary for a parsed environment; `webhookUrl` is `absoluteUrl(RAZORPAY_WEBHOOK_PATH)`. */
 export function razorpayConfigurationFor(e: ServerEnv, webhookUrl: string): RazorpayConfigurationSummary {
   const state = razorpayStateFor(e);
+  const keyMode = razorpayKeyModeFor(e);
+  const testModeInProduction = state === "ready" && keyMode === "test" && isRealProductionEnv(e);
   return {
     state,
-    ...RAZORPAY_STATE_COPY[state],
-    keyMode: razorpayKeyModeFor(e),
+    ...(testModeInProduction ? TEST_MODE_IN_PRODUCTION_COPY : RAZORPAY_STATE_COPY[state]),
+    keyMode,
     webhookSecretSet: Boolean(e.RAZORPAY_WEBHOOK_SECRET),
     webhookUrl,
     webhookEvents: RAZORPAY_WEBHOOK_EVENTS,
