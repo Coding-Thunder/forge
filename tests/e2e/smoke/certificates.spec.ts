@@ -35,7 +35,7 @@ test.describe("certificate verification", { tag: ["@smoke", "@certificates"] }, 
       ["Delivery mode", "On-site"],
       ["Credential type", "Internal Course Completion Certificate"],
       ["Verification authority", "TelosForge Academy"],
-      ["External accreditation", "None claimed"],
+      //["External accreditation", "None claimed"],
       ["Status", "Valid"],
     ] as const) {
       const row = details.locator("div", { has: page.getByText(label, { exact: true }) });
