@@ -83,7 +83,7 @@ export function CertificateVerification({ certificate }: { certificate: Certific
                 { label: "Delivery mode", value: certificate.deliveryMode },
                 { label: "Credential type", value: certificate.credentialType },
                 { label: "Verification authority", value: academyName },
-                { label: "External accreditation", value: CERTIFICATE_COPY.accreditation },
+               // { label: "External accreditation", value: CERTIFICATE_COPY.accreditation },
                 {
                   label: "Status",
                   value: <Badge variant={valid ? "success" : "destructive"}>{valid ? "Valid" : "Revoked"}</Badge>,
