@@ -76,6 +76,9 @@ export const ROUTE_ACCESS: readonly RouteAccess[] = [
   page("/contact", "anyone", "exempt"),
   page("/terms", "anyone", "exempt"),
   page("/privacy", "anyone", "exempt"),
+  page("/certificates/verified/[certificateId]", "anyone", "exempt", {
+    note: "Public certificate verification from the certificate registry (docs/CERTIFICATES.md).",
+  }),
   page("/login", "anyone", "exempt"),
   page("/register", "anyone", "exempt"),
   page("/forgot-password", "anyone", "exempt"),

@@ -878,6 +878,7 @@ Access: P = public, A = any signed-in (onboarding may be incomplete), F = FREELA
 | `/shipping-policy` | P | F1 | Shipping and delivery policy: a digital service, no physical goods; membership access starts right after payment verification |
 | `/pricing` | P | F1 | Membership plans from settings (monthly vs annual with real savings arithmetic), what membership unlocks, renewal and cancellation terms, FAQ |
 | `/about`, `/contact`, `/terms`, `/privacy` | P | F1 | Company pages; contact form; legal pages show the draft notice until `legal.reviewed`; while samples are on show, `/about#sample-content` explains them and `/terms` and `/privacy` carry a "Sample content" section (§17) |
+| `/certificates/verified/[certificateId]` | P | Owner | Public verification of a TelosForge Academy certificate from the issuer-maintained certificate registry: status (valid or revoked), the record and the original image with a download; unknown IDs are a 404. Outside the (public) group so that 404 is a real status (docs/CERTIFICATES.md) |
 | `/jobs` | M | F2 | Search/filter/sort/paginate jobs |
 | `/jobs/[slug]` | M | F2 | Job detail, client info, related jobs, apply CTA, save |
 | `/jobs/[slug]/apply` | F, M | F4 | Proposal form |
