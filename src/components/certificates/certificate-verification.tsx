@@ -43,7 +43,7 @@ export function CertificateVerification({ certificate }: { certificate: Certific
       </header>
 
       <Container size="lg" className="flex flex-1 flex-col gap-8 py-8 sm:py-10">
-        <section
+        {/* <section
           aria-labelledby="certificate-status-heading"
           className={cn(
             "flex gap-4 rounded-lg border p-4 sm:p-5",
@@ -65,7 +65,7 @@ export function CertificateVerification({ certificate }: { certificate: Certific
             <p className="font-medium text-foreground">{valid ? CERTIFICATE_COPY.verifiedBody : CERTIFICATE_COPY.revokedBody(academyName)}</p>
             <p className="text-muted-foreground">{CERTIFICATE_COPY.issuerStatement(academyName)}</p>
           </div>
-        </section>
+        </section> */}
 
         <div className="grid gap-8 lg:grid-cols-[26rem_minmax(0,1fr)]">
           <section aria-labelledby="certificate-details-heading" className="min-w-0 space-y-4">
